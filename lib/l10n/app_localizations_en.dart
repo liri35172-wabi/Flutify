@@ -1206,28 +1206,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsReduceMotionSubtitle =>
-      'Turns off flowing backgrounds, transitions and hover animations';
+      'Turns off the flowing background and transition animations';
 
   @override
   String get settingsIncreaseContrast => 'Increase Contrast';
 
   @override
   String get settingsIncreaseContrastSubtitle =>
-      'Increase color contrast between foreground and background. Album pages use the normal background.';
+      'Album and artist pages use the standard background instead of cover colors';
 
   @override
   String get settingsPowerSaving => 'Power saving';
 
   @override
   String get settingsPowerSavingSubtitle =>
-      'Glass uses a frosted fill and the lyrics background stops flowing; lyric scrolling and effects stay';
+      'Stops the flowing background and turns off lyric blur and emphasis effects; lyric scrolling and animation speed stay the same';
 
   @override
   String get settingsFrameRate => 'Frame rate limit';
 
   @override
   String get settingsFrameRateSubtitle =>
-      'Lower values noticeably cut GPU usage; animation speed is unchanged';
+      'A lower cap reduces GPU use; animation speed is unchanged';
 
   @override
   String get settingsFrameRateFollow => 'Display';

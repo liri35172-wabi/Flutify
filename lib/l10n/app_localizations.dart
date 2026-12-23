@@ -2192,7 +2192,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsReduceMotionSubtitle.
   ///
   /// In zh, this message translates to:
-  /// **'关闭流动背景、过渡与悬停等装饰性动画'**
+  /// **'关闭流动背景和过渡动画'**
   String get settingsReduceMotionSubtitle;
 
   /// No description provided for @settingsIncreaseContrast.
@@ -2204,7 +2204,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsIncreaseContrastSubtitle.
   ///
   /// In zh, this message translates to:
-  /// **'提高前景和背景的颜色对比。打开后专辑页不再使用封面颜色。'**
+  /// **'专辑和艺人页改用普通背景，不使用封面颜色'**
   String get settingsIncreaseContrastSubtitle;
 
   /// No description provided for @settingsPowerSaving.
@@ -2216,7 +2216,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsPowerSavingSubtitle.
   ///
   /// In zh, this message translates to:
-  /// **'玻璃改用磨砂底、歌词页背景不再流动；歌词滚动与动效全部保留'**
+  /// **'停止流动背景，关闭歌词模糊与强调特效；歌词滚动和动画速度不变'**
   String get settingsPowerSavingSubtitle;
 
   /// No description provided for @settingsFrameRate.
@@ -2228,7 +2228,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsFrameRateSubtitle.
   ///
   /// In zh, this message translates to:
-  /// **'降低可明显减少 GPU 占用，动画速度不变'**
+  /// **'降低上限可减少 GPU 占用，动画速度不变'**
   String get settingsFrameRateSubtitle;
 
   /// No description provided for @settingsFrameRateFollow.

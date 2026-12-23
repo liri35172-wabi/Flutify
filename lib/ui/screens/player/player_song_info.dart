@@ -1,7 +1,9 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../l10n/formatters.dart';
 import '../../../l10n/l10n.dart';
+import '../../../models/artist.dart';
 import '../../../models/playback_context.dart';
 import '../../../models/track.dart';
 import '../../navigation/app_routes.dart';
@@ -60,6 +62,9 @@ class PlayerSongInfo extends StatelessWidget {
             title: album.name,
             subtitle: subtitle,
             circular: false,
+            onTap: album.id.isNotEmpty
+                ? () => AppRoutes.openAlbum(context, album, focusTrack: track)
+                : null,
           ),
         ),
       );
@@ -75,6 +80,7 @@ class PlayerSongInfo extends StatelessWidget {
                 if (index > 0) const SizedBox(height: 12),
                 _InfoMediaRow(
                   imageUrl: artist.avatarUrl,
+                  avatar: _ArtistAvatar(artist: artist),
                   title: artist.name,
                   subtitle: [
                     if (artist.genres.isNotEmpty) artist.genres.join(', '),
@@ -176,6 +182,7 @@ class _InfoSection extends StatelessWidget {
 
 class _InfoMediaRow extends StatelessWidget {
   final String imageUrl;
+  final Widget? avatar;
   final String title;
   final String subtitle;
   final bool circular;
@@ -183,6 +190,7 @@ class _InfoMediaRow extends StatelessWidget {
 
   const _InfoMediaRow({
     required this.imageUrl,
+    this.avatar,
     required this.title,
     required this.subtitle,
     required this.circular,
@@ -193,12 +201,13 @@ class _InfoMediaRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final row = Row(
       children: [
-        CoverImage(
-          url: imageUrl,
-          size: 44,
-          circular: circular,
-          borderRadius: circular ? null : BorderRadius.circular(10),
-        ),
+        avatar ??
+            CoverImage(
+              url: imageUrl,
+              size: 44,
+              circular: circular,
+              borderRadius: circular ? null : BorderRadius.circular(10),
+            ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -234,6 +243,61 @@ class _InfoMediaRow extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: row,
+    );
+  }
+}
+
+/// Artist avatar for the info page: the real artist image when the track
+/// carries one, otherwise a clean initial-letter placeholder in the page's
+/// light-on-dark tones. The generic cover placeholder (a dark box with a
+/// music note) reads as a broken black circle here, so it is never used
+/// for artists; a failed image load falls back to the initial too.
+class _ArtistAvatar extends StatelessWidget {
+  final SpotifyArtist artist;
+
+  const _ArtistAvatar({required this.artist});
+
+  static const double _size = 44;
+
+  String get _initial {
+    final trimmed = artist.name.trim();
+    if (trimmed.isEmpty) return '?';
+    return String.fromCharCode(trimmed.runes.first).toUpperCase();
+  }
+
+  Widget _fallback() => Container(
+    width: _size,
+    height: _size,
+    decoration: const BoxDecoration(
+      color: Colors.white12,
+      shape: BoxShape.circle,
+    ),
+    alignment: Alignment.center,
+    child: Text(
+      _initial,
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 18,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final url = artist.avatarUrl.trim();
+    if (url.isEmpty) return _fallback();
+    return ClipOval(
+      child: SizedBox(
+        width: _size,
+        height: _size,
+        child: CachedNetworkImage(
+          imageUrl: url,
+          fit: BoxFit.cover,
+          placeholder: (_, _) => _fallback(),
+          errorWidget: (_, _, _) => _fallback(),
+        ),
+      ),
     );
   }
 }

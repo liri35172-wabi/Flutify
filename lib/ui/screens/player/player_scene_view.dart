@@ -271,6 +271,13 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
         _ => null,
       };
     }
+    // The queue sits outside the page cycle: any sideways swipe on it
+    // returns to the artwork page (its footer toggle is hidden there).
+    if (_view == PlayerView.queue) {
+      FrameStats.watch('播放页切到 artwork');
+      setState(() => _view = PlayerView.artwork);
+      return;
+    }
     final target = next;
     if (target == null || target == _view) return;
     FrameStats.watch('播放页切到 ${target.name}');
@@ -308,12 +315,14 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
     // scrolling and control taps) still win their own gestures in the arena,
     // so paging only claims a mostly-horizontal swipe, including rightward
     // swipes that start on the lyrics pane and return to the artwork.
-    // The wrapper stays mounted in every Android view (it only stops
-    // listening on the queue page, which is outside the swipe cycle) so
-    // entering/leaving the queue never remounts the scene underneath it.
+    // The wrapper stays mounted in every Android view so entering/leaving
+    // any page never remounts the scene underneath it. On the queue page
+    // a sideways swipe returns to the artwork; the list's own vertical
+    // scroll, row dismiss and reorder gestures are descendants and keep
+    // winning their gestures in the arena.
     Widget wrapScene(Widget child) => androidPortrait
         ? _HorizontalPageSwipe(
-            enabled: _view != PlayerView.queue,
+            enabled: true,
             onSwipeTowardNext: () => _swipeToAdjacentPage(towardNext: true),
             onSwipeTowardPrevious: () =>
                 _swipeToAdjacentPage(towardNext: false),
@@ -326,6 +335,7 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
           AndroidPlayerScene(
             lyricsMode: _view == PlayerView.lyrics,
             queueMode: _view == PlayerView.queue,
+            queueFullHeight: androidPortrait,
             infoMode: _view == PlayerView.info,
             maxLandscapeWidth: widget.maxLandscapeWidth,
             controlsOnLeft: widget.controlsOnLeft,
@@ -633,8 +643,8 @@ class _HorizontalPageSwipe extends StatefulWidget {
 
   final Widget child;
 
-  /// False on the queue page: the layer stays in the tree but listens to
-  /// nothing, so the queue keeps its own gestures untouched.
+  /// Kept mounted in every Android view; on the queue page swipes route
+  /// back to the artwork instead of paging between info/artwork/lyrics.
   final bool enabled;
 
   /// Finger moved left: go to the next page (info → artwork → lyrics).

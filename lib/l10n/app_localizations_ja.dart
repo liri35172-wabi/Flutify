@@ -1152,28 +1152,28 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsReduceMotion => '動きを減らす';
 
   @override
-  String get settingsReduceMotionSubtitle => '動く背景、画面切り替え、ホバー時のアニメーションを無効にします';
+  String get settingsReduceMotionSubtitle => '流れる背景と遷移アニメーションをオフにします';
 
   @override
   String get settingsIncreaseContrast => 'コントラストを上げる';
 
   @override
   String get settingsIncreaseContrastSubtitle =>
-      '前景と背景の色のコントラストを高めます。オンにするとアルバムページは通常の背景色になります。';
+      'アルバムとアーティストのページは通常の背景を使い、カバー色を使いません';
 
   @override
   String get settingsPowerSaving => '省電力モード';
 
   @override
   String get settingsPowerSavingSubtitle =>
-      'ガラスをすりガラス風の塗りに切り替え、歌詞画面の背景を静止します。歌詞のスクロールと演出はそのまま';
+      '流れる背景を停止し、歌詞のぼかしと強調エフェクトをオフにします。歌詞のスクロールとアニメーション速度はそのまま';
 
   @override
   String get settingsFrameRate => 'フレームレート上限';
 
   @override
   String get settingsFrameRateSubtitle =>
-      '下げると GPU 使用率が大きく減ります。アニメーションの速さは変わりません';
+      '上限を下げると GPU 使用率が減ります。アニメーションの速さは変わりません';
 
   @override
   String get settingsFrameRateFollow => '画面に合わせる';

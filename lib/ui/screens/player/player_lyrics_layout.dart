@@ -63,6 +63,7 @@ class PlayerLyricsLayout extends MultiChildLayoutDelegate {
     this.infoProgress = 0,
     this.controlsOnLeft = false,
     this.expand = 0,
+    this.queueFullHeight = false,
   });
 
   /// In landscape, puts the control card on the left and the lyrics / artwork /
@@ -85,6 +86,11 @@ class PlayerLyricsLayout extends MultiChildLayoutDelegate {
   /// 0–1: the info page slides in from the left edge of the content area
   /// (page order left-to-right: info — artwork — lyrics).
   final double infoProgress;
+
+  /// Portrait fork queue: the list takes the full height below the top bar
+  /// (the control area is hidden by the scene), instead of ending above
+  /// the control card.
+  final bool queueFullHeight;
 
   void _position(PlayerSceneSlot slot, Offset position) {
     geometry._positions[slot] = position;
@@ -361,10 +367,10 @@ class PlayerLyricsLayout extends MultiChildLayoutDelegate {
           PlayerSceneSlot.info,
           BoxConstraints.tight(Size(contentWidth, paneHeight)),
         );
-        _position(
-          PlayerSceneSlot.info,
-          Offset(contentLeft - contentWidth * (1 - infoProgress), contentTop),
-        );
+        // Fixed pane position: the slide happens inside the pane's own
+        // clip (see AndroidPlayerScene), so the outgoing page can never
+        // paint outside this rect while it leaves.
+        _position(PlayerSceneSlot.info, Offset(contentLeft, contentTop));
       }
     }
     if (hasChild(PlayerSceneSlot.lyrics)) {
@@ -378,13 +384,10 @@ class PlayerLyricsLayout extends MultiChildLayoutDelegate {
         PlayerSceneSlot.lyrics,
         BoxConstraints.tight(Size(contentWidth, lyricsHeight)),
       );
-      _position(
-        PlayerSceneSlot.lyrics,
-        Offset(
-          contentLeft,
-          contentTop + (1 - (lyricsProgress ?? progress)) * lyricsHeight,
-        ),
-      );
+      // Fixed pane position, same reason as the info pane above: the
+      // scene translates the lyrics inside this rect's clip, so exiting
+      // lines cannot spill down behind the title / controls area.
+      _position(PlayerSceneSlot.lyrics, Offset(contentLeft, contentTop));
     }
     layoutChild(
       PlayerSceneSlot.queue,
@@ -395,6 +398,8 @@ class PlayerLyricsLayout extends MultiChildLayoutDelegate {
           // and row widths stay fixed, preserving the list's scroll anchor.
           landscape
               ? contentHeight
+              : queueFullHeight
+              ? math.max(0.0, size.height - contentTop)
               : math.max(0, surfaceY + hiddenOffset - 8 - contentTop),
         ),
       ),
@@ -417,6 +422,7 @@ class PlayerLyricsLayout extends MultiChildLayoutDelegate {
       infoProgress != oldDelegate.infoProgress ||
       controlsOnLeft != oldDelegate.controlsOnLeft ||
       expand != oldDelegate.expand ||
+      queueFullHeight != oldDelegate.queueFullHeight ||
       controlsHeightReduction != oldDelegate.controlsHeightReduction ||
       footerHeightReduction != oldDelegate.footerHeightReduction ||
       geometry != oldDelegate.geometry;

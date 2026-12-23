@@ -1155,25 +1155,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsReduceMotion => '减弱动效';
 
   @override
-  String get settingsReduceMotionSubtitle => '关闭流动背景、过渡与悬停等装饰性动画';
+  String get settingsReduceMotionSubtitle => '关闭流动背景和过渡动画';
 
   @override
   String get settingsIncreaseContrast => '增加对比度';
 
   @override
-  String get settingsIncreaseContrastSubtitle => '提高前景和背景的颜色对比。打开后专辑页不再使用封面颜色。';
+  String get settingsIncreaseContrastSubtitle => '专辑和艺人页改用普通背景，不使用封面颜色';
 
   @override
   String get settingsPowerSaving => '省电模式';
 
   @override
-  String get settingsPowerSavingSubtitle => '玻璃改用磨砂底、歌词页背景不再流动；歌词滚动与动效全部保留';
+  String get settingsPowerSavingSubtitle => '停止流动背景，关闭歌词模糊与强调特效；歌词滚动和动画速度不变';
 
   @override
   String get settingsFrameRate => '帧率上限';
 
   @override
-  String get settingsFrameRateSubtitle => '降低可明显减少 GPU 占用，动画速度不变';
+  String get settingsFrameRateSubtitle => '降低上限可减少 GPU 占用，动画速度不变';
 
   @override
   String get settingsFrameRateFollow => '跟随屏幕';
@@ -4263,25 +4263,25 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get settingsReduceMotion => '減弱動效';
 
   @override
-  String get settingsReduceMotionSubtitle => '關閉流動背景、過渡與懸停等裝飾性動畫';
+  String get settingsReduceMotionSubtitle => '關閉流動背景和過渡動畫';
 
   @override
   String get settingsIncreaseContrast => '增加對比度';
 
   @override
-  String get settingsIncreaseContrastSubtitle => '提高前景和背景的顏色對比。打開後專輯頁不再使用封面顏色。';
+  String get settingsIncreaseContrastSubtitle => '專輯和藝人頁改用普通背景，不使用封面顏色';
 
   @override
   String get settingsPowerSaving => '省電模式';
 
   @override
-  String get settingsPowerSavingSubtitle => '玻璃改用磨砂底、歌詞頁背景不再流動；歌詞捲動與動效全部保留';
+  String get settingsPowerSavingSubtitle => '停止流動背景，關閉歌詞模糊與強調特效；歌詞捲動和動畫速度不變';
 
   @override
   String get settingsFrameRate => '幀率上限';
 
   @override
-  String get settingsFrameRateSubtitle => '降低可明顯減少 GPU 佔用，動畫速度不變';
+  String get settingsFrameRateSubtitle => '降低上限可減少 GPU 佔用，動畫速度不變';
 
   @override
   String get settingsFrameRateFollow => '跟隨螢幕';

@@ -31,6 +31,7 @@ class SettingsSegmented<T> extends StatelessWidget {
     final tokens = context.tokens;
     final isDark = theme.brightness == Brightness.dark;
     final index = values.indexOf(selected).clamp(0, values.length - 1);
+    final hasSelected = values.contains(selected);
     if (tokens.hyperMaterial) {
       return HySegmented(
         items: [for (final value in values) labelOf(value)],
@@ -68,17 +69,22 @@ class SettingsSegmented<T> extends StatelessWidget {
             child: FractionallySizedBox(
               widthFactor: 1 / values.length,
               heightFactor: 1,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: thumbColor,
-                  borderRadius: BorderRadius.circular(thumbRadius),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.1),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+              child: Opacity(
+                opacity: hasSelected ? 1 : 0,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: thumbColor,
+                    borderRadius: BorderRadius.circular(thumbRadius),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: isDark ? 0.3 : 0.1,
+                        ),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

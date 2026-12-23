@@ -54,6 +54,7 @@ class AndroidPlayerScene extends StatefulWidget {
     this.expandOut,
     this.pinned = false,
     this.initiallyExpanded = false,
+    this.queueFullHeight = false,
   }) : assert((title == null) != (titleBuilder == null)),
        assert((controls == null) != (controlsBuilder == null)),
        assert((footer == null) != (footerBuilder == null));
@@ -129,6 +130,11 @@ class AndroidPlayerScene extends StatefulWidget {
   /// In landscape with [controlsOnLeft], starts directly with the enlarged
   /// control card (large cover).
   final bool initiallyExpanded;
+
+  /// Android fork portrait queue: hide the title / controls / footer card
+  /// and let the queue list fill the page. Off by default so the desktop
+  /// and landscape queue keep their control card.
+  final bool queueFullHeight;
   @override
   State<AndroidPlayerScene> createState() => _AndroidPlayerSceneState();
 }
@@ -313,6 +319,15 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
     );
   }
 
+  /// Queue full-height mode: slots laid out by the delegate but neither
+  /// painted, focused nor hit while the queue owns the page.
+  Widget _offstageWhen(bool hidden, Widget child) => hidden
+      ? Offstage(
+          offstage: true,
+          child: ExcludeFocus(excluding: true, child: child),
+        )
+      : child;
+
   Widget _cardHitRegion(Widget child) => GestureDetector(
     behavior: HitTestBehavior.opaque,
     excludeFromSemantics: true,
@@ -408,6 +423,13 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
                   final idleMini = landscape && widget.controlsOnLeft
                       ? widget.idleMini
                       : null;
+                  // Fork portrait queue replaces the control card: it is
+                  // hidden from the moment the queue opens until the exit
+                  // flight passes its midpoint.
+                  final hideQueueChrome =
+                      widget.queueFullHeight &&
+                      !landscape &&
+                      (widget.queueMode || queueProgress > 0.5);
                   if (widget.initiallyExpanded &&
                       !_initialExpandDone &&
                       landscape &&
@@ -436,6 +458,7 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
                             infoProgress: infoProgress,
                             controlsOnLeft: widget.controlsOnLeft,
                             expand: _expand.value * _motion.chrome.value,
+                            queueFullHeight: hideQueueChrome,
                             controlsHeightReduction:
                                 widget.controlsHeightReduction,
                             footerHeightReduction: widget.footerHeightReduction,
@@ -465,7 +488,23 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
                                                 'player-lyrics-opacity',
                                               ),
                                               opacity: lyricsProgress,
-                                              child: widget.lyrics,
+                                              // The pane slot stays fixed;
+                                              // the slide is an inner
+                                              // translation clipped to the
+                                              // pane rect, so leaving lyrics
+                                              // never paint through the
+                                              // title / controls area below.
+                                              child: LayoutBuilder(
+                                                builder: (context, box) =>
+                                                    Transform.translate(
+                                                      offset: Offset(
+                                                        0,
+                                                        (1 - lyricsProgress) *
+                                                            box.maxHeight,
+                                                      ),
+                                                      child: widget.lyrics,
+                                                    ),
+                                              ),
                                             ),
                                           ),
                                         ),
@@ -488,7 +527,22 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
                                           'player-info-opacity',
                                         ),
                                         opacity: infoProgress,
-                                        child: widget.info!,
+                                        // Same fixed-slot + inner slide as
+                                        // the lyrics pane: the entering page
+                                        // is clipped to its own rect.
+                                        child: ClipRect(
+                                          child: LayoutBuilder(
+                                            builder: (context, box) =>
+                                                Transform.translate(
+                                                  offset: Offset(
+                                                    -(1 - infoProgress) *
+                                                        box.maxWidth,
+                                                    0,
+                                                  ),
+                                                  child: widget.info!,
+                                                ),
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -512,9 +566,14 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
                                             'player-queue-opacity',
                                           ),
                                           opacity: queueProgress,
-                                          child: _queueMounted
-                                              ? widget.queue
-                                              : const SizedBox.expand(),
+                                          // Clip the rising list to its own
+                                          // rect so entering rows cannot
+                                          // paint above the pane top.
+                                          child: ClipRect(
+                                            child: _queueMounted
+                                                ? widget.queue
+                                                : const SizedBox.expand(),
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -528,143 +587,162 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
                               // controls sit flat on the same background as
                               // the artwork page; this transparent hit region
                               // only keeps tap-to-wake on the empty area.
-                              _cardHitRegion(
-                                const SizedBox.expand(
-                                  key: ValueKey('lyrics-control-card'),
+                              // Hidden in the full-height queue so its hit
+                              // region cannot sit over the list rows.
+                              _offstageWhen(
+                                hideQueueChrome,
+                                _cardHitRegion(
+                                  const SizedBox.expand(
+                                    key: ValueKey('lyrics-control-card'),
+                                  ),
                                 ),
                               ),
                             ),
                             slot(
                               PlayerSceneSlot.title,
-                              _body(
-                                PlayerSceneSlot.title,
-                                _cardHitRegion(
-                                  widget.titleBuilder?.call(
-                                        context,
-                                        progress,
-                                      ) ??
-                                      widget.title!,
+                              _offstageWhen(
+                                hideQueueChrome,
+                                _body(
+                                  PlayerSceneSlot.title,
+                                  _cardHitRegion(
+                                    widget.titleBuilder?.call(
+                                          context,
+                                          progress,
+                                        ) ??
+                                        widget.title!,
+                                  ),
                                 ),
                               ),
                             ),
                             slot(
                               PlayerSceneSlot.controls,
-                              _body(
-                                PlayerSceneSlot.controls,
-                                _cardHitRegion(
-                                  widget.controlsBuilder?.call(
-                                        context,
-                                        progress,
-                                      ) ??
-                                      widget.controls!,
+                              _offstageWhen(
+                                hideQueueChrome,
+                                _body(
+                                  PlayerSceneSlot.controls,
+                                  _cardHitRegion(
+                                    widget.controlsBuilder?.call(
+                                          context,
+                                          progress,
+                                        ) ??
+                                        widget.controls!,
+                                  ),
                                 ),
                               ),
                             ),
                             slot(
                               PlayerSceneSlot.footer,
-                              idleMini != null
-                                  ? Stack(
-                                      children: [
-                                        _chrome(
-                                          _cardHitRegion(
-                                            widget.footerBuilder?.call(
-                                                  context,
-                                                  progress,
-                                                ) ??
-                                                widget.footer!,
+                              _offstageWhen(
+                                hideQueueChrome,
+                                idleMini != null
+                                    ? Stack(
+                                        children: [
+                                          _chrome(
+                                            _cardHitRegion(
+                                              widget.footerBuilder?.call(
+                                                    context,
+                                                    progress,
+                                                  ) ??
+                                                  widget.footer!,
+                                            ),
                                           ),
-                                        ),
-                                        // Do not mount the mini bar while the
-                                        // control area is fully shown, to
-                                        // avoid duplicate title text
-                                        if (!_motion.controlsVisible ||
-                                            _motion.chrome.value < 1)
-                                          Positioned.fill(
-                                            child: ExcludeFocus(
-                                              excluding:
-                                                  _motion.controlsVisible,
-                                              child: ExcludeSemantics(
+                                          // Do not mount the mini bar while the
+                                          // control area is fully shown, to
+                                          // avoid duplicate title text
+                                          if (!_motion.controlsVisible ||
+                                              _motion.chrome.value < 1)
+                                            Positioned.fill(
+                                              child: ExcludeFocus(
                                                 excluding:
                                                     _motion.controlsVisible,
-                                                child: IgnorePointer(
-                                                  ignoring:
+                                                child: ExcludeSemantics(
+                                                  excluding:
                                                       _motion.controlsVisible,
-                                                  child: Opacity(
-                                                    key: _miniKey,
-                                                    opacity:
-                                                        (1 -
-                                                            _motion
-                                                                .chrome
-                                                                .value) *
-                                                        progress,
-                                                    // The folded pill is exactly the footer rect.
-                                                    child: Center(
-                                                      child: idleMini,
+                                                  child: IgnorePointer(
+                                                    ignoring:
+                                                        _motion.controlsVisible,
+                                                    child: Opacity(
+                                                      key: _miniKey,
+                                                      opacity:
+                                                          (1 -
+                                                              _motion
+                                                                  .chrome
+                                                                  .value) *
+                                                          progress,
+                                                      // The folded pill is exactly the footer rect.
+                                                      child: Center(
+                                                        child: idleMini,
+                                                      ),
                                                     ),
                                                   ),
                                                 ),
                                               ),
                                             ),
-                                          ),
-                                      ],
-                                    )
-                                  : widget.hideFooterWhenIdle
-                                  ? _chrome(
-                                      _cardHitRegion(
+                                        ],
+                                      )
+                                    : widget.hideFooterWhenIdle
+                                    ? _chrome(
+                                        _cardHitRegion(
+                                          widget.footerBuilder?.call(
+                                                context,
+                                                progress,
+                                              ) ??
+                                              widget.footer!,
+                                        ),
+                                      )
+                                    : _cardHitRegion(
                                         widget.footerBuilder?.call(
                                               context,
                                               progress,
                                             ) ??
                                             widget.footer!,
                                       ),
-                                    )
-                                  : _cardHitRegion(
-                                      widget.footerBuilder?.call(
-                                            context,
-                                            progress,
-                                          ) ??
-                                          widget.footer!,
-                                    ),
+                              ),
                             ),
                             slot(
                               PlayerSceneSlot.artwork,
-                              _body(
-                                PlayerSceneSlot.artwork,
-                                Semantics(
-                                  label: _cardMode
-                                      ? MaterialLocalizations.of(
-                                          context,
-                                        ).backButtonTooltip
-                                      : null,
-                                  button:
-                                      _cardMode && widget.onArtworkTap != null,
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: _cardMode
-                                        ? (widget.expandControlsOnArtworkTap &&
-                                                  landscape &&
-                                                  widget.controlsOnLeft
-                                              ? _toggleExpand
-                                              : widget.onArtworkTap)
+                              _offstageWhen(
+                                hideQueueChrome,
+                                _body(
+                                  PlayerSceneSlot.artwork,
+                                  Semantics(
+                                    label: _cardMode
+                                        ? MaterialLocalizations.of(
+                                            context,
+                                          ).backButtonTooltip
                                         : null,
-                                    onVerticalDragUpdate: _cardMode
-                                        ? (_) {}
-                                        : null,
-                                    child: IgnorePointer(
-                                      ignoring:
-                                          (widget.lyricsMode ||
-                                              widget.queueMode ||
-                                              widget.infoMode) &&
-                                          !(widget.controlsOnLeft && landscape),
-                                      child: ExcludeSemantics(
-                                        excluding: _cardMode,
-                                        child: LayoutBuilder(
-                                          builder: (context, box) =>
-                                              widget.artworkBuilder(
-                                                context,
-                                                box.maxWidth,
-                                                progress,
-                                              ),
+                                    button:
+                                        _cardMode &&
+                                        widget.onArtworkTap != null,
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: _cardMode
+                                          ? (widget.expandControlsOnArtworkTap &&
+                                                    landscape &&
+                                                    widget.controlsOnLeft
+                                                ? _toggleExpand
+                                                : widget.onArtworkTap)
+                                          : null,
+                                      onVerticalDragUpdate: _cardMode
+                                          ? (_) {}
+                                          : null,
+                                      child: IgnorePointer(
+                                        ignoring:
+                                            (widget.lyricsMode ||
+                                                widget.queueMode ||
+                                                widget.infoMode) &&
+                                            !(widget.controlsOnLeft &&
+                                                landscape),
+                                        child: ExcludeSemantics(
+                                          excluding: _cardMode,
+                                          child: LayoutBuilder(
+                                            builder: (context, box) =>
+                                                widget.artworkBuilder(
+                                                  context,
+                                                  box.maxWidth,
+                                                  progress,
+                                                ),
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -682,9 +760,14 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
                                     ignoring: progress != 0,
                                     child: Opacity(
                                       opacity: (1 - progress).clamp(0.0, 1.0),
-                                      child:
-                                          widget.artworkPreview ??
-                                          const SizedBox.shrink(),
+                                      // Clip the preview to its slot so
+                                      // scrolling rows never spill below it
+                                      // into the title area.
+                                      child: ClipRect(
+                                        child:
+                                            widget.artworkPreview ??
+                                            const SizedBox.shrink(),
+                                      ),
                                     ),
                                   ),
                                 ),

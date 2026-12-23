@@ -274,17 +274,32 @@ void main() {
         find.descendant(of: player, matching: find.byType(QueueList)),
         findsOneWidget,
       );
-      expect(
-        find.descendant(of: player, matching: find.byType(SwipeableArtwork)),
-        findsOneWidget,
-        reason: 'every platform keeps the shared artwork in the queue card',
-      );
+      if (platform == TargetPlatform.android) {
+        // Fork Android queue is full-height with no control area: the
+        // artwork slot is offstage for as long as the queue is open.
+        expect(
+          find.descendant(of: player, matching: find.byType(SwipeableArtwork)),
+          findsNothing,
+          reason: 'the Android queue hides its control area completely',
+        );
+      } else {
+        expect(
+          find.descendant(of: player, matching: find.byType(SwipeableArtwork)),
+          findsOneWidget,
+          reason: 'every platform keeps the shared artwork in the queue card',
+        );
+      }
 
       if (platform == TargetPlatform.android) {
-        // Android returns to artwork by selecting the already-open queue
-        // tab; lyrics pages are entered through the artwork preview instead.
-        await tester.tap(
-          find.descendant(of: player, matching: find.byTooltip('队列')),
+        // Android leaves the queue with a sideways swipe (its footer
+        // toggle is hidden there), starting on the section header area
+        // above the dismissible rows; lyrics pages are then entered
+        // through the artwork preview instead.
+        final queueRect = tester.getRect(find.byType(QueueList));
+        await tester.flingFrom(
+          Offset(queueRect.left + 8, queueRect.top + 6),
+          const Offset(260, 0),
+          1000,
         );
         await settle(tester);
         await tester.tap(
@@ -461,7 +476,12 @@ void main() {
             ),
           );
           await settle(tester);
-          final card = find.byKey(const ValueKey('lyrics-control-card'));
+          // Include offstage matches: once the queue opens, the fork
+          // hides the whole control card offstage while it stays folded.
+          final card = find.byKey(
+            const ValueKey('lyrics-control-card'),
+            skipOffstage: false,
+          );
           final expanded = tester.getRect(card);
           await tester.pump(const Duration(milliseconds: 3500));
           await tester.pump(
@@ -475,11 +495,19 @@ void main() {
           await tester.pump();
           for (var frame = 0; frame < 33; frame++) {
             await tester.pump(const Duration(milliseconds: 16));
-            expect(
-              tester.getRect(card),
-              folded,
-              reason: 'handoff frame $frame',
+            // The fork queue hides the whole card offstage as soon as it
+            // opens; while any part is still visible it must stay at the
+            // folded rect and never reopen during the handoff.
+            final visibleCard = find.byKey(
+              const ValueKey('lyrics-control-card'),
             );
+            if (visibleCard.evaluate().isNotEmpty) {
+              expect(
+                tester.getRect(visibleCard),
+                folded,
+                reason: 'handoff frame $frame',
+              );
+            }
           }
           expect(find.byType(QueueList), findsOneWidget);
           expect(tester.takeException(), isNull);
@@ -537,9 +565,11 @@ void main() {
     await settle(tester);
     expect(playback.currentTrack?.id, 'synthetic-3');
     expect(tester.element(queue), same(queueElement));
+    // Still in the Android queue: its control area (and the artwork in
+    // it) stays hidden while reorder / dismiss / tap-to-play keep working.
     expect(
       find.descendant(of: player, matching: find.byType(SwipeableArtwork)),
-      findsOneWidget,
+      findsNothing,
     );
     expect(tester.takeException(), isNull);
     debugDefaultTargetPlatformOverride = null;
@@ -572,16 +602,31 @@ void main() {
       await tester.tap(toggle);
       await tester.pump();
       final queue = tester.getRect(find.byType(QueueList));
-      final card = tester.getRect(
-        find.byKey(const ValueKey('lyrics-control-card')),
-      );
       expect(queue.height, greaterThan(0));
       expect((Offset.zero & size).contains(queue.topLeft), isTrue);
       expect(queue.bottom, lessThanOrEqualTo(size.height));
-      expect(queue.overlaps(card), isFalse);
-      expect(card.top, greaterThanOrEqualTo(0));
-      expect(card.bottom, lessThanOrEqualTo(size.height));
-      await tester.tap(toggle);
+      if (size.height > size.width) {
+        // Portrait fork queue fills the page: it reaches the bottom edge
+        // and the control card is offstage (no footer toggle to tap).
+        expect(queue.bottom, closeTo(size.height, 0.5));
+        expect(
+          find.descendant(of: player, matching: find.byTooltip('队列')),
+          findsNothing,
+        );
+        await tester.flingFrom(
+          Offset(queue.left + 8, queue.top + 6),
+          const Offset(260, 0),
+          1000,
+        );
+      } else {
+        final card = tester.getRect(
+          find.byKey(const ValueKey('lyrics-control-card')),
+        );
+        expect(queue.overlaps(card), isFalse);
+        expect(card.top, greaterThanOrEqualTo(0));
+        expect(card.bottom, lessThanOrEqualTo(size.height));
+        await tester.tap(toggle);
+      }
       await tester.pump();
       expect(find.byType(QueueList), findsNothing);
       expect(tester.takeException(), isNull);

@@ -1,5 +1,6 @@
 import 'package:flutify_app/core/utils/artwork_palette.dart';
 import 'package:flutify_app/main.dart';
+import 'package:flutify_app/models/album.dart';
 import 'package:flutify_app/models/artist.dart';
 import 'package:flutify_app/models/lyrics.dart';
 import 'package:flutify_app/models/track.dart';
@@ -8,6 +9,7 @@ import 'package:flutify_app/providers/preferences_provider.dart';
 import 'package:flutify_app/services/eme/eme_player.dart';
 import 'package:flutify_app/services/lyrics/lyrics_translation.dart';
 import 'package:flutify_app/services/storage_service.dart';
+import 'package:flutify_app/ui/screens/detail/album_detail_screen.dart';
 import 'package:flutify_app/ui/screens/detail/artist_detail_screen.dart';
 import 'package:flutify_app/ui/screens/main_shell.dart';
 import 'package:flutify_app/ui/screens/player/android_player_scene.dart';
@@ -37,6 +39,19 @@ const _track = SpotifyTrack(
   durationMs: 180000,
 );
 
+const _trackWithAlbum = SpotifyTrack(
+  id: 'scene-track',
+  name: 'A Long Song Name For The New Lyrics Control Card',
+  artists: [SpotifyArtist(id: 'scene-artist', name: 'A Realistic Artist Name')],
+  album: SpotifyAlbum(
+    id: 'scene-album',
+    name: 'A Test Album',
+    albumType: 'album',
+    totalTracks: 9,
+  ),
+  durationMs: 180000,
+);
+
 Future<void> _frames(WidgetTester tester, [int count = 8]) async {
   for (var i = 0; i < count; i++) {
     await tester.pump(const Duration(milliseconds: 100));
@@ -47,6 +62,7 @@ Future<PlaybackProvider> _open(
   WidgetTester tester, {
   double width = 390,
   bool withTranslation = false,
+  SpotifyTrack track = _track,
 }) async {
   debugDefaultTargetPlatformOverride = TargetPlatform.android;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -66,7 +82,7 @@ Future<PlaybackProvider> _open(
       spotifyApiService: FakeSpotifyApiService(
         storage.auth,
         lyricsById: {
-          _track.id: SpotifyLyrics(
+          track.id: SpotifyLyrics(
             language: 'en',
             lines: List.generate(
               30,
@@ -86,7 +102,7 @@ Future<PlaybackProvider> _open(
   final playback = tester
       .element(find.byType(MainShell))
       .read<PlaybackProvider>();
-  await playback.playTrack(_track, contextQueue: [_track]);
+  await playback.playTrack(track, contextQueue: [track]);
   await _frames(tester);
   await tester.tap(find.byType(MiniPlayer));
   await _frames(tester);
@@ -440,6 +456,15 @@ void main() {
       matching: find.text('A Realistic Artist Name'),
     );
     expect(artistRow, findsOneWidget);
+    // The track carries no artist image, so the avatar is the clean
+    // initial-letter placeholder, never the dark music-note cover art.
+    expect(
+      find.descendant(
+        of: find.byType(PlayerSongInfo),
+        matching: find.text('A'),
+      ),
+      findsOneWidget,
+    );
     await tester.tap(artistRow);
     await _frames(tester, 12);
     expect(find.byType(ArtistDetailScreen), findsOneWidget);
@@ -450,6 +475,82 @@ void main() {
           .id,
       'scene-artist',
     );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _frames(tester);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('song info album row opens the album page', (tester) async {
+    await _open(tester, track: _trackWithAlbum);
+    await tester.drag(find.byType(SwipeableArtwork), const Offset(220, 0));
+    await _frames(tester, 12);
+    expect(find.byType(PlayerSongInfo), findsOneWidget);
+    final albumRow = find.descendant(
+      of: find.byType(PlayerSongInfo),
+      matching: find.text('A Test Album'),
+    );
+    expect(albumRow, findsOneWidget);
+    await tester.tap(albumRow);
+    await _frames(tester, 12);
+    expect(find.byType(AlbumDetailScreen), findsOneWidget);
+    expect(
+      tester.widget<AlbumDetailScreen>(find.byType(AlbumDetailScreen)).album.id,
+      'scene-album',
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _frames(tester);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('leaving lyrics slides inside its clip then settles invisible', (
+    tester,
+  ) async {
+    await _open(tester);
+    AndroidPlayerScene scene() =>
+        tester.widget<AndroidPlayerScene>(find.byType(AndroidPlayerScene));
+    await tester.flingFrom(const Offset(24, 300), const Offset(-260, 0), 1000);
+    await _frames(tester, 12);
+    expect(scene().lyricsMode, isTrue);
+
+    // Finger right on the lyrics pane starts the exit flight; shortly
+    // after, the pane must still be sliding inside its own rect (a
+    // downward transform under its opacity key), not painted at its
+    // settled position behind the controls.
+    await tester.fling(find.byType(LyricsView), const Offset(260, 0), 1000);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final opacityFinder = find.byKey(const ValueKey('player-lyrics-opacity'));
+    final midOpacity = tester.widget<Opacity>(opacityFinder).opacity;
+    expect(midOpacity, greaterThan(0));
+    expect(midOpacity, lessThan(1));
+    final transforms = find.descendant(
+      of: opacityFinder,
+      matching: find.byType(Transform),
+    );
+    expect(transforms, findsWidgets);
+    final dyValues = [
+      for (final element in transforms.evaluate())
+        (element.widget as Transform).transform.getTranslation().y,
+    ];
+    expect(
+      dyValues.any((dy) => dy > 0),
+      isTrue,
+      reason: 'the exiting lyrics slide inside their clipped pane',
+    );
+
+    await _frames(tester, 12);
+    expect(scene().lyricsMode, isFalse);
+    // Settled: the pane is offstage, so it may be unmounted entirely or
+    // still present at opacity 0; either way nothing of it is visible.
+    final settled = find.byKey(
+      const ValueKey('player-lyrics-opacity'),
+      skipOffstage: false,
+    );
+    if (settled.evaluate().isNotEmpty) {
+      expect(tester.widget<Opacity>(settled).opacity, 0);
+    }
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await _frames(tester);
