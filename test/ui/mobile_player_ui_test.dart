@@ -927,7 +927,7 @@ void main() {
     },
   );
 
-  testWidgets('swiping the artwork opens the info page on Android', (
+  testWidgets('swiping the artwork pages on Android without changing tracks', (
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -944,15 +944,16 @@ void main() {
     final artworkContext = tester.element(find.byType(SwipeableArtwork));
     expect(TickerMode.valuesOf(artworkContext).enabled, isTrue);
 
-    bool inInfoPage() => tester
-        .widget<AndroidPlayerScene>(find.byType(AndroidPlayerScene))
-        .infoMode;
-    expect(inInfoPage(), isFalse);
+    AndroidPlayerScene scene() =>
+        tester.widget<AndroidPlayerScene>(find.byType(AndroidPlayerScene));
+    expect(scene().infoMode, isFalse);
+    expect(scene().lyricsMode, isFalse);
 
     // A small drag doesn't turn the page; it springs back on release
     await tester.drag(find.byType(SwipeableArtwork), const Offset(-20, 0));
     await settle(tester);
-    expect(inInfoPage(), isFalse);
+    expect(scene().lyricsMode, isFalse);
+    expect(scene().infoMode, isFalse);
     expect(playback.currentTrack?.id, 'synthetic-1');
     expect(
       artworkDriftX(tester),
@@ -960,26 +961,43 @@ void main() {
       reason: '松手后回弹动画必须播完，封面不能停在滑出的位置',
     );
 
-    // Fork page mode: a qualifying left swipe on the cover opens the song
-    // info page instead of skipping to the next track
+    // Fork page mode: a qualifying left swipe on the cover opens the lyrics
+    // page instead of skipping to the next track
     await tester.drag(find.byType(SwipeableArtwork), const Offset(-220, 0));
     await settle(tester);
-    expect(inInfoPage(), isTrue);
+    expect(scene().lyricsMode, isTrue);
+    expect(scene().infoMode, isFalse);
     expect(playback.currentTrack?.id, 'synthetic-1');
     expect(artworkDriftX(tester), closeTo(0, 0.01));
 
-    // A rightward fling on the info page returns to the artwork page
-    // (the bottom bar has no info toggle in fork page mode)
+    // A rightward fling that starts on the lyrics pane returns to the
+    // artwork page (the bottom bar has no info toggle in fork page mode)
+    await tester.fling(find.byType(LyricsView), const Offset(220, 0), 1000);
+    await settle(tester);
+    expect(scene().lyricsMode, isFalse);
+    expect(scene().infoMode, isFalse);
+    expect(playback.currentTrack?.id, 'synthetic-1');
+
+    // A qualifying right swipe on the cover opens the song info page
+    await tester.drag(find.byType(SwipeableArtwork), const Offset(220, 0));
+    await settle(tester);
+    expect(scene().infoMode, isTrue);
+    expect(scene().lyricsMode, isFalse);
+    expect(playback.currentTrack?.id, 'synthetic-1');
+    expect(artworkDriftX(tester), closeTo(0, 0.01));
+
+    // A leftward fling on the info page returns to the artwork page
     await tester.fling(
       find.descendant(
         of: find.byType(FullPlayerSheet),
         matching: find.byType(PlayerSongInfo),
       ),
-      const Offset(220, 0),
-      800,
+      const Offset(-220, 0),
+      1000,
     );
     await settle(tester);
-    expect(inInfoPage(), isFalse);
+    expect(scene().infoMode, isFalse);
+    expect(scene().lyricsMode, isFalse);
     expect(playback.currentTrack?.id, 'synthetic-1');
     debugDefaultTargetPlatformOverride = null;
   });

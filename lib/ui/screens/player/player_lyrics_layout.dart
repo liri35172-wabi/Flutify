@@ -82,7 +82,8 @@ class PlayerLyricsLayout extends MultiChildLayoutDelegate {
   final double? lyricsProgress;
   final double queueProgress;
 
-  /// 0–1: the info page slides in from the right edge of the content area.
+  /// 0–1: the info page slides in from the left edge of the content area
+  /// (page order left-to-right: info — artwork — lyrics).
   final double infoProgress;
 
   void _position(PlayerSceneSlot slot, Offset position) {
@@ -362,7 +363,7 @@ class PlayerLyricsLayout extends MultiChildLayoutDelegate {
         );
         _position(
           PlayerSceneSlot.info,
-          Offset(contentLeft + contentWidth * (1 - infoProgress), contentTop),
+          Offset(contentLeft - contentWidth * (1 - infoProgress), contentTop),
         );
       }
     }

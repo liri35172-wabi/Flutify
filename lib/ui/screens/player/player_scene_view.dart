@@ -250,6 +250,33 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
     setState(() => _view = next);
   }
 
+  /// Android fork page order, left to right: info — artwork — lyrics. A
+  /// leftward swipe ([towardNext] true) moves to the next page in that order
+  /// and a rightward swipe to the previous one, so from the artwork a left
+  /// swipe opens lyrics and a right swipe opens song info, and each of those
+  /// pages swipes back to the artwork. The queue page is outside this cycle
+  /// and paging never changes tracks.
+  void _swipeToAdjacentPage({required bool towardNext}) {
+    final PlayerView? next;
+    if (towardNext) {
+      next = switch (_view) {
+        PlayerView.info => PlayerView.artwork,
+        PlayerView.artwork => PlayerView.lyrics,
+        _ => null,
+      };
+    } else {
+      next = switch (_view) {
+        PlayerView.lyrics => PlayerView.artwork,
+        PlayerView.artwork => PlayerView.info,
+        _ => null,
+      };
+    }
+    final target = next;
+    if (target == null || target == _view) return;
+    FrameStats.watch('播放页切到 ${target.name}');
+    setState(() => _view = target);
+  }
+
   Future<void> _showDestinations(BuildContext context) async {
     if (_destinationsOpen) return;
     setState(() => _destinationsOpen = true);
@@ -274,328 +301,384 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
     final translationInBar =
         widget.controlsOnLeft ||
         (androidPortrait && _view == PlayerView.lyrics);
+    // The fork's sideways paging is not limited to the cover: a translucent
+    // horizontal-drag layer around the whole scene pages between
+    // info — artwork — lyrics from anywhere on the player page. Descendant
+    // recognizers (the cover drag, the progress slider, vertical lyric
+    // scrolling and control taps) still win their own gestures in the arena,
+    // so paging only claims a mostly-horizontal swipe, including rightward
+    // swipes that start on the lyrics pane and return to the artwork.
+    // The wrapper stays mounted in every Android view (it only stops
+    // listening on the queue page, which is outside the swipe cycle) so
+    // entering/leaving the queue never remounts the scene underneath it.
+    Widget wrapScene(Widget child) => androidPortrait
+        ? _HorizontalPageSwipe(
+            enabled: _view != PlayerView.queue,
+            onSwipeTowardNext: () => _swipeToAdjacentPage(towardNext: true),
+            onSwipeTowardPrevious: () =>
+                _swipeToAdjacentPage(towardNext: false),
+            child: child,
+          )
+        : child;
     return GlassMenuScope(
       child: LyricsTranslationScope(
-        child: AndroidPlayerScene(
-          lyricsMode: _view == PlayerView.lyrics,
-          queueMode: _view == PlayerView.queue,
-          infoMode: _view == PlayerView.info,
-          maxLandscapeWidth: widget.maxLandscapeWidth,
-          controlsOnLeft: widget.controlsOnLeft,
-          activity: _sceneActivity,
-          onControlsVisibleChanged: (visible) {
-            // Collapse the device list together with the controls so it doesn't
-            // stretch the mini bar
-            if (!visible) _devicesOpen.value = false;
-            widget.onControlsVisibleChanged?.call(visible);
-          },
-          hideFooterWhenIdle: widget.hideFooterWhenIdle,
-          expandControlsOnArtworkTap: widget.expandControlsOnArtworkTap,
-          expandOut: _expandN,
-          pinned: widget.pinned,
-          initiallyExpanded: widget.initiallyExpanded,
-          idleMini: widget.miniWhenIdle
-              ? PlayerSceneMiniBar(
-                  track: track,
-                  remote: remote,
-                  onDevices: () {
-                    _devicesOpen.value = true;
-                    _wake.value++;
-                  },
-                )
-              : null,
-          onArtworkTap: () => setState(() => _view = PlayerView.artwork),
-          artworkPreview: androidPortrait
-              ? CurrentLyricsPreview(
-                  key: ValueKey((track.id, remote)),
-                  track: track,
-                  remote: remote,
-                  onTap: () => _toggle(PlayerView.lyrics),
-                )
-              : null,
-          interactionSuspended: _destinationsOpen,
-          background: PlayerExpansionReveal(
-            animation: expansion,
-            rise: 0,
-            // Mini bar color → player screen artwork color: the blend spans
-            // almost the whole travel
-            progress: PlayerExpansionMotion.backdrop,
-            child: LyricsBackdrop(
-              imageUrl: track.coverUrl,
-              reducedEffects:
-                  !widget.fullBackdrop && _view != PlayerView.lyrics,
+        child: wrapScene(
+          AndroidPlayerScene(
+            lyricsMode: _view == PlayerView.lyrics,
+            queueMode: _view == PlayerView.queue,
+            infoMode: _view == PlayerView.info,
+            maxLandscapeWidth: widget.maxLandscapeWidth,
+            controlsOnLeft: widget.controlsOnLeft,
+            activity: _sceneActivity,
+            onControlsVisibleChanged: (visible) {
+              // Collapse the device list together with the controls so it doesn't
+              // stretch the mini bar
+              if (!visible) _devicesOpen.value = false;
+              widget.onControlsVisibleChanged?.call(visible);
+            },
+            hideFooterWhenIdle: widget.hideFooterWhenIdle,
+            expandControlsOnArtworkTap: widget.expandControlsOnArtworkTap,
+            expandOut: _expandN,
+            pinned: widget.pinned,
+            initiallyExpanded: widget.initiallyExpanded,
+            idleMini: widget.miniWhenIdle
+                ? PlayerSceneMiniBar(
+                    track: track,
+                    remote: remote,
+                    onDevices: () {
+                      _devicesOpen.value = true;
+                      _wake.value++;
+                    },
+                  )
+                : null,
+            onArtworkTap: () => setState(() => _view = PlayerView.artwork),
+            artworkPreview: androidPortrait
+                ? CurrentLyricsPreview(
+                    key: ValueKey((track.id, remote)),
+                    track: track,
+                    remote: remote,
+                    onTap: () => _toggle(PlayerView.lyrics),
+                  )
+                : null,
+            interactionSuspended: _destinationsOpen,
+            background: PlayerExpansionReveal(
+              animation: expansion,
+              rise: 0,
+              // Mini bar color → player screen artwork color: the blend spans
+              // almost the whole travel
+              progress: PlayerExpansionMotion.backdrop,
+              child: LyricsBackdrop(
+                imageUrl: track.coverUrl,
+                reducedEffects:
+                    !widget.fullBackdrop && _view != PlayerView.lyrics,
+              ),
             ),
-          ),
-          // The same native texture keeps flowing across artwork/lyrics/queue.
-          lyricsBackground: const SizedBox.expand(),
-          topBar:
-              widget.topBar ??
-              PlayerExpansionReveal(
-                animation: expansion,
-                start: 0.04,
-                rise: 0.25,
-                child: PlayerSceneTopBar(
+            // The same native texture keeps flowing across artwork/lyrics/queue.
+            lyricsBackground: const SizedBox.expand(),
+            topBar:
+                widget.topBar ??
+                PlayerExpansionReveal(
+                  animation: expansion,
+                  start: 0.04,
+                  rise: 0.25,
+                  child: PlayerSceneTopBar(
+                    track: track,
+                    playbackContext: widget.playbackContext!,
+                    onConnect: () =>
+                        PlayerSceneView.toggleDevices(context, _devicesOpen),
+                  ),
+                ),
+            titleBuilder: (context, progress) => PlayerExpansionReveal(
+              animation: expansion,
+              // Only enlarge the title / artist text; button tooltips keep their
+              // normal size
+              child: PlayerSceneTitleRow(
+                track: track,
+                compact: true,
+                lyricsProgress: progress,
+                trailing: widget.titleTrailing,
+                textScale: _expandN,
+                textScaleGain: 0.6,
+                onTap: _view != PlayerView.artwork
+                    ? () => _showDestinations(context)
+                    : null,
+              ),
+            ),
+            controlsHeightReduction: remote
+                ? 0
+                : PlaybackScrubber.expandedLabelHeight(context) + 8,
+            footerHeightReduction: 12,
+            controlsBuilder: (context, progress) => PlayerExpansionReveal(
+              animation: expansion,
+              opacityKey: const ValueKey('player-expansion-controls'),
+              child: _scaled(
+                PlayerSceneControlsGroup(
                   track: track,
-                  playbackContext: widget.playbackContext!,
-                  onConnect: () =>
-                      PlayerSceneView.toggleDevices(context, _devicesOpen),
+                  glass: false,
+                  remote: remote,
+                  showTitle: false,
+                  lyricsProgress: progress,
+                  footer: widget.controlsFooter,
                 ),
               ),
-          titleBuilder: (context, progress) => PlayerExpansionReveal(
-            animation: expansion,
-            // Only enlarge the title / artist text; button tooltips keep their
-            // normal size
-            child: PlayerSceneTitleRow(
-              track: track,
-              compact: true,
-              lyricsProgress: progress,
-              trailing: widget.titleTrailing,
-              textScale: _expandN,
-              textScaleGain: 0.6,
-              onTap: _view != PlayerView.artwork
-                  ? () => _showDestinations(context)
-                  : null,
             ),
-          ),
-          controlsHeightReduction: remote
-              ? 0
-              : PlaybackScrubber.expandedLabelHeight(context) + 8,
-          footerHeightReduction: 12,
-          controlsBuilder: (context, progress) => PlayerExpansionReveal(
-            animation: expansion,
-            opacityKey: const ValueKey('player-expansion-controls'),
-            child: _scaled(
-              PlayerSceneControlsGroup(
-                track: track,
-                glass: false,
-                remote: remote,
-                showTitle: false,
+            footerBuilder: (context, progress) => PlayerExpansionReveal(
+              animation: expansion,
+              child: PlayerSceneBottomBar(
+                view: _view,
+                onToggle: _toggle,
                 lyricsProgress: progress,
-                footer: widget.controlsFooter,
+                devicesOpen: _devicesOpen,
+                // The pin sits in the card's bottom bar, left of the lyrics
+                // button, closest to the card it pins; in portrait it appears
+                // only in the lyrics / queue views (when the card collapses
+                // automatically)
+                pin:
+                    widget.onPinnedChanged != null &&
+                        (widget.controlsOnLeft || _view != PlayerView.artwork)
+                    ? PlayerScenePinButton(
+                        pinned: widget.pinned,
+                        onChanged: widget.onPinnedChanged!,
+                      )
+                    : null,
+                // With the control card on the left, the translation toggle moves
+                // into the bottom bar (lyrics view only) instead of floating
+                // beside the lyrics
+                showLyrics: !androidPortrait,
+                translation: translationInBar
+                    ? const LyricsTranslationToggle()
+                    : null,
               ),
             ),
-          ),
-          footerBuilder: (context, progress) => PlayerExpansionReveal(
-            animation: expansion,
-            child: PlayerSceneBottomBar(
-              view: _view,
-              onToggle: _toggle,
-              lyricsProgress: progress,
-              devicesOpen: _devicesOpen,
-              // The pin sits in the card's bottom bar, left of the lyrics
-              // button, closest to the card it pins; in portrait it appears
-              // only in the lyrics / queue views (when the card collapses
-              // automatically)
-              pin:
-                  widget.onPinnedChanged != null &&
-                      (widget.controlsOnLeft || _view != PlayerView.artwork)
-                  ? PlayerScenePinButton(
-                      pinned: widget.pinned,
-                      onChanged: widget.onPinnedChanged!,
-                    )
-                  : null,
-              // With the control card on the left, the translation toggle moves
-              // into the bottom bar (lyrics view only) instead of floating
-              // beside the lyrics
-              showLyrics: !androidPortrait,
-              translation: translationInBar
-                  ? const LyricsTranslationToggle()
-                  : null,
-            ),
-          ),
-          artworkBuilder: (context, size, progress) => PlayerArtworkHero(
-            imageUrl: track.coverUrl,
-            child: ValueListenableBuilder<double>(
-              valueListenable: _expandN,
-              builder: (context, expandVal, _) {
-                // Whether it's the big artwork inside the expanded card or the
-                // artwork view after leaving lyrics / queue, the Canvas doesn't
-                // autoplay; instead a play / stop Canvas button that shows only
-                // on mouse hover is provided in the bottom-right corner of the
-                // enlarged artwork
-                final isEnlarged =
-                    (progress == 0 && _view == PlayerView.artwork) ||
-                    (widget.controlsOnLeft && expandVal > 0.5);
-                final canvasActive = _canvasPlaying;
-                return MouseRegion(
-                  onEnter: (_) {
-                    if (!_hoveringArtwork) {
-                      setState(() => _hoveringArtwork = true);
-                    }
-                  },
-                  onExit: (_) {
-                    if (_hoveringArtwork) {
-                      setState(() => _hoveringArtwork = false);
-                    }
-                  },
-                  child: ClipRRect(
-                    borderRadius: context.tokens.radius(28 - 18 * progress),
-                    child: SizedBox.square(
-                      dimension: size,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          SwipeableArtwork(
-                            url: track.coverUrl,
-                            size: size,
-                            // Fork page mode: sideways swipes on the cover
-                            // move between lyrics / artwork / info pages
-                            // instead of changing tracks.
-                            onSwipeLeft: androidPortrait
-                                ? () => setState(() => _view = PlayerView.info)
-                                : null,
-                            onSwipeRight: androidPortrait
-                                ? () =>
-                                      setState(() => _view = PlayerView.lyrics)
-                                : null,
-                            semanticHint: androidPortrait
-                                ? context.l10n.playerSwipePagesHint
-                                : null,
-                            child: canvasActive
-                                ? TickerMode(
-                                    // Only used to pause / resume the Canvas
-                                    // video (CanvasArtwork reads it to decide
-                                    // active); it must never wrap
-                                    // SwipeableArtwork, or it would freeze the
-                                    // swipe bounce-back and the artwork fade-in
-                                    // animation
-                                    enabled: isEnlarged,
-                                    child: CanvasArtwork(
-                                      track: track,
+            artworkBuilder: (context, size, progress) => PlayerArtworkHero(
+              imageUrl: track.coverUrl,
+              child: ValueListenableBuilder<double>(
+                valueListenable: _expandN,
+                builder: (context, expandVal, _) {
+                  // Whether it's the big artwork inside the expanded card or the
+                  // artwork view after leaving lyrics / queue, the Canvas doesn't
+                  // autoplay; instead a play / stop Canvas button that shows only
+                  // on mouse hover is provided in the bottom-right corner of the
+                  // enlarged artwork
+                  final isEnlarged =
+                      (progress == 0 && _view == PlayerView.artwork) ||
+                      (widget.controlsOnLeft && expandVal > 0.5);
+                  final canvasActive = _canvasPlaying;
+                  return MouseRegion(
+                    onEnter: (_) {
+                      if (!_hoveringArtwork) {
+                        setState(() => _hoveringArtwork = true);
+                      }
+                    },
+                    onExit: (_) {
+                      if (_hoveringArtwork) {
+                        setState(() => _hoveringArtwork = false);
+                      }
+                    },
+                    child: ClipRRect(
+                      borderRadius: context.tokens.radius(28 - 18 * progress),
+                      child: SizedBox.square(
+                        dimension: size,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            SwipeableArtwork(
+                              url: track.coverUrl,
+                              size: size,
+                              // Fork page mode: sideways swipes on the cover
+                              // move between lyrics / artwork / info pages
+                              // instead of changing tracks.
+                              onSwipeLeft: androidPortrait
+                                  ? () => setState(
+                                      () => _view = PlayerView.lyrics,
+                                    )
+                                  : null,
+                              onSwipeRight: androidPortrait
+                                  ? () =>
+                                        setState(() => _view = PlayerView.info)
+                                  : null,
+                              semanticHint: androidPortrait
+                                  ? context.l10n.playerSwipePagesHint
+                                  : null,
+                              child: canvasActive
+                                  ? TickerMode(
+                                      // Only used to pause / resume the Canvas
+                                      // video (CanvasArtwork reads it to decide
+                                      // active); it must never wrap
+                                      // SwipeableArtwork, or it would freeze the
+                                      // swipe bounce-back and the artwork fade-in
+                                      // animation
+                                      enabled: isEnlarged,
+                                      child: CanvasArtwork(
+                                        track: track,
+                                        size: size,
+                                        remote: remote,
+                                        borderRadius: BorderRadius.zero,
+                                      ),
+                                    )
+                                  : CoverImage(
+                                      url: track.coverUrl,
                                       size: size,
-                                      remote: remote,
+                                      cacheSize: 400,
+                                      filterQuality: progress == 0
+                                          ? FilterQuality.high
+                                          : FilterQuality.medium,
                                       borderRadius: BorderRadius.zero,
                                     ),
-                                  )
-                                : CoverImage(
-                                    url: track.coverUrl,
-                                    size: size,
-                                    cacheSize: 400,
-                                    filterQuality: progress == 0
-                                        ? FilterQuality.high
-                                        : FilterQuality.medium,
-                                    borderRadius: BorderRadius.zero,
+                            ),
+                            if (isEnlarged)
+                              Positioned(
+                                right: 12,
+                                bottom: 12,
+                                child: AnimatedOpacity(
+                                  opacity: _hoveringArtwork ? 1.0 : 0.0,
+                                  duration: context.motion(
+                                    const Duration(milliseconds: 180),
                                   ),
-                          ),
-                          if (isEnlarged)
-                            Positioned(
-                              right: 12,
-                              bottom: 12,
-                              child: AnimatedOpacity(
-                                opacity: _hoveringArtwork ? 1.0 : 0.0,
-                                duration: context.motion(
-                                  const Duration(milliseconds: 180),
-                                ),
-                                child: IgnorePointer(
-                                  ignoring: !_hoveringArtwork,
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: () {},
-                                    child: GlassIconButton(
-                                      icon: _canvasPlaying
-                                          ? Icons.motion_photos_pause_rounded
-                                          : Icons.motion_photos_on_rounded,
-                                      size: 38,
-                                      selected: _canvasPlaying,
-                                      tooltip: _canvasPlaying
-                                          ? context.l10n.playerCanvasStop
-                                          : context.l10n.playerCanvasPlay,
-                                      onPressed: () => setState(
-                                        () => _canvasPlaying = !_canvasPlaying,
+                                  child: IgnorePointer(
+                                    ignoring: !_hoveringArtwork,
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () {},
+                                      child: GlassIconButton(
+                                        icon: _canvasPlaying
+                                            ? Icons.motion_photos_pause_rounded
+                                            : Icons.motion_photos_on_rounded,
+                                        size: 38,
+                                        selected: _canvasPlaying,
+                                        tooltip: _canvasPlaying
+                                            ? context.l10n.playerCanvasStop
+                                            : context.l10n.playerCanvasPlay,
+                                        onPressed: () => setState(
+                                          () =>
+                                              _canvasPlaying = !_canvasPlaying,
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-          ),
-          lyrics: androidPortrait
-              ? _SwipeBackToArtwork(
-                  towardLeft: true,
-                  onSwipeBack: () => setState(() => _view = PlayerView.artwork),
-                  child: _lyrics(),
-                )
-              : _lyrics(),
-          info: androidPortrait
-              ? _SwipeBackToArtwork(
-                  towardLeft: false,
-                  onSwipeBack: () => setState(() => _view = PlayerView.artwork),
-                  child: PlayerSongInfo(
+            // Sideways paging (including returning from lyrics / info to the
+            // artwork) is handled for the whole page by _HorizontalPageSwipe
+            // above; the panes keep owning their vertical scrolling.
+            lyrics: _lyrics(),
+            info: androidPortrait
+                ? PlayerSongInfo(
                     track: track,
                     playbackContext: widget.playbackContext,
-                  ),
-                )
-              : null,
-          translation: translationInBar
-              ? const SizedBox.shrink()
-              // The scene aligns this box with the card; nudge it by the touch
-              // ring so the *visible* chip edge lines up instead.
-              : Transform.translate(
-                  offset: const Offset(
-                    LyricsTranslationButton.playerTapInset,
-                    LyricsTranslationButton.playerTapInset,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const LyricsTranslationButton.player(),
-                      // The desktop dialog also offers an entry to immersive
-                      // full-screen lyrics. Both buttons carry 4 of transparent
-                      // touch margin, so the visible gap is still 8.
-                      if (widget.immersiveEntry &&
-                          MediaQuery.sizeOf(context).width >= 800) ...[
-                        GlassIconButton(
-                          icon: Icons.open_in_full_rounded,
-                          size: 36,
-                          tapSize:
-                              36 + 2 * LyricsTranslationButton.playerTapInset,
-                          tooltip: context.l10n.lyricsImmersive,
-                          onPressed: () => ImmersiveLyricsScreen.open(context),
-                        ),
+                  )
+                : null,
+            translation: translationInBar
+                ? const SizedBox.shrink()
+                // The scene aligns this box with the card; nudge it by the touch
+                // ring so the *visible* chip edge lines up instead.
+                : Transform.translate(
+                    offset: const Offset(
+                      LyricsTranslationButton.playerTapInset,
+                      LyricsTranslationButton.playerTapInset,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const LyricsTranslationButton.player(),
+                        // The desktop dialog also offers an entry to immersive
+                        // full-screen lyrics. Both buttons carry 4 of transparent
+                        // touch margin, so the visible gap is still 8.
+                        if (widget.immersiveEntry &&
+                            MediaQuery.sizeOf(context).width >= 800) ...[
+                          GlassIconButton(
+                            icon: Icons.open_in_full_rounded,
+                            size: 36,
+                            tapSize:
+                                36 + 2 * LyricsTranslationButton.playerTapInset,
+                            tooltip: context.l10n.lyricsImmersive,
+                            onPressed: () =>
+                                ImmersiveLyricsScreen.open(context),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-          queue: const QueueList(horizontalPadding: 16),
+            queue: const QueueList(horizontalPadding: 16),
+          ),
         ),
       ),
     );
   }
 }
 
-/// Horizontal fling back to the artwork page. The vertical scrollers inside
-/// the lyrics / info pages keep owning vertical drags; only a mostly
-/// horizontal fling past the threshold turns the page.
-class _SwipeBackToArtwork extends StatelessWidget {
-  final Widget child;
-  final VoidCallback onSwipeBack;
-
-  /// True when a leftward fling returns (lyrics page); false for a rightward
-  /// fling (info page).
-  final bool towardLeft;
-
-  const _SwipeBackToArtwork({
+/// Whole-page sideways paging for the Android fork (info — artwork —
+/// lyrics). This layer is translucent and sits above the scene, so pointers
+/// still reach every control; it only wins the gesture arena for a mostly
+/// horizontal drag. The cover's own drag, the progress slider's drag, the
+/// lyrics/info vertical scrollers and plain taps are descendant recognizers
+/// and keep winning their gestures, while a rightward swipe starting on the
+/// lyrics pane (or a leftward one on the info pane) reaches this layer and
+/// pages back to the artwork.
+class _HorizontalPageSwipe extends StatefulWidget {
+  const _HorizontalPageSwipe({
     required this.child,
-    required this.onSwipeBack,
-    required this.towardLeft,
+    required this.enabled,
+    required this.onSwipeTowardNext,
+    required this.onSwipeTowardPrevious,
   });
+
+  final Widget child;
+
+  /// False on the queue page: the layer stays in the tree but listens to
+  /// nothing, so the queue keeps its own gestures untouched.
+  final bool enabled;
+
+  /// Finger moved left: go to the next page (info → artwork → lyrics).
+  final VoidCallback onSwipeTowardNext;
+
+  /// Finger moved right: go to the previous page (lyrics → artwork → info).
+  final VoidCallback onSwipeTowardPrevious;
+
+  static const double _distanceThreshold = 72;
+  static const double _velocityThreshold = 450;
+
+  @override
+  State<_HorizontalPageSwipe> createState() => _HorizontalPageSwipeState();
+}
+
+class _HorizontalPageSwipeState extends State<_HorizontalPageSwipe> {
+  double _dx = 0;
+
+  void _reset() => _dx = 0;
+
+  void _onEnd(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    final dx = _dx;
+    _dx = 0;
+    if (dx <= -_HorizontalPageSwipe._distanceThreshold ||
+        velocity < -_HorizontalPageSwipe._velocityThreshold) {
+      widget.onSwipeTowardNext();
+    } else if (dx >= _HorizontalPageSwipe._distanceThreshold ||
+        velocity > _HorizontalPageSwipe._velocityThreshold) {
+      widget.onSwipeTowardPrevious();
+    }
+  }
 
   @override
   Widget build(BuildContext context) => GestureDetector(
+    // The detector widget stays mounted even while disabled (callbacks
+    // null), so toggling [enabled] never remounts the scene below it.
     behavior: HitTestBehavior.translucent,
-    onHorizontalDragEnd: (details) {
-      final velocity = details.primaryVelocity ?? 0;
-      if (towardLeft ? velocity < -450 : velocity > 450) {
-        onSwipeBack();
-      }
-    },
-    child: child,
+    onHorizontalDragStart: widget.enabled ? (_) => _reset() : null,
+    onHorizontalDragUpdate: widget.enabled
+        ? (details) => _dx += details.delta.dx
+        : null,
+    onHorizontalDragEnd: widget.enabled ? _onEnd : null,
+    onHorizontalDragCancel: widget.enabled ? _reset : null,
+    child: widget.child,
   );
 }

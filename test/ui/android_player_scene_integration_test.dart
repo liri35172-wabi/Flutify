@@ -10,6 +10,7 @@ import 'package:flutify_app/services/lyrics/lyrics_translation.dart';
 import 'package:flutify_app/services/storage_service.dart';
 import 'package:flutify_app/ui/screens/detail/artist_detail_screen.dart';
 import 'package:flutify_app/ui/screens/main_shell.dart';
+import 'package:flutify_app/ui/screens/player/android_player_scene.dart';
 import 'package:flutify_app/ui/screens/player/full_player_sheet.dart';
 import 'package:flutify_app/ui/screens/player/lyrics/current_lyrics_preview.dart';
 import 'package:flutify_app/ui/screens/player/lyrics/lyric_line_view.dart';
@@ -416,6 +417,12 @@ void main() {
         findsOneWidget,
       );
     }
+    // The fork preview type was turned down from 15 to 13.
+    final secondLine = find.descendant(
+      of: preview,
+      matching: find.text('A line of lyrics number 2'),
+    );
+    expect(DefaultTextStyle.of(tester.element(secondLine)).style.fontSize, 13);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await _frames(tester);
@@ -424,8 +431,8 @@ void main() {
 
   testWidgets('song info artist row opens the artist page', (tester) async {
     await _open(tester);
-    // Fork page mode: swiping the cover left opens the song info page.
-    await tester.drag(find.byType(SwipeableArtwork), const Offset(-220, 0));
+    // Fork page mode: swiping the cover right opens the song info page.
+    await tester.drag(find.byType(SwipeableArtwork), const Offset(220, 0));
     await _frames(tester, 12);
     expect(find.byType(PlayerSongInfo), findsOneWidget);
     final artistRow = find.descendant(
@@ -448,6 +455,87 @@ void main() {
     await _frames(tester);
     debugDefaultTargetPlatformOverride = null;
   });
+
+  testWidgets(
+    'sideways swipes page from anywhere without breaking scrub or lyric scroll',
+    (tester) async {
+      final playback = await _open(tester);
+      AndroidPlayerScene scene() =>
+          tester.widget<AndroidPlayerScene>(find.byType(AndroidPlayerScene));
+      expect(scene().lyricsMode, isFalse);
+      expect(scene().infoMode, isFalse);
+
+      // Finger left in the margin beside the cover (not on the cover
+      // itself) opens the lyrics page.
+      await tester.flingFrom(
+        const Offset(24, 300),
+        const Offset(-260, 0),
+        1000,
+      );
+      await _frames(tester, 12);
+      expect(scene().lyricsMode, isTrue);
+      expect(scene().infoMode, isFalse);
+
+      // A vertical drag on the lyrics pane still scrolls it and does not
+      // turn the page.
+      final scrollable = find
+          .descendant(
+            of: find.byType(LyricsView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      final pixelsBefore = tester
+          .state<ScrollableState>(scrollable)
+          .position
+          .pixels;
+      await tester.drag(find.byType(LyricsView), const Offset(0, -160));
+      await _frames(tester, 4);
+      expect(scene().lyricsMode, isTrue);
+      expect(
+        tester.state<ScrollableState>(scrollable).position.pixels,
+        greaterThan(pixelsBefore),
+      );
+
+      // Finger right starting on the lyrics pane returns to the artwork.
+      await tester.fling(find.byType(LyricsView), const Offset(260, 0), 1000);
+      await _frames(tester, 12);
+      expect(scene().lyricsMode, isFalse);
+      expect(scene().infoMode, isFalse);
+
+      // Dragging the progress slider still scrubs instead of paging.
+      final slider = find.descendant(
+        of: find.byType(FullPlayerSheet),
+        matching: find.byType(Slider),
+      );
+      await tester.drag(slider, const Offset(120, 0));
+      await _frames(tester, 8);
+      expect(scene().infoMode, isFalse);
+      expect(scene().lyricsMode, isFalse);
+
+      // Finger right in the margin beside the cover opens song info, and a
+      // leftward fling on the info pane returns to the artwork.
+      await tester.flingFrom(
+        const Offset(366, 300),
+        const Offset(260, 0),
+        1000,
+      );
+      await _frames(tester, 12);
+      expect(scene().infoMode, isTrue);
+      await tester.fling(
+        find.byType(PlayerSongInfo),
+        const Offset(-260, 0),
+        1000,
+      );
+      await _frames(tester, 12);
+      expect(scene().infoMode, isFalse);
+
+      expect(playback.currentTrack?.id, _track.id);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _frames(tester);
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
 
   for (final width in [320.0, 360.0, 390.0, 480.0]) {
     testWidgets(

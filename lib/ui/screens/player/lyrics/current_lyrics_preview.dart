@@ -208,7 +208,7 @@ class _CurrentLyricsPreviewState extends State<CurrentLyricsPreview> {
       (p) => p?.prefs.lyricsAlign == LyricsAlign.center,
     );
     final style = Theme.of(context).textTheme.bodyLarge!.copyWith(
-      fontSize: 15,
+      fontSize: 13,
       height: 1.3,
       fontWeight: FontWeight.w600,
       color: Colors.white,
@@ -293,7 +293,7 @@ class _CurrentLyricsPreviewState extends State<CurrentLyricsPreview> {
           ? MainAxisAlignment.center
           : MainAxisAlignment.start,
       children: [
-        Icon(Icons.lyrics_outlined, size: 18, color: color),
+        Icon(Icons.lyrics_outlined, size: 16, color: color),
         const SizedBox(width: 8),
         Flexible(
           child: Text(
