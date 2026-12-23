@@ -46,6 +46,7 @@ dependencies:
   shared_preferences: ^2.5.5
   intl: ^0.20.2
   just_audio: ^0.10.6
+  audio_session: ^0.2.4
   path_provider: ^2.1.6
   file_selector: ^1.1.0
   flutter_rust_bridge: 2.13.0
@@ -70,7 +71,8 @@ dependencies:
   # Checks that the display still exists when restoring the window position (already an indirect dependency of window_manager, same version)
   screen_retriever: ^0.2.2
   flutter_inappwebview: ^6.1.5
-  audio_service: ^0.18.19
+  audio_service:
+    path: packages/audio_service
   pinyin: ^3.3.0
   device_info_plus: ^13.3.0
   # Soft glass (port of the HyperOS material); see packages/hyper_glass/FLUTIFY_PATCH.md

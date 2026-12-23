@@ -1,12 +1,7 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:hyper_glass/hyper_glass.dart';
 
-import '../../core/debug_toggles.dart';
-import '../../core/perf_flags.dart';
 import '../../theme/flutify_tokens.dart';
-import '../shell/desktop/desktop_window.dart';
 import 'hyper_surface.dart';
 
 /// A restrained iOS-style glass container.
@@ -54,7 +49,7 @@ class LiquidGlass extends StatelessWidget {
 
   /// Opacity of the frosted base in battery saver mode: enough to cover sharp
   /// content underneath while keeping a bit of translucency.
-  static const double _powerSavingFill = 0.86;
+  static const double _powerSavingFill = 1;
 
   const LiquidGlass({
     super.key,
@@ -70,7 +65,8 @@ class LiquidGlass extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final radius = borderRadius ?? tokens.radius(28);
-    final sigma = blur ?? tokens.glassSigma;
+    // Fork: no glass. Hyper material and backdrop blur are never used; every
+    // surface is the opaque theme surface below.
     if (tokens.hyperMaterial && !tokens.powerSaving) {
       final hyper = _hyper(context, radius);
       if (hyper != null) return hyper;
@@ -93,39 +89,8 @@ class LiquidGlass extends StatelessWidget {
         child: body,
       ),
     );
-    if (tokens.powerSaving && backdrop) return frosted();
-    if (!backdrop ||
-        PerfFlags.noBackdrop ||
-        DebugToggles.of(context).isOff(DebugToggle.glassBackdrop)) {
-      return ClipRRect(borderRadius: radius, child: body);
-    }
-    return ClipRRect(
-      borderRadius: radius,
-      // During a system full-screen switch the engine compositor hits an access
-      // violation with BackdropFilter (see DesktopWindow.fullscreenTransition),
-      // so for those ~300ms degrade to unblurred glass, which is barely
-      // noticeable.
-      child: ValueListenableBuilder<bool>(
-        valueListenable: DesktopWindow.fullscreenTransition,
-        builder: (context, transitioning, _) {
-          // No blur during the switch (about 1 s): lay down the same frosted
-          // base as battery saver mode; drawing only the faint fill would make
-          // the player bar and others nearly transparent, showing the content
-          // underneath.
-          if (transitioning) return frosted();
-          // grouped: shares one background sample when there's an enclosing
-          // BackdropGroup, otherwise identical to a normal BackdropFilter.
-          return BackdropFilter.grouped(
-            filter: ImageFilter.blur(
-              sigmaX: sigma,
-              sigmaY: sigma,
-              tileMode: TileMode.mirror,
-            ),
-            child: body,
-          );
-        },
-      ),
-    );
+    // Fork: glass removed - always lay down the opaque theme surface.
+    return frosted();
   }
 }
 

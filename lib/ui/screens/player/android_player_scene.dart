@@ -7,8 +7,6 @@ import 'package:hyper_glass/hyper_glass.dart';
 
 import '../../../theme/flutify_tokens.dart';
 import '../../widgets/freeze_when_covered.dart';
-import '../../widgets/hyper_surface.dart';
-import '../../widgets/liquid_glass.dart';
 import 'player_lyrics_layout.dart';
 import 'player_lyrics_motion.dart';
 
@@ -42,6 +40,7 @@ class AndroidPlayerScene extends StatefulWidget {
     required this.translation,
     required this.queue,
     this.onArtworkTap,
+    this.artworkPreview,
     this.interactionSuspended = false,
     this.maxLandscapeWidth = 960,
     this.controlsOnLeft = false,
@@ -82,6 +81,9 @@ class AndroidPlayerScene extends StatefulWidget {
   final Widget translation;
   final Widget queue;
   final VoidCallback? onArtworkTap;
+
+  /// Few lyric lines under the large artwork, shown only in the artwork view.
+  final Widget? artworkPreview;
   final bool interactionSuspended;
 
   /// Content width cap when the scene is laid out in landscape.
@@ -138,18 +140,9 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
   final GlobalKey _miniKey = GlobalKey();
   late final AnimationController _expand;
 
-  /// Android control card: cross-fade between the full soft glass surface (1)
-  /// and the flat, unblurred material (0), see [_androidCard].
-  late final AnimationController _cardGlass;
-  bool _reduceMotion = false;
   bool _expanded = false;
   bool _initialExpandDone = false;
   bool get _cardMode => widget.lyricsMode || widget.queueMode;
-
-  /// Corner radius of the lyrics / queue control cards. The original 28 looked
-  /// too round next to the 48-high buttons and capsules in the card, so it
-  /// was reduced to 22.
-  static const double _cardCorner = 22;
 
   @override
   void initState() {
@@ -157,12 +150,6 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
     _motion = PlayerLyricsController(vsync: this);
     _expand = AnimationController(vsync: this);
     _expand.addListener(_publishExpand);
-    _lastTransition = _motion.transition.value;
-    _cardGlass = AnimationController(
-      vsync: this,
-      value: _lastTransition >= 1 ? 1 : 0,
-    );
-    _motion.transition.addListener(_syncCardGlass);
     _queueMounted = widget.queueMode;
     _lyricsMounted = widget.lyricsMode;
     _appActive =
@@ -186,46 +173,6 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
   }
 
   void _externalActivity() => _motion.activity();
-
-  /// Once the card is in place (progress == 1), the flat material fades into
-  /// the full surface; as soon as collapsing starts it fades back to the flat
-  /// material, and only the flat material is drawn mid-transition (see
-  /// [_androidCard]).
-  void _syncCardGlass() {
-    if (!_android) return;
-    final value = _motion.transition.value;
-    final last = _lastTransition;
-    _lastTransition = value;
-    final target = value >= 1 ? 1.0 : 0.0;
-    // When jumping straight into place (opening directly on the lyrics page,
-    // motion off), the card is also placed directly without an extra
-    // fade-in
-    if (_reduceMotion || (value - last).abs() >= 1) {
-      _cardGlass.value = target;
-      return;
-    }
-    if (_cardGlass.value == target) return;
-    final forward = target == 1;
-    final status = _cardGlass.status;
-    if (forward
-        ? status == AnimationStatus.forward
-        : status == AnimationStatus.reverse) {
-      return;
-    }
-    _cardGlass.animateTo(
-      target,
-      duration: forward ? _cardGlassIn : _cardGlassOut,
-      curve: Curves.easeOut,
-    );
-  }
-
-  double _lastTransition = 0;
-
-  static const _cardGlassIn = Duration(milliseconds: 220);
-  // While collapsing the card is moving, and the full surface must repaint
-  // its border and shadow every frame, so keep this stretch as short as
-  // possible
-  static const _cardGlassOut = Duration(milliseconds: 120);
 
   void _publishExpand() => widget.expandOut?.value = _expand.value;
 
@@ -259,7 +206,6 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _reduceMotion = context.reduceMotion;
     _motion.configure(
       reduceMotion: context.reduceMotion,
       accessibleNavigation: MediaQuery.accessibleNavigationOf(context),
@@ -322,8 +268,6 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
     widget.activity?.removeListener(_externalActivity);
     _motion.removeListener(_reportChrome);
     _expand.dispose();
-    _motion.transition.removeListener(_syncCardGlass);
-    _cardGlass.dispose();
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_releasePointer);
     _motion.dispose();
     super.dispose();
@@ -352,66 +296,6 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
     );
   }
 
-  /// Android soft glass control card.
-  ///
-  /// Mid-transition (0 < progress < 1) the card moves and scales every frame:
-  /// the full surface has to stack background blur, shadow, and bloom inside
-  /// an offscreen Opacity layer, which Impeller must redo every frame, so
-  /// only the flat, unblurred material is drawn then (the same blend color,
-  /// with opacity by progress). The background is the heavily blurred
-  /// flowing cover, so the flat material looks almost identical to the full
-  /// surface.
-  ///
-  /// Once in place, it does not switch to the full surface all at once: the
-  /// full surface is laid underneath first and the flat material fades out
-  /// over [_cardGlassIn]; when collapsing starts it is reversed, with the
-  /// full surface fading out over [_cardGlassOut] and handing over to the
-  /// flat material, which keeps fading.
-  /// In power saving mode or with background blur off, the full surface is a
-  /// solid color anyway, so both sides draw the solid color.
-  Widget _androidCard(BuildContext context, double progress) {
-    final t = progress.clamp(0.0, 1.0);
-    final glass = _cardGlass.value;
-    final full = t * glass, flat = t * (1 - glass);
-    final radius = context.tokens.radius(_cardCorner);
-    final material = HyperBlendSurface.bar(context);
-    const tint = Color(0x33101216);
-    final solidOnly = HyperBlendSurface.solidOnly(context);
-    return _cardHitRegion(
-      Stack(
-        key: const ValueKey('lyrics-control-card'),
-        fit: StackFit.expand,
-        children: [
-          if (full > 0)
-            Opacity(
-              key: const ValueKey('lyrics-control-card-glass'),
-              opacity: full,
-              child: HyperBlendSurface(
-                material: material,
-                borderRadius: radius,
-                bloom: HyperBlendSurface.barBloom(context),
-                shadow: true,
-                child: const ColoredBox(color: tint),
-              ),
-            ),
-          if (flat > 0)
-            ClipRRect(
-              key: const ValueKey('lyrics-control-card-flat'),
-              borderRadius: radius,
-              child: CustomPaint(
-                painter: _FlatCardPainter(
-                  material: material,
-                  solid: solidOnly,
-                  tint: tint,
-                  opacity: flat,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
   Widget _cardHitRegion(Widget child) => GestureDetector(
     behavior: HitTestBehavior.opaque,
     excludeFromSemantics: true,
@@ -425,7 +309,9 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
     child: ExcludeSemantics(
       excluding: !_motion.controlsVisible,
       child: IgnorePointer(
-        ignoring: !_motion.controlsVisible,
+        // Keep the artwork hit target alive while the lyrics/queue card
+        // chrome is folded, so tapping the small cover still returns.
+        ignoring: !_motion.controlsVisible && !_cardMode,
         child: ClipRect(
           clipper: PlayerCardBodyClipper(geometry: _geometry, slot: slot),
           child: child,
@@ -454,7 +340,7 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
     child: MouseRegion(
       onHover: _hover,
       child: AnimatedBuilder(
-        animation: Listenable.merge([_motion, _expand, _cardGlass]),
+        animation: Listenable.merge([_motion, _expand]),
         builder: (context, _) {
           final progress = _motion.transition.value;
           final lyricsProgress = _motion.lyricsProgress;
@@ -596,54 +482,15 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
                             ),
                             slot(
                               PlayerSceneSlot.surface,
-                              // Soft glass: the official HyperGlassScene
-                              // fades the card glass in with progress; keep
-                              // it as is.
-                              // MD3E: use the non-linear _FrameReveal
-                              // transition so the box does not pop in / out.
-                              context.tokens.hyperMaterial
-                                  ? IgnorePointer(
-                                      ignoring: progress == 0,
-                                      child: _android
-                                          ? _androidCard(context, progress)
-                                          : Opacity(
-                                              opacity: progress,
-                                              child: _cardHitRegion(
-                                                HyperBlendSurface(
-                                                  key: const ValueKey(
-                                                    'lyrics-control-card',
-                                                  ),
-                                                  material:
-                                                      HyperBlendSurface.bar(
-                                                        context,
-                                                      ),
-                                                  borderRadius: context.tokens
-                                                      .radius(_cardCorner),
-                                                  bloom:
-                                                      HyperBlendSurface.barBloom(
-                                                        context,
-                                                      ),
-                                                  shadow: true,
-                                                  child: const ColoredBox(
-                                                    color: Color(0x33101216),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                    )
-                                  : _FrameReveal(
-                                      t: _motion.frame.value,
-                                      blurSigma: context.tokens.glassSigma,
-                                      borderRadius: context.tokens.radius(
-                                        _cardCorner,
-                                      ),
-                                      child: _cardHitRegion(
-                                        const ColoredBox(
-                                          key: ValueKey('lyrics-control-card'),
-                                          color: Color(0x59101216),
-                                        ),
-                                      ),
-                                    ),
+                              // Fork: no card box, border or mask plate. The
+                              // controls sit flat on the same background as
+                              // the artwork page; this transparent hit region
+                              // only keeps tap-to-wake on the empty area.
+                              _cardHitRegion(
+                                const SizedBox.expand(
+                                  key: ValueKey('lyrics-control-card'),
+                                ),
+                              ),
                             ),
                             slot(
                               PlayerSceneSlot.title,
@@ -783,6 +630,24 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
                               ),
                             ),
                             slot(
+                              PlayerSceneSlot.artworkPreview,
+                              ExcludeFocus(
+                                excluding: progress != 0,
+                                child: ExcludeSemantics(
+                                  excluding: progress != 0,
+                                  child: IgnorePointer(
+                                    ignoring: progress != 0,
+                                    child: Opacity(
+                                      opacity: (1 - progress).clamp(0.0, 1.0),
+                                      child:
+                                          widget.artworkPreview ??
+                                          const SizedBox.shrink(),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            slot(
                               PlayerSceneSlot.toolbar,
                               ExcludeFocus(
                                 excluding: !lyricsInteractive,
@@ -903,48 +768,6 @@ class _PlayerGlassScene extends StatelessWidget {
   );
 }
 
-/// Frosted frame around the gathered metadata.
-///
-/// Opacity and a slight settle use [PlayerLyricsMotion.frameCurve], which is
-/// slower to arrive than the shared-element flight. The frame stays readable
-/// while the song info spreads, then dissolves instead of popping off.
-class _FrameReveal extends StatelessWidget {
-  const _FrameReveal({
-    required this.t,
-    required this.blurSigma,
-    required this.borderRadius,
-    required this.child,
-  });
-
-  final double t;
-  final double blurSigma;
-  final BorderRadius borderRadius;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final reveal = t.clamp(0.0, 1.0);
-    final scale = reveal == 0 ? 1.0 : 0.96 + 0.04 * reveal;
-    return IgnorePointer(
-      ignoring: reveal == 0,
-      child: Opacity(
-        opacity: reveal,
-        child: Transform.scale(
-          scale: scale,
-          alignment: Alignment.bottomCenter,
-          filterQuality: FilterQuality.low,
-          child: LiquidGlass(
-            borderRadius: borderRadius,
-            blur: blurSigma * reveal,
-            backdrop: reveal > 0,
-            child: child,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Translation chip pops in and back on the same flight as the lyrics frame.
 class _TranslationPop extends StatelessWidget {
   const _TranslationPop({required this.t, required this.child});
@@ -965,52 +788,4 @@ class _TranslationPop extends StatelessWidget {
       child: child,
     );
   }
-}
-
-/// Flat card material without background blur: the blend color of
-/// [material] (or a solid fallback in power saving mode) with a [tint]
-/// layer on top, each layer's opacity scaled by [opacity], without an
-/// offscreen layer.
-class _FlatCardPainter extends CustomPainter {
-  const _FlatCardPainter({
-    required this.material,
-    required this.solid,
-    required this.tint,
-    required this.opacity,
-  });
-
-  final BlendMaterial material;
-  final bool solid;
-  final Color tint;
-  final double opacity;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    if (solid) {
-      final c = material.fallback;
-      canvas.drawRect(
-        rect,
-        Paint()..color = c.withValues(alpha: c.a * opacity),
-      );
-    } else {
-      HyperBlendSurface.paintLayers(
-        canvas,
-        rect,
-        material.layers,
-        opacity: opacity,
-      );
-    }
-    canvas.drawRect(
-      rect,
-      Paint()..color = tint.withValues(alpha: tint.a * opacity),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_FlatCardPainter old) =>
-      old.material != material ||
-      old.solid != solid ||
-      old.tint != tint ||
-      old.opacity != opacity;
 }

@@ -103,9 +103,8 @@ class _TaskbarLyricsBindingState extends State<TaskbarLyricsBinding> {
         : _accentTones;
     final l10n = context.l10n;
     controls.configure(
-      enabled: prefs.taskbarLyrics && (controls.isFlyme || !controls.isAndroid),
-      overlayEnabled:
-          prefs.floatingLyrics && (controls.isAndroid || controls.isWindows),
+      enabled: prefs.taskbarLyrics,
+      overlayEnabled: prefs.floatingLyrics && controls.isWindows,
       overlayClickThrough: prefs.floatingLyricsClickThrough,
       overlayTransparentBackground: prefs.floatingLyricsTransparent,
       bilingual: prefs.lyricsBilingual,

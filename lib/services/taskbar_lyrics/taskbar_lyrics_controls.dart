@@ -52,6 +52,10 @@ class TaskbarLyricsControls implements SystemMediaControls {
   void Function()? onDisable;
 
   bool _enabled = false;
+  bool _overlayEnabled = false;
+  bool _overlayClickThrough = false;
+  bool _overlayTransparentBackground = false;
+  TaskbarLyricsStyle? _overlayStyle;
   TaskbarLyricsStyle? _style;
   MediaTrackInfo? _track;
   MediaPlaybackInfo? _playback;
@@ -107,8 +111,15 @@ class TaskbarLyricsControls implements SystemMediaControls {
   })?
   _watchFeedOverride;
 
+  final bool isAndroid;
+  final bool isWindows;
+
+  bool get _active => _enabled || _overlayEnabled;
+
   TaskbarLyricsControls(
     this._platform, {
+    this.isAndroid = false,
+    this.isWindows = false,
     http.Client? client,
     this.retryDelays = const [
       Duration(seconds: 10),
@@ -125,7 +136,11 @@ class TaskbarLyricsControls implements SystemMediaControls {
   /// toggles / style actually change.
   void configure({
     required bool enabled,
+    bool overlayEnabled = false,
+    bool overlayClickThrough = false,
+    bool overlayTransparentBackground = false,
     required TaskbarLyricsStyle style,
+    TaskbarLyricsStyle overlayStyle = const TaskbarLyricsStyle(),
     bool bilingual = true,
     bool karaoke = false,
     String locale = 'zh-Hans',
@@ -135,7 +150,7 @@ class TaskbarLyricsControls implements SystemMediaControls {
     _locale = locale;
     _karaoke = karaoke;
     if ((languageChanged || karaokeChanged) &&
-        _enabled &&
+        _active &&
         _watchFeedOverride == null &&
         _lastLines != null) {
       unawaited(_platform.setLyrics(_linesForPlatform(_lastLines!)));
@@ -143,7 +158,7 @@ class TaskbarLyricsControls implements SystemMediaControls {
     if (bilingual != _bilingual) {
       _bilingual = bilingual;
       final track = _track;
-      if (_enabled && _watchFeedOverride == null && track != null) {
+      if (_active && _watchFeedOverride == null && track != null) {
         if (bilingual) {
           // Turned on: lyrics fetched while it was off were never checked for
           // a NetEase translation. SpotifyProvider already invalidates the
@@ -164,15 +179,57 @@ class TaskbarLyricsControls implements SystemMediaControls {
     }
     if (style != _style) {
       _style = style;
-      if (_enabled) unawaited(_platform.setStyle(style));
+      if (_active) unawaited(_platform.setStyle(style));
     }
-    if (enabled == _enabled) return;
+    // Fork: the floating overlay exists only on Windows (the fork's Android
+    // overlay was removed); Flyme status-bar lyrics use the upstream bridge.
+    final overlayStyleChanged = overlayStyle != _overlayStyle;
+    if (overlayStyleChanged) _overlayStyle = overlayStyle;
+    final wasActive = _active;
+    final effectiveOverlayEnabled = overlayEnabled && isWindows;
+    final taskbarChanged = enabled != _enabled;
+    final overlayChanged = effectiveOverlayEnabled != _overlayEnabled;
+    final overlayOptionsChanged =
+        overlayClickThrough != _overlayClickThrough ||
+        overlayTransparentBackground != _overlayTransparentBackground;
+    if (!taskbarChanged &&
+        !overlayChanged &&
+        !overlayOptionsChanged &&
+        !overlayStyleChanged) {
+      return;
+    }
     _enabled = enabled;
-    if (enabled) {
-      unawaited(_platform.setEnabled(true).then((_) => _pushAll()));
-    } else {
+    _overlayEnabled = effectiveOverlayEnabled;
+    _overlayClickThrough = overlayClickThrough;
+    _overlayTransparentBackground = overlayTransparentBackground;
+    var pushed = false;
+    if (taskbarChanged) {
+      if (enabled) {
+        pushed = true;
+        unawaited(_platform.setEnabled(true).then((_) => _pushAll()));
+      } else {
+        unawaited(_platform.setEnabled(false));
+      }
+    }
+    if (overlayChanged && isWindows) {
+      unawaited(_platform.setOverlayEnabled(_overlayEnabled));
+    }
+    if (overlayStyleChanged && _active) {
+      unawaited(_platform.setOverlayStyle(overlayStyle));
+    }
+    if (isWindows && (overlayChanged || overlayOptionsChanged)) {
+      unawaited(
+        _platform.setOverlayOptions(
+          clickThrough: overlayClickThrough,
+          transparentBackground: overlayTransparentBackground,
+        ),
+      );
+    }
+    if (!wasActive && _active && !pushed) {
+      unawaited(_pushAll());
+      if (isWindows) unawaited(_platform.setOverlayStyle(overlayStyle));
+    } else if (wasActive && !_active) {
       _resetLyricsState();
-      unawaited(_platform.setEnabled(false));
     }
   }
 
@@ -194,7 +251,7 @@ class TaskbarLyricsControls implements SystemMediaControls {
     if (_watchFeedOverride != null) return;
     _generation++;
     _resetLyricsState();
-    if (_enabled) await _pushTrack();
+    if (_active) await _pushTrack();
   }
 
   @override
@@ -202,7 +259,7 @@ class TaskbarLyricsControls implements SystemMediaControls {
     _playback = info;
     _playbackAt = DateTime.now();
     if (_watchFeedOverride != null) return;
-    if (_enabled) {
+    if (_active) {
       final activelyPlaying = info.playing && !info.buffering;
       await _platform.setPlayback(
         playing: activelyPlaying,
@@ -239,7 +296,7 @@ class TaskbarLyricsControls implements SystemMediaControls {
       onToggleMute: onToggleMute,
       onNext: onNext,
     );
-    if (!_enabled) return;
+    if (!_active) return;
     if (trackChanged) {
       _generation++;
       _resetLyricsState();
@@ -296,7 +353,7 @@ class TaskbarLyricsControls implements SystemMediaControls {
     _watchFeedOverride = null;
     _generation++;
     _resetLyricsState();
-    if (_enabled) unawaited(_pushAll());
+    if (_active) unawaited(_pushAll());
   }
 
   @override
@@ -304,6 +361,7 @@ class TaskbarLyricsControls implements SystemMediaControls {
     _retryTimer?.cancel();
     _platformEvents?.cancel();
     unawaited(_platform.setEnabled(false));
+    if (isWindows) unawaited(_platform.setOverlayEnabled(false));
     _events.close();
   }
 
@@ -383,7 +441,7 @@ class TaskbarLyricsControls implements SystemMediaControls {
       _artUrl = null;
       _art = null;
     }
-    if (generation == _generation && _enabled) await _platform.setArt(art);
+    if (generation == _generation && _active) await _platform.setArt(art);
   }
 
   Future<Uint8List?> _download(String url) async {
@@ -410,7 +468,7 @@ class TaskbarLyricsControls implements SystemMediaControls {
     } catch (_) {
       return;
     }
-    if (generation != _generation || !_enabled) return;
+    if (generation != _generation || !_active) return;
     if (lyrics.isSynced) {
       _hasLyrics = true;
       _retryTimer?.cancel();
@@ -456,7 +514,7 @@ class TaskbarLyricsControls implements SystemMediaControls {
       return;
     }
     _retryTimer = Timer(retryDelays[_retries++], () {
-      if (generation == _generation && _enabled && !_hasLyrics) {
+      if (generation == _generation && _active && !_hasLyrics) {
         unawaited(_pushLyrics(track, generation));
       }
     });
@@ -475,7 +533,7 @@ class TaskbarLyricsControls implements SystemMediaControls {
   /// (when the content is unchanged, [_pushLyrics] skips the duplicate send).
   void lyricsCached(String trackId) {
     final track = _track;
-    if (!_enabled ||
+    if (!_active ||
         _watchFeedOverride != null ||
         track == null ||
         track.id != trackId) {
@@ -496,7 +554,7 @@ class TaskbarLyricsControls implements SystemMediaControls {
   /// the current track's lyrics.
   void lyricsSourceReady() {
     final track = _track;
-    if (_enabled && _watchFeedOverride == null && track != null) {
+    if (_active && _watchFeedOverride == null && track != null) {
       unawaited(_pushLyrics(track, _generation));
     }
   }

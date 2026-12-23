@@ -3265,4 +3265,38 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsOnboardingSubtitle =>
       'Go through the first-run setup guide again';
+
+  @override
+  String get settingsFloatingLyrics => 'Floating lyrics overlay';
+
+  @override
+  String get settingsFloatingLyricsSubtitle =>
+      'Shows the current lyric line over other apps while music is playing; drag to move it.';
+
+  @override
+  String get settingsFloatingLyricsClickThrough => 'Click-through';
+
+  @override
+  String get settingsFloatingLyricsClickThroughSubtitle =>
+      'Pass taps to the game underneath. Turn this off first when you want to drag the lyrics window.';
+
+  @override
+  String get settingsFloatingLyricsTransparent => 'Transparent background';
+
+  @override
+  String get settingsFloatingLyricsTransparentSubtitle =>
+      'Hide the dark panel and leave the lyrics text visible.';
+
+  @override
+  String get settingsFloatingLyricsColor => 'Lyrics color';
+
+  @override
+  String get settingsFloatingLyricsAutoColorSubtitle =>
+      'Auto uses white lyrics with a subtle shadow; it does not read other apps’ screens.';
+
+  @override
+  String get settingsFloatingLyricsCustomColor => 'Custom lyric color';
+
+  @override
+  String get settingsFloatingLyricsFontSize => 'Lyrics font size';
 }

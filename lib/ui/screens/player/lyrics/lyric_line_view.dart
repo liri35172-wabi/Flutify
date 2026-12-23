@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -7,6 +8,7 @@ import '../../../../core/debug_toggles.dart';
 import '../../../../models/lyrics.dart';
 import '../../../../theme/flutify_tokens.dart';
 import 'apple_music_motion.dart';
+import 'lyric_ticker_plan.dart';
 
 /// A single lyric line (Apple Music 7.0 `S0` line-by-line mode and the classic
 /// blur mode).
@@ -75,6 +77,15 @@ class LyricLineView extends StatefulWidget {
 
   final bool appleMusicStyle;
 
+  /// Moves only the focused phone lyric left once when it exceeds the
+  /// available width. The full-view vertical lyric list and other rows
+  /// remain unchanged.
+  final bool horizontalTicker;
+
+  /// For synchronized lyrics, the line's remaining display window. The
+  /// active ticker uses this to reveal the tail before the next timestamp.
+  final Duration? tickerDuration;
+
   const LyricLineView({
     super.key,
     required this.text,
@@ -96,6 +107,8 @@ class LyricLineView extends StatefulWidget {
     this.fontSize = 30,
     this.centered = false,
     this.appleMusicStyle = false,
+    this.horizontalTicker = false,
+    this.tickerDuration,
   });
 
   @override
@@ -140,6 +153,10 @@ class _LyricLineViewState extends State<LyricLineView>
   double _alphaTo = AppleMusicMotion.inactiveAlpha;
 
   bool get _isActive => widget.distance == 0;
+
+  bool get _tickerMotionEnabled =>
+      !MediaQuery.disableAnimationsOf(context) &&
+      !DebugToggles.of(context).isOff(DebugToggle.lyricsLineMotion);
 
   bool get _isAllFullFocus =>
       widget.unsynced || (widget.focusAll && !widget.isBrowsing);
@@ -354,6 +371,9 @@ class _LyricLineViewState extends State<LyricLineView>
                 fontSize: widget.fontSize,
                 centered: widget.centered,
                 isEndAligned: isEndAligned,
+                horizontalTicker: widget.horizontalTicker && _isActive,
+                tickerDuration: widget.tickerDuration,
+                tickerMotionEnabled: _tickerMotionEnabled,
               );
               if (isDuetConstrained) {
                 body = Align(
@@ -424,6 +444,9 @@ class _LyricLineViewState extends State<LyricLineView>
                   opacity: v.opacity,
                   fontSize: widget.fontSize,
                   centered: widget.centered,
+                  horizontalTicker: widget.horizontalTicker && isActive,
+                  tickerDuration: widget.tickerDuration,
+                  tickerMotionEnabled: _tickerMotionEnabled,
                 ),
               );
               return RepaintBoundary(
@@ -489,6 +512,9 @@ class _AppleLineText extends StatelessWidget {
   final double fontSize;
   final bool centered;
   final bool isEndAligned;
+  final bool horizontalTicker;
+  final Duration? tickerDuration;
+  final bool tickerMotionEnabled;
 
   const _AppleLineText({
     required this.text,
@@ -504,6 +530,9 @@ class _AppleLineText extends StatelessWidget {
     required this.fontSize,
     required this.centered,
     required this.isEndAligned,
+    this.horizontalTicker = false,
+    this.tickerDuration,
+    this.tickerMotionEnabled = true,
   });
 
   static const Color _translationTint = Color(0xFFE6ECF5);
@@ -552,18 +581,34 @@ class _AppleLineText extends StatelessWidget {
       crossAxisAlignment: crossAxis,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          isInterlude ? '•  •  •' : text,
-          textAlign: textAlign,
-          style: TextStyle(
-            fontSize: fontSize,
-            fontWeight: FontWeight.w700,
-            color: Colors.white.withValues(alpha: opacity),
-            letterSpacing: fontSize >= 28 ? -0.35 : -0.2,
-            height: 1.24,
-            leadingDistribution: TextLeadingDistribution.even,
+        if (horizontalTicker && !isInterlude)
+          OnePassLyricTicker(
+            text: text,
+            textAlign: textAlign,
+            motionEnabled: tickerMotionEnabled,
+            duration: tickerDuration,
+            style: TextStyle(
+              fontSize: fontSize,
+              fontWeight: FontWeight.w700,
+              color: Colors.white.withValues(alpha: opacity),
+              letterSpacing: fontSize >= 28 ? -0.35 : -0.2,
+              height: 1.24,
+              leadingDistribution: TextLeadingDistribution.even,
+            ),
+          )
+        else
+          Text(
+            isInterlude ? '•  •  •' : text,
+            textAlign: textAlign,
+            style: TextStyle(
+              fontSize: fontSize,
+              fontWeight: FontWeight.w700,
+              color: Colors.white.withValues(alpha: opacity),
+              letterSpacing: fontSize >= 28 ? -0.35 : -0.2,
+              height: 1.24,
+              leadingDistribution: TextLeadingDistribution.even,
+            ),
           ),
-        ),
         if (pronProg > 0)
           Align(
             alignment: alignDir,
@@ -686,6 +731,9 @@ class _LegacyLineText extends StatelessWidget {
   final double opacity;
   final double fontSize;
   final bool centered;
+  final bool horizontalTicker;
+  final Duration? tickerDuration;
+  final bool tickerMotionEnabled;
 
   const _LegacyLineText({
     required this.text,
@@ -694,6 +742,9 @@ class _LegacyLineText extends StatelessWidget {
     required this.opacity,
     required this.fontSize,
     required this.centered,
+    this.horizontalTicker = false,
+    this.tickerDuration,
+    this.tickerMotionEnabled = true,
   });
 
   static const Color _translationGray = Color(0xFFC4CAD4);
@@ -705,58 +756,279 @@ class _LegacyLineText extends StatelessWidget {
     final progress = trans == null || trans.isEmpty
         ? 0.0
         : translationProgress.clamp(0.0, 1.0);
-    return Transform.translate(
-      offset: Offset(0, -fontSize * 0.3 * progress),
-      child: SizedBox(
-        width: double.infinity,
-        child: Column(
-          crossAxisAlignment: centered
-              ? CrossAxisAlignment.center
-              : CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              isInterlude ? '•  •  •' : text,
-              textAlign: centered ? TextAlign.center : TextAlign.start,
-              style: TextStyle(
-                fontSize: fontSize,
-                fontWeight: FontWeight.w600,
-                color: Colors.white.withValues(alpha: opacity),
-                letterSpacing: -0.2,
-                height: 1.3,
-                leadingDistribution: TextLeadingDistribution.even,
-              ),
-            ),
-            if (progress > 0)
-              Align(
-                alignment: centered ? Alignment.topCenter : Alignment.topLeft,
-                heightFactor: progress,
-                child: Padding(
-                  padding: EdgeInsets.only(top: fontSize * 0.18),
-                  child: Transform.translate(
-                    offset: Offset(0, fontSize * 0.18 * (1 - progress)),
-                    child: Text(
-                      trans!,
-                      textAlign: centered ? TextAlign.center : TextAlign.start,
-                      style: TextStyle(
-                        fontSize: fontSize * 0.56,
-                        fontWeight: FontWeight.w600,
-                        color: _translationGray.withValues(
-                          alpha: opacity * 0.62 * progress,
-                        ),
-                        letterSpacing: -0.1,
-                        height: 1.25,
-                        leadingDistribution: TextLeadingDistribution.even,
+    Widget mainText() {
+      final style = TextStyle(
+        fontSize: fontSize,
+        fontWeight: FontWeight.w600,
+        color: Colors.white.withValues(alpha: opacity),
+        letterSpacing: -0.2,
+        height: 1.3,
+        leadingDistribution: TextLeadingDistribution.even,
+      );
+      if (horizontalTicker && !isInterlude) {
+        return OnePassLyricTicker(
+          text: text,
+          textAlign: centered ? TextAlign.center : TextAlign.start,
+          motionEnabled: tickerMotionEnabled,
+          duration: tickerDuration,
+          style: style,
+        );
+      }
+      return Text(
+        isInterlude ? '•  •  •' : text,
+        textAlign: centered ? TextAlign.center : TextAlign.start,
+        style: style,
+      );
+    }
+
+    Widget buildColumn(bool finiteHeight) => SizedBox(
+      width: double.infinity,
+      child: Column(
+        crossAxisAlignment: centered
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (horizontalTicker && finiteHeight)
+            Flexible(fit: FlexFit.loose, child: mainText())
+          else
+            mainText(),
+          if (progress > 0)
+            Align(
+              alignment: centered ? Alignment.topCenter : Alignment.topLeft,
+              heightFactor: progress,
+              child: Padding(
+                padding: EdgeInsets.only(top: fontSize * 0.18),
+                child: Transform.translate(
+                  offset: Offset(0, fontSize * 0.18 * (1 - progress)),
+                  child: Text(
+                    trans!,
+                    textAlign: centered ? TextAlign.center : TextAlign.start,
+                    style: TextStyle(
+                      fontSize: fontSize * 0.56,
+                      fontWeight: FontWeight.w600,
+                      color: _translationGray.withValues(
+                        alpha: opacity * 0.62 * progress,
                       ),
+                      letterSpacing: -0.1,
+                      height: 1.25,
+                      leadingDistribution: TextLeadingDistribution.even,
                     ),
                   ),
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
+
+    // The LayoutBuilder is only needed to know whether the height is
+    // bounded for the ticker's Flexible branch. Keeping it out of the
+    // plain path matches the upstream row structure: an always-present
+    // LayoutBuilder relayouts the row (and the viewport) on every
+    // rebuild, which makes the reflow scroll correction jump instead of
+    // interpolating when the active line changes mid-reflow.
+    final Widget child = horizontalTicker
+        ? LayoutBuilder(
+            builder: (context, constraints) =>
+                buildColumn(constraints.maxHeight.isFinite),
+          )
+        : buildColumn(false);
+
+    return Transform.translate(
+      offset: Offset(0, -fontSize * 0.3 * progress),
+      child: child,
+    );
   }
+}
+
+/// A single leftward pass for the active phone lyric; it never loops or reverses.
+///
+/// The native Flyme notification ticker is a separate OS-owned surface and is untouched.
+class OnePassLyricTicker extends StatefulWidget {
+  final String text;
+  final TextStyle style;
+  final TextAlign textAlign;
+  final bool motionEnabled;
+  final Duration? duration;
+  final Duration startDelay;
+
+  const OnePassLyricTicker({
+    super.key,
+    required this.text,
+    required this.style,
+    required this.textAlign,
+    this.motionEnabled = true,
+    this.duration,
+    this.startDelay = const Duration(milliseconds: 350),
+  });
+
+  @override
+  State<OnePassLyricTicker> createState() => _OnePassLyricTickerState();
+}
+
+class _OnePassLyricTickerState extends State<OnePassLyricTicker> {
+  final ScrollController _scroll = ScrollController();
+  Timer? _delay;
+  bool _started = false;
+  double? _scheduledExtent;
+
+  @override
+  void didUpdateWidget(covariant OnePassLyricTicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text ||
+        !_sameTextMetrics(oldWidget.style, widget.style) ||
+        oldWidget.motionEnabled != widget.motionEnabled) {
+      _resetPass();
+    }
+  }
+
+  @override
+  void dispose() {
+    _delay?.cancel();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _resetPass() {
+    _delay?.cancel();
+    _started = false;
+    _scheduledExtent = null;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  bool _sameTextMetrics(TextStyle a, TextStyle b) =>
+      a.fontFamily == b.fontFamily &&
+      a.fontFamilyFallback == b.fontFamilyFallback &&
+      a.fontSize == b.fontSize &&
+      a.fontWeight == b.fontWeight &&
+      a.fontStyle == b.fontStyle &&
+      a.letterSpacing == b.letterSpacing &&
+      a.wordSpacing == b.wordSpacing &&
+      a.textBaseline == b.textBaseline &&
+      a.height == b.height &&
+      a.leadingDistribution == b.leadingDistribution &&
+      a.fontFeatures == b.fontFeatures &&
+      a.fontVariations == b.fontVariations;
+
+  bool _onMetrics(ScrollMetricsNotification notification) {
+    final metrics = notification.metrics;
+    if (metrics.axis != Axis.horizontal || metrics.maxScrollExtent <= 1) {
+      _scheduledExtent = null;
+      return false;
+    }
+    final extent = metrics.maxScrollExtent;
+    if (!widget.motionEnabled || _started || _scheduledExtent == extent) {
+      return false;
+    }
+    _scheduledExtent = extent;
+    _delay?.cancel();
+    final plan = LyricTickerPlan.create(
+      overflow: extent,
+      remainingCue: widget.duration,
+      unboundedLeadIn: widget.startDelay,
+    );
+    if (!plan.moves) {
+      _started = true;
+      return false;
+    }
+    _delay = Timer(plan.leadIn, () {
+      if (!mounted || !_scroll.hasClients) return;
+      final maxExtent = _scroll.position.maxScrollExtent;
+      final distance = math.min(plan.distance, maxExtent);
+      if (distance <= 1) return;
+      _started = true;
+      _scroll.animateTo(
+        distance.toDouble(),
+        duration: plan.motion,
+        curve: plan.motionCurve,
+      );
+    });
+    return false;
+  }
+
+  bool? _lastNeedsTicker;
+
+  void _noteOverflowState(bool needsTicker) {
+    if (_lastNeedsTicker != null && _lastNeedsTicker != needsTicker) {
+      _delay?.cancel();
+      _started = false;
+      _scheduledExtent = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
+      });
+    }
+    _lastNeedsTicker = needsTicker;
+  }
+
+  Widget _lineText() => Text(
+    widget.text,
+    maxLines: 1,
+    softWrap: false,
+    textAlign: widget.textAlign,
+    overflow: TextOverflow.clip,
+    style: widget.style,
+  );
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final effectiveStyle = DefaultTextStyle.of(
+        context,
+      ).style.merge(widget.style);
+      final painter = TextPainter(
+        text: TextSpan(text: widget.text, style: effectiveStyle),
+        textAlign: widget.textAlign,
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+        locale: Localizations.maybeLocaleOf(context),
+      )..layout();
+      final needsTicker =
+          constraints.maxWidth.isFinite &&
+          painter.width > constraints.maxWidth + 0.5;
+      painter.dispose();
+      _noteOverflowState(needsTicker);
+      if (!needsTicker) {
+        _delay?.cancel();
+        _scheduledExtent = null;
+        return _lineText();
+      }
+      final wrappedPainter =
+          TextPainter(
+            text: TextSpan(text: widget.text, style: effectiveStyle),
+            textAlign: widget.textAlign,
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            locale: Localizations.maybeLocaleOf(context),
+          )..layout(
+            maxWidth: constraints.maxWidth.isFinite
+                ? constraints.maxWidth
+                : painter.width,
+          );
+      final preservedHeight = wrappedPainter.height;
+      wrappedPainter.dispose();
+      return SizedBox(
+        width: double.infinity,
+        height: preservedHeight,
+        child: Align(
+          alignment: widget.textAlign == TextAlign.center
+              ? Alignment.topCenter
+              : AlignmentDirectional.topStart,
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: _onMetrics,
+            child: SingleChildScrollView(
+              controller: _scroll,
+              scrollDirection: Axis.horizontal,
+              physics: const NeverScrollableScrollPhysics(),
+              clipBehavior: Clip.hardEdge,
+              child: _lineText(),
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 /// The triple of values the animation interpolates (classic mode).

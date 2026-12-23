@@ -128,27 +128,6 @@ class MethodChannelTaskbarLyrics implements TaskbarLyricsPlatform {
   final StreamController<TaskbarLyricsEvent> _events =
       StreamController.broadcast();
 
-  static Future<bool> hasOverlayPermission() async {
-    try {
-      return await _channel.invokeMethod<bool>('hasOverlayPermission') ?? false;
-    } on MissingPluginException {
-      return false;
-    } on PlatformException {
-      return false;
-    }
-  }
-
-  static Future<bool> requestOverlayPermission() async {
-    try {
-      return await _channel.invokeMethod<bool>('requestOverlayPermission') ??
-          false;
-    } on MissingPluginException {
-      return false;
-    } on PlatformException {
-      return false;
-    }
-  }
-
   static Future<bool> isFlymeSupported() async {
     try {
       return await _channel.invokeMethod<bool>('isFlymeSupported') ?? false;

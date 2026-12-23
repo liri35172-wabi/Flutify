@@ -69,16 +69,19 @@ class FlutifyTokens extends ThemeExtension<FlutifyTokens> {
   /// Built from the appearance settings and the accent color this theme
   /// actually uses.
   factory FlutifyTokens.from(AppearanceSettings s, Color accent) {
+    // Fork: glass materials are removed app-wide. Surfaces fall back to
+    // opaque theme colors (see LiquidGlass / HyperBlendSurface.solidOnly);
+    // the stored glass settings are ignored so old preferences keep parsing.
     return FlutifyTokens(
       accent: accent,
       onAccent: AccentColors.onAccent(accent),
-      glassSigma: sigmaFor(s.glassBlur),
-      glassTint: tintFor(s.glassOpacity),
-      glassOpacity: s.glassOpacity,
+      glassSigma: 0,
+      glassTint: tintFor(1),
+      glassOpacity: 1,
       cornerScale: s.cornerStyle.scale,
       squareCorners: s.cornerStyle == CornerStyle.square,
       powerSaving: s.powerSaving,
-      hyperMaterial: s.glassMaterial == GlassMaterial.hyper,
+      hyperMaterial: false,
     );
   }
 

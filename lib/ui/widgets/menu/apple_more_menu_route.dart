@@ -695,6 +695,7 @@ class _AppleMoreMenuState<T> extends State<_AppleMoreMenu<T>>
         builder: (context, transitioning, _) {
           final blur =
               !transitioning &&
+              tokens.glassSigma > 0 &&
               !tokens.powerSaving &&
               !PerfFlags.noBackdrop &&
               !DebugToggles.of(context).isOff(DebugToggle.glassBackdrop);

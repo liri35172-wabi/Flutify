@@ -3044,6 +3044,38 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsOnboardingSubtitle => '重新走一遍首次使用时的设置引导';
+
+  @override
+  String get settingsFloatingLyrics => '桌面歌词浮窗';
+
+  @override
+  String get settingsFloatingLyricsSubtitle => '播放时将当前歌词浮在其他应用上方，可拖动调整位置。';
+
+  @override
+  String get settingsFloatingLyricsClickThrough => '触控穿透';
+
+  @override
+  String get settingsFloatingLyricsClickThroughSubtitle =>
+      '开启后，触摸会交给下层游戏；要移动歌词窗，请先关闭此项再拖动。';
+
+  @override
+  String get settingsFloatingLyricsTransparent => '透明背景';
+
+  @override
+  String get settingsFloatingLyricsTransparentSubtitle => '隐藏深色底板，只保留歌词文字。';
+
+  @override
+  String get settingsFloatingLyricsColor => '歌词颜色';
+
+  @override
+  String get settingsFloatingLyricsAutoColorSubtitle =>
+      '自动模式使用白字与轻微阴影；不会读取其他应用的画面。';
+
+  @override
+  String get settingsFloatingLyricsCustomColor => '自定义歌词颜色';
+
+  @override
+  String get settingsFloatingLyricsFontSize => '歌词字号';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -6087,4 +6119,36 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get settingsOnboardingSubtitle => '重新進行一次首次使用時的設定引導';
+
+  @override
+  String get settingsFloatingLyrics => '桌面歌詞浮窗';
+
+  @override
+  String get settingsFloatingLyricsSubtitle => '播放時將目前歌詞浮在其他應用上方，可拖曳調整位置。';
+
+  @override
+  String get settingsFloatingLyricsClickThrough => '觸控穿透';
+
+  @override
+  String get settingsFloatingLyricsClickThroughSubtitle =>
+      '開啟後，觸控會交給下層遊戲；要移動歌詞窗，請先關閉此項再拖曳。';
+
+  @override
+  String get settingsFloatingLyricsTransparent => '透明背景';
+
+  @override
+  String get settingsFloatingLyricsTransparentSubtitle => '隱藏深色底板，只保留歌詞文字。';
+
+  @override
+  String get settingsFloatingLyricsColor => '歌詞顏色';
+
+  @override
+  String get settingsFloatingLyricsAutoColorSubtitle =>
+      '自動模式使用白字與輕微陰影；不會讀取其他應用的畫面。';
+
+  @override
+  String get settingsFloatingLyricsCustomColor => '自訂歌詞顏色';
+
+  @override
+  String get settingsFloatingLyricsFontSize => '歌詞字號';
 }

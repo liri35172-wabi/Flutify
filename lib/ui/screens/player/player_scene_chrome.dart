@@ -444,6 +444,10 @@ class PlayerSceneBottomBar extends StatelessWidget {
   /// bottom of the card instead of opening a popup.
   final ValueNotifier<bool>? devicesOpen;
 
+  /// Whether to show the lyrics view toggle. Android portrait hides it:
+  /// the cover preview opens lyrics and the small cover returns.
+  final bool showLyrics;
+
   const PlayerSceneBottomBar({
     super.key,
     required this.view,
@@ -452,6 +456,7 @@ class PlayerSceneBottomBar extends StatelessWidget {
     this.translation,
     this.pin,
     this.devicesOpen,
+    this.showLyrics = true,
   });
 
   @override
@@ -565,11 +570,12 @@ class PlayerSceneBottomBar extends StatelessWidget {
           ),
           ?translation,
           ?pin,
-          toggle(
-            PlayerView.lyrics,
-            Icons.lyrics_outlined,
-            context.l10n.lyricsTitle,
-          ),
+          if (showLyrics)
+            toggle(
+              PlayerView.lyrics,
+              Icons.lyrics_outlined,
+              context.l10n.lyricsTitle,
+            ),
           toggle(
             PlayerView.queue,
             Icons.queue_music_rounded,

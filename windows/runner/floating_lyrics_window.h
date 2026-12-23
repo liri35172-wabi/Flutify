@@ -13,7 +13,8 @@
 #include "taskbar_lyrics_painter.h"
 #include "taskbar_lyrics_state.h"
 
-// 独立的 Windows 置顶歌词窗：播放时悬浮在其他应用上方，可拖动，不获取键盘焦点。
+// A standalone always-on-top Windows lyrics window: floats above other
+// apps while playing, is draggable, and never takes keyboard focus.
 class FloatingLyricsWindow {
  public:
   FloatingLyricsWindow(HWND app_window, taskbar_lyrics::Shared* shared);

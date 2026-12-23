@@ -84,7 +84,9 @@
   "commonRemove": "删除",
   "commonRetry": "重试",
   "commonLoadMore": "加载更多",
-  "@commonLoadMore": {"description": "分页列表加载下一页的按钮"},
+  "@commonLoadMore": {
+    "description": "分页列表加载下一页的按钮"
+  },
   "commonMoreOptions": "更多选项",
   "commonShowAll": "显示全部",
   "commonSeeMore": "查看更多",
@@ -225,25 +227,53 @@
   "searchClearAll": "全部清除",
   "searchBrowseAll": "浏览全部",
   "watchFeedDiscoverTitle": "发现新内容",
-  "@watchFeedDiscoverTitle": {"description": "搜索页官方发现流入口的默认标题（服务端未给标题时使用）"},
+  "@watchFeedDiscoverTitle": {
+    "description": "搜索页官方发现流入口的默认标题（服务端未给标题时使用）"
+  },
   "watchFeedBadge": "发现流",
-  "@watchFeedBadge": {"description": "发现流试听期间在任务栏歌词控制条上标注的来源标签"},
+  "@watchFeedBadge": {
+    "description": "发现流试听期间在任务栏歌词控制条上标注的来源标签"
+  },
   "watchFeedPaused": "已暂停，轻点继续播放",
-  "@watchFeedPaused": {"description": "发现流轻点暂停后中央播放图标的无障碍标签"},
+  "@watchFeedPaused": {
+    "description": "发现流轻点暂停后中央播放图标的无障碍标签"
+  },
   "watchFeedMute": "静音",
-  "@watchFeedMute": {"description": "发现流顶栏静音按钮提示"},
+  "@watchFeedMute": {
+    "description": "发现流顶栏静音按钮提示"
+  },
   "watchFeedUnmute": "取消静音",
-  "@watchFeedUnmute": {"description": "发现流顶栏取消静音按钮提示"},
+  "@watchFeedUnmute": {
+    "description": "发现流顶栏取消静音按钮提示"
+  },
   "watchFeedMonthlyListeners": "{count} 位月度听众",
-  "@watchFeedMonthlyListeners": {"placeholders": {"count": {"type": "String"}}, "description": "桌面版发现流艺人行：月度听众数"},
+  "@watchFeedMonthlyListeners": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    },
+    "description": "桌面版发现流艺人行：月度听众数"
+  },
   "watchFeedEntityTooltip": "用短视频探索「{name}」",
-  "@watchFeedEntityTooltip": {"placeholders": {"name": {"type": "String"}}, "description": "艺人 / 专辑 / 歌单页操作行里发现流入口按钮的提示"},
+  "@watchFeedEntityTooltip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    },
+    "description": "艺人 / 专辑 / 歌单页操作行里发现流入口按钮的提示"
+  },
   "searchCategoriesFailedTitle": "无法加载分类",
   "searchCategoriesFailedMessage": "请检查网络连接后重试。",
   "searchFailedTitle": "无法加载搜索结果",
-  "@searchFailedTitle": {"description": "搜索请求失败的标题，与没有匹配结果区分"},
+  "@searchFailedTitle": {
+    "description": "搜索请求失败的标题，与没有匹配结果区分"
+  },
   "searchFailedMessage": "请检查网络连接后重试，已加载的结果会保留。",
-  "@searchFailedMessage": {"description": "搜索首次加载或续页失败时的提示"},
+  "@searchFailedMessage": {
+    "description": "搜索首次加载或续页失败时的提示"
+  },
   "searchNoResultsTitle": "未找到与“{query}”相关的结果",
   "@searchNoResultsTitle": {
     "placeholders": {
@@ -305,47 +335,87 @@
   "artistPopular": "热门歌曲",
   "artistNoPopular": "暂无热门歌曲。",
   "artistNoAlbums": "暂无可显示的专辑。",
-  "@artistNoAlbums": {"description": "艺人专辑二级页面的空列表提示"},
+  "@artistNoAlbums": {
+    "description": "艺人专辑二级页面的空列表提示"
+  },
   "artistNoSongs": "暂无可显示的歌曲。",
-  "@artistNoSongs": {"description": "艺人歌曲二级页面的空列表提示"},
+  "@artistNoSongs": {
+    "description": "艺人歌曲二级页面的空列表提示"
+  },
   "artistDiscography": "唱片目录",
   "artistFollow": "关注",
   "artistFollowing": "关注中",
   "artistLatestRelease": "最新发布",
-  "@artistLatestRelease": {"description": "艺人页分区标题：最近一次发行"},
+  "@artistLatestRelease": {
+    "description": "艺人页分区标题：最近一次发行"
+  },
   "artistAlbums": "专辑",
   "artistSingles": "单曲和 EP",
-  "@artistSingles": {"description": "艺人页分区标题：单曲与 EP"},
+  "@artistSingles": {
+    "description": "艺人页分区标题：单曲与 EP"
+  },
   "artistRelated": "粉丝也喜欢",
-  "@artistRelated": {"description": "艺人页分区标题：类似艺人"},
+  "@artistRelated": {
+    "description": "艺人页分区标题：类似艺人"
+  },
   "artistAbout": "关于",
   "artistGoToRadio": "转至艺人电台",
-  "@artistGoToRadio": {"description": "艺人页右上角「更多」菜单：打开以该艺人为种子的电台歌单（与网页版 contextmenu.go-to-artist-radio 文案一致）"},
+  "@artistGoToRadio": {
+    "description": "艺人页右上角「更多」菜单：打开以该艺人为种子的电台歌单（与网页版 contextmenu.go-to-artist-radio 文案一致）"
+  },
   "artistFeaturing": "演出者：{name}",
-  "@artistFeaturing": {"description": "艺人页分区标题：以该艺人为主打的歌单（网页版 artist-page.featuring），name 为艺人名", "placeholders": {"name": {"type": "String"}}},
+  "@artistFeaturing": {
+    "description": "艺人页分区标题：以该艺人为主打的歌单（网页版 artist-page.featuring），name 为艺人名",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "artistDiscoveredOn": "含有此艺人的歌单",
-  "@artistDiscoveredOn": {"description": "艺人页分区标题：听众通过这些歌单发现该艺人（网页版 artist-page.discovered-on）"},
+  "@artistDiscoveredOn": {
+    "description": "艺人页分区标题：听众通过这些歌单发现该艺人（网页版 artist-page.discovered-on）"
+  },
   "artistRadioUnavailable": "这位艺人暂时没有艺人电台",
-  "@artistRadioUnavailable": {"description": "提示：该艺人没有电台歌单"},
+  "@artistRadioUnavailable": {
+    "description": "提示：该艺人没有电台歌单"
+  },
   "artistRadioFailed": "无法开始艺人电台，请稍后重试",
-  "@artistRadioFailed": {"description": "提示：取艺人电台失败"},
+  "@artistRadioFailed": {
+    "description": "提示：取艺人电台失败"
+  },
   "artistMonthlyListeners": "{count} 位月听众",
-  "@artistMonthlyListeners": {"description": "月听众数，count 为已格式化的紧凑数字（如 1.2 万）", "placeholders": {"count": {"type": "String"}}},
+  "@artistMonthlyListeners": {
+    "description": "月听众数，count 为已格式化的紧凑数字（如 1.2 万）",
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "playingFromPlaylist": "正在播放歌单",
   "playingFromAlbum": "正在播放专辑",
   "playingFromArtist": "正在播放艺人",
   "playingFromSearch": "正在播放搜索结果",
   "playingFromLibrary": "正在播放音乐库",
   "playingSong": "正在播放歌曲",
-  "@playingSong": {"description": "全屏播放器顶部：单曲播放（分享链接等），下一行是歌名"},
+  "@playingSong": {
+    "description": "全屏播放器顶部：单曲播放（分享链接等），下一行是歌名"
+  },
   "playingFromPodcast": "正在播放播客",
   "playingFromRadio": "正在播放电台",
-  "@playingFromRadio": {"description": "全屏播放器顶部：歌曲电台，下一行是种子歌曲名"},
+  "@playingFromRadio": {
+    "description": "全屏播放器顶部：歌曲电台，下一行是种子歌曲名"
+  },
   "playingFromQueue": "正在播放队列",
-  "@playingFromQueue": {"description": "全屏播放器顶部：当前曲目来自「加入播放队列」"},
+  "@playingFromQueue": {
+    "description": "全屏播放器顶部：当前曲目来自「加入播放队列」"
+  },
   "playingFromFeed": "正在播放发现流",
   "playingAutoplay": "为你推荐",
-  "@playingAutoplay": {"description": "全屏播放器顶部：列表播完后自动续播推荐的歌曲"},
+  "@playingAutoplay": {
+    "description": "全屏播放器顶部：列表播完后自动续播推荐的歌曲"
+  },
   "nowPlaying": "当前播放",
   "openNowPlaying": "打开正在播放",
   "playerNothingPlayingTitle": "当前没有播放内容",
@@ -409,7 +479,9 @@
   "regionCheckSkipThisRun": "本次打开跳过检测",
   "regionCheckSkipThisRunHint": "只在本次运行生效，下次启动恢复检测",
   "playbackErrorRegionSkipAction": "跳过本次",
-  "@playbackErrorRegionSkipAction": {"description": "地区拦截底部提示里的短按钮文案（底部靠右显示）：跳过本次运行的检测"},
+  "@playbackErrorRegionSkipAction": {
+    "description": "地区拦截底部提示里的短按钮文案（底部靠右显示）：跳过本次运行的检测"
+  },
   "playbackErrorWidevine": "「{track}」无法解密播放：此设备缺少 Widevine 组件",
   "@playbackErrorWidevine": {
     "placeholders": {
@@ -456,7 +528,6 @@
   "lyricsUnavailableMessage": "这首歌还没有歌词。\n尽情享受音乐吧！",
   "lyricsUnsynced": "这些歌词尚未与歌曲同步。",
   "lyricsFromLrclib": "歌词来自 LRCLIB",
-
   "lyricsFromQqMusic": "歌词来自 QQ 音乐",
   "lyricsFromNetease": "歌词来自网易云音乐",
   "lyricsFromAmllTtml": "歌词来自 AMLL TTML",
@@ -666,7 +737,9 @@
   "settingsFrameRateValue": "{fps} fps",
   "@settingsFrameRateValue": {
     "placeholders": {
-      "fps": {"type": "int"}
+      "fps": {
+        "type": "int"
+      }
     }
   },
   "settingsResetAppearance": "恢复默认外观",
@@ -835,7 +908,13 @@
   "settingsSpotifyLinks": "用 Flutify 打开 Spotify 链接",
   "settingsSpotifyLinksSubtitle": "浏览器或其他程序里点开 spotify: 链接时直接在 Flutify 中播放",
   "settingsSpotifyLinksOther": "当前由 {app} 打开",
-  "@settingsSpotifyLinksOther": {"placeholders": {"app": {"type": "String"}}},
+  "@settingsSpotifyLinksOther": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
   "settingsSpotifyLinksSystem": "Windows「默认应用」里已为 spotify: 链接选择了其他程序，请在系统设置中改为 Flutify",
   "settingsConnectSection": "Spotify 畅联功能",
   "settingsConnectEnabled": "启用 Spotify Connect",
@@ -1117,7 +1196,9 @@
   "settingsCanvas": "Spotify Canvas 动态封面",
   "settingsCanvasSubtitle": "播放时显示官方短片；无 Canvas 或减少动态效果时显示静态封面。",
   "settingsAppleMusicArtist": "Apple Music 艺人视频",
-  "@settingsAppleMusicArtist": {"description": "设置开关：艺人页使用 Apple Music 视频，静态照片保留 Spotify 原图"},
+  "@settingsAppleMusicArtist": {
+    "description": "设置开关：艺人页使用 Apple Music 视频，静态照片保留 Spotify 原图"
+  },
   "settingsAppleMusicArtistSubtitle": "优先播放可用的 Apple Music 艺人视频；否则保留 Spotify 原有照片。会向 Apple 发送艺人名。",
   "settingsLanguageZhHant": "繁體中文",
   "lyricsTranslationUnavailable": "暂无对应语言的译词",
@@ -1144,13 +1225,26 @@
   "webLoginFinishing": "正在完成登录…",
   "webLoginBackgroundHint": "登录已完成，剩下的步骤在后台自动进行",
   "webLoginSocialHint": "用 Google 或 Apple 注册的帐号请用「邮箱 + 密码」登录；没有密码可先在 Spotify 官网通过「忘记密码」设置。",
-  "@webLoginSocialHint": {"description": "Web 登录页顶部提示：用 Google / Apple 注册的帐号改用邮箱 + 密码登录"},
+  "@webLoginSocialHint": {
+    "description": "Web 登录页顶部提示：用 Google / Apple 注册的帐号改用邮箱 + 密码登录"
+  },
   "webLoginOldWebViewHint": "系统 WebView 版本较旧（Chrome {version}），Apple 等第三方登录页可能打不开。可以先用浏览器给 Spotify 帐号设置密码（用 Apple 隐藏了邮箱的，填 Apple 生成的那个邮箱），再回到这里用邮箱 + 密码登录；也可以在应用商店更新「Android System WebView」后再试。",
-  "@webLoginOldWebViewHint": {"placeholders": {"version": {"type": "String"}}, "description": "Android Web 登录页：系统 WebView 太旧时的提示，version 是 Chrome 主版本号"},
+  "@webLoginOldWebViewHint": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    },
+    "description": "Android Web 登录页：系统 WebView 太旧时的提示，version 是 Chrome 主版本号"
+  },
   "webLoginSetPassword": "去设置密码",
-  "@webLoginSetPassword": {"description": "Android Web 登录页旧 WebView 提示上的按钮：在系统浏览器打开 Spotify 设置/重置密码页"},
+  "@webLoginSetPassword": {
+    "description": "Android Web 登录页旧 WebView 提示上的按钮：在系统浏览器打开 Spotify 设置/重置密码页"
+  },
   "manualLoginEntry": "手动登录",
-  "@manualLoginEntry": {"description": "Web 登录页右上角入口：改用从浏览器复制的 sp_dc 手动登录"},
+  "@manualLoginEntry": {
+    "description": "Web 登录页右上角入口：改用从浏览器复制的 sp_dc 手动登录"
+  },
   "manualLoginTitle": "手动登录",
   "manualLoginIntro": "登录页打不开或卡住时（比如车机自带的 WebView 太旧），可以在能正常登录的浏览器里登录 open.spotify.com，再把名为 sp_dc 的 Cookie 复制到这里。电脑或手机上的浏览器都可以。",
   "manualLoginSteps": "电脑上的 Chrome / Edge：登录 open.spotify.com 后按 F12，打开「应用」（Application）→「Cookie」→ https://open.spotify.com，找到 sp_dc，复制它的值。也可以直接粘贴整段 Cookie，会自动取出 sp_dc。",
@@ -1164,9 +1258,18 @@
   "manualLoginInvalidUa": "User-Agent 只能是一行英文字符",
   "manualLoginRejected": "Spotify 不接受这个 sp_dc，可能已经过期或退出登录了，请在浏览器里重新复制一次",
   "manualLoginFailed": "登录没有完成：{detail}",
-  "@manualLoginFailed": {"placeholders": {"detail": {"type": "String"}}, "description": "手动登录失败的提示，detail 是错误原因"},
+  "@manualLoginFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    },
+    "description": "手动登录失败的提示，detail 是错误原因"
+  },
   "webLoginPopupTitle": "登录",
-  "@webLoginPopupTitle": {"description": "Web 登录页里第三方登录（Apple / Google）打开的弹窗标题"},
+  "@webLoginPopupTitle": {
+    "description": "Web 登录页里第三方登录（Apple / Google）打开的弹窗标题"
+  },
   "loginBrowserFallback": "无法自动打开浏览器，登录链接已复制，请粘贴到浏览器中打开",
   "loginBrowserTitle": "在浏览器中完成登录",
   "loginBrowserSubtitle": "登录并同意授权后，这里会自动继续",
@@ -1276,7 +1379,14 @@
   "playbackEngineLocal": "本机播放器",
   "playbackEngineWebView": "WebView（浏览器内核）",
   "playbackEngineAndroid": "Android 原生播放",
-  "@playbackEngineCurrent": {"description": "设备面板里显示当前实际出声的播放引擎", "placeholders": {"engine": {"type": "String"}}},
+  "@playbackEngineCurrent": {
+    "description": "设备面板里显示当前实际出声的播放引擎",
+    "placeholders": {
+      "engine": {
+        "type": "String"
+      }
+    }
+  },
   "backupTitle": "歌单备份",
   "backupFooter": "查看各帐号的已点赞歌曲和歌单，可勾选其中一部分一键导入当前帐号。",
   "backupUnsyncedTitle": "同步本机歌单到 Spotify",
@@ -1826,53 +1936,121 @@
     }
   },
   "onboardingSkip": "跳过",
-  "@onboardingSkip": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingSkip": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "onboardingNext": "下一步",
-  "@onboardingNext": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingNext": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "onboardingBack": "上一步",
-  "@onboardingBack": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingBack": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "onboardingStart": "开始使用",
-  "@onboardingStart": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingStart": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "onboardingStepLabel": "第 {current} 步，共 {total} 步",
-  "@onboardingStepLabel": {"description": "入门引导的步骤读屏标签", "placeholders": {"current": {"type": "int"}, "total": {"type": "int"}}},
+  "@onboardingStepLabel": {
+    "description": "入门引导的步骤读屏标签",
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "onboardingAppearanceTitle": "选个顺眼的外观",
-  "@onboardingAppearanceTitle": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingAppearanceTitle": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "onboardingAppearanceBody": "主题、材质和强调色随时能在设置里换。柔光玻璃是仿 HyperOS 的磨砂玻璃效果，还在测试中。",
-  "@onboardingAppearanceBody": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingAppearanceBody": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "onboardingConnectTitle": "Spotify 畅联功能",
-  "@onboardingConnectTitle": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingConnectTitle": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "onboardingConnectBody": "打开后，同一帐号的手机、电脑和音箱都能看到 Flutify，可以互相接力播放、遥控。",
-  "@onboardingConnectBody": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingConnectBody": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "onboardingConnectStatus": "本机状态",
-  "@onboardingConnectStatus": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingConnectStatus": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "onboardingConnectOnline": "已出现在其他设备的设备列表里",
-  "@onboardingConnectOnline": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingConnectOnline": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "onboardingConnectPending": "正在加入设备列表，稍等一下",
-  "@onboardingConnectPending": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingConnectPending": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "onboardingConnectOffline": "暂时连不上 Spotify，联网后会自动重试",
-  "@onboardingConnectOffline": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingConnectOffline": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "onboardingConnectSignedOut": "登录后，本机就会出现在其他设备的设备列表里",
-  "@onboardingConnectSignedOut": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingConnectSignedOut": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "onboardingConnectOff": "已关闭，其他设备看不到本机",
-  "@onboardingConnectOff": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingConnectOff": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "onboardingPlaybackTitle": "播放",
-  "@onboardingPlaybackTitle": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingPlaybackTitle": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "onboardingPlaybackBody": "每次打开用什么循环方式，列表放完要不要接着放相似的歌，都在这里定。",
-  "@onboardingPlaybackBody": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingPlaybackBody": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "onboardingLyricsTitle": "歌词",
-  "@onboardingLyricsTitle": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingLyricsTitle": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "onboardingLyricsBody": "Apple Music 富歌词带逐字扫光和对唱排布，默认关着，想要可以在这里打开。歌词的对齐、字号和来源顺序也能先挑好。",
-  "@onboardingLyricsBody": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingLyricsBody": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "onboardingDeviceTitle": "这台设备上的功能",
-  "@onboardingDeviceTitle": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingDeviceTitle": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "onboardingDeviceBody": "下面这些只在这台设备上有，用不到就直接下一步。",
-  "@onboardingDeviceBody": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingDeviceBody": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "onboardingDoneTitle": "都设好了",
-  "@onboardingDoneTitle": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingDoneTitle": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "onboardingDoneBody": "这些随时都能在设置里改。想再走一遍引导，可以在设置的「启动」里点「入门引导」。",
-  "@onboardingDoneBody": {"description": "入门引导 / 设置页入口文案"},
+  "@onboardingDoneBody": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "settingsOnboarding": "入门引导",
-  "@settingsOnboarding": {"description": "入门引导 / 设置页入口文案"},
+  "@settingsOnboarding": {
+    "description": "入门引导 / 设置页入口文案"
+  },
   "settingsOnboardingSubtitle": "重新走一遍首次使用时的设置引导",
-  "@settingsOnboardingSubtitle": {"description": "入门引导 / 设置页入口文案"}
+  "@settingsOnboardingSubtitle": {
+    "description": "入门引导 / 设置页入口文案"
+  },
+  "settingsFloatingLyrics": "桌面歌词浮窗",
+  "settingsFloatingLyricsSubtitle": "播放时将当前歌词浮在其他应用上方，可拖动调整位置。",
+  "settingsFloatingLyricsClickThrough": "触控穿透",
+  "settingsFloatingLyricsClickThroughSubtitle": "开启后，触摸会交给下层游戏；要移动歌词窗，请先关闭此项再拖动。",
+  "settingsFloatingLyricsTransparent": "透明背景",
+  "settingsFloatingLyricsTransparentSubtitle": "隐藏深色底板，只保留歌词文字。",
+  "settingsFloatingLyricsColor": "歌词颜色",
+  "settingsFloatingLyricsAutoColorSubtitle": "自动模式使用白字与轻微阴影；不会读取其他应用的画面。",
+  "settingsFloatingLyricsCustomColor": "自定义歌词颜色",
+  "settingsFloatingLyricsFontSize": "歌词字号"
 }

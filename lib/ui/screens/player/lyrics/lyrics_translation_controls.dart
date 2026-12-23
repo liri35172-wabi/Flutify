@@ -164,12 +164,12 @@ class _LyricsTranslationToggleState extends State<LyricsTranslationToggle>
   Widget build(BuildContext context) {
     final menu = _menuState(context);
     final controller = menu.controller;
-    final primary = Theme.of(context).colorScheme.primary;
     final active = menu.active;
 
     return IconButton(
       tooltip: menu.label,
-      isSelected: active,
+      // Fork: no accent color and no on/off indication for translation.
+      isSelected: false,
       onPressed: !menu.enabled
           ? null
           : _waking(
@@ -187,25 +187,9 @@ class _LyricsTranslationToggleState extends State<LyricsTranslationToggle>
         children: [
           Icon(
             Icons.translate_rounded,
-            color: active
-                ? primary
-                : menu.enabled
-                ? Colors.white70
-                : Colors.white24,
+            color: menu.enabled ? Colors.white70 : Colors.white24,
             size: 22,
           ),
-          if (active)
-            Positioned(
-              bottom: -7,
-              child: Container(
-                width: 4,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: primary,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
         ],
       ),
     );

@@ -117,17 +117,6 @@ public class AudioService extends MediaBrowserServiceCompat {
     private static long flymePlaybackAnchorUptimeMs;
     private static String flymeTickerText = "";
 
-    // Optional floating lyrics overlay, hosted by this already-running media service.
-    private static boolean floatingLyricsEnabled;
-    private static boolean floatingLyricsClickThrough;
-    private static boolean floatingLyricsTransparent;
-    private static int floatingLyricsColor = 0xFFFFFFFF;
-    private static boolean floatingLyricsAuto = true;
-    private static int floatingLyricsFontScale = 100;
-    private static String[] floatingLyricTranslations = new String[0];
-    private static String floatingDisplayedLine = "";
-    private static int floatingDisplayedIndex = -1;
-
     /** Called only by Flutify's Meizu-specific Flutter bridge. */
     public static void setFlymeLyricsEnabled(boolean enabled) {
         synchronized (AudioService.class) {
@@ -142,19 +131,15 @@ public class AudioService extends MediaBrowserServiceCompat {
         setLyricsData(timesMs, texts, null);
     }
 
-    /** Shares Flutify's current lyrics with the Flyme ticker and the optional floating overlay. */
+    /** Shares Flutify's current lyrics with the Flyme ticker. */
     public static void setLyricsData(long[] timesMs, String[] texts, String[] translations) {
         synchronized (AudioService.class) {
             flymeLyricTimes = timesMs == null ? new long[0] : timesMs.clone();
             flymeLyricTexts = texts == null ? new String[0] : texts.clone();
-            floatingLyricTranslations = translations == null ? new String[0] : translations.clone();
-            floatingDisplayedLine = "";
-            floatingDisplayedIndex = -1;
         }
         AudioService service = instance;
         if (service != null) {
             service.refreshFlymeTicker(true);
-            service.refreshFloatingLyrics(true);
         }
     }
 
@@ -167,38 +152,9 @@ public class AudioService extends MediaBrowserServiceCompat {
         AudioService service = instance;
         if (service != null) {
             service.refreshFlymeTicker(false);
-            service.refreshFloatingLyrics(false);
         }
     }
 
-    public static void setFloatingLyricsEnabled(boolean enabled) {
-        synchronized (AudioService.class) {
-            floatingLyricsEnabled = enabled;
-        }
-        AudioService service = instance;
-        if (service != null) service.refreshFloatingLyrics(true);
-    }
-
-    public static void setFloatingLyricsOptions(boolean clickThrough, boolean transparent) {
-        synchronized (AudioService.class) {
-            floatingLyricsClickThrough = clickThrough;
-            floatingLyricsTransparent = transparent;
-        }
-        AudioService service = instance;
-        if (service != null) service.refreshFloatingLyrics(true);
-    }
-
-    public static void setFloatingLyricsStyle(int color, int fontScale, boolean automatic) {
-        synchronized (AudioService.class) {
-            floatingLyricsColor = color | 0xFF000000;
-            floatingLyricsFontScale = Math.max(80, Math.min(150, fontScale));
-            floatingLyricsAuto = automatic;
-        }
-        AudioService service = instance;
-        if (service != null && service.lyricsOverlayWindow != null) {
-            service.lyricsOverlayWindow.setStyle(floatingLyricsColor, floatingLyricsFontScale, floatingLyricsAuto);
-        }
-    }
     private static ServiceListener listener;
     private static List<MediaSessionCompat.QueueItem> queue = new ArrayList<>();
     private static final Map<String, MediaMetadataCompat> mediaMetadataCache = new HashMap<>();
@@ -381,14 +337,6 @@ public class AudioService extends MediaBrowserServiceCompat {
     private boolean notificationCreated;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Handler flymeLyricsHandler = new Handler(Looper.getMainLooper());
-    private final Handler floatingLyricsHandler = new Handler(Looper.getMainLooper());
-    private LyricsOverlayWindow lyricsOverlayWindow;
-    private final Runnable floatingLyricsUpdater = new Runnable() {
-        @Override
-        public void run() {
-            refreshFloatingLyrics(false);
-        }
-    };
     private final Runnable flymeTickerUpdater = new Runnable() {
         @Override
         public void run() {
@@ -460,7 +408,6 @@ public class AudioService extends MediaBrowserServiceCompat {
         };
 
         flutterEngine = AudioServicePlugin.getFlutterEngine(this);
-        refreshFloatingLyrics(true);
         System.out.println("flutterEngine warmed up");
     }
 
@@ -479,11 +426,6 @@ public class AudioService extends MediaBrowserServiceCompat {
     public void onDestroy() {
         super.onDestroy();
         flymeLyricsHandler.removeCallbacksAndMessages(null);
-        floatingLyricsHandler.removeCallbacksAndMessages(null);
-        if (lyricsOverlayWindow != null) {
-            lyricsOverlayWindow.dispose();
-            lyricsOverlayWindow = null;
-        }
         if (listener != null) {
             listener.onDestroy();
             listener = null;
@@ -843,70 +785,6 @@ public class AudioService extends MediaBrowserServiceCompat {
             keepUpdating = flymeLyricsEnabled && flymePlaybackPlaying;
         }
         if (keepUpdating) flymeLyricsHandler.postDelayed(flymeTickerUpdater, 250L);
-    }
-
-    private void refreshFloatingLyrics(boolean force) {
-        floatingLyricsHandler.removeCallbacks(floatingLyricsUpdater);
-        String nextLine = "";
-        String nextTranslation = "";
-        int nextLineIndex = -1;
-        long remainingMs = 6000L;
-        boolean enabled;
-        boolean clickThrough;
-        boolean transparent;
-        boolean keepUpdating;
-        synchronized (AudioService.class) {
-            enabled = floatingLyricsEnabled;
-            clickThrough = floatingLyricsClickThrough;
-            transparent = floatingLyricsTransparent;
-            if (enabled && flymeLyricTimes.length > 0 && flymeLyricTexts.length > 0) {
-                long position = flymePlaybackPositionMs;
-                if (flymePlaybackPlaying) {
-                    position += Math.max(0L, SystemClock.elapsedRealtime() - flymePlaybackAnchorUptimeMs);
-                }
-                int lineIndex = -1;
-                int count = Math.min(flymeLyricTimes.length, flymeLyricTexts.length);
-                for (int i = 0; i < count; i++) {
-                    if (flymeLyricTimes[i] > position) break;
-                    lineIndex = i;
-                }
-                if (lineIndex >= 0) {
-                    nextLineIndex = lineIndex;
-                    nextLine = flymeLyricTexts[lineIndex].trim();
-                    if (lineIndex < floatingLyricTranslations.length) {
-                        nextTranslation = floatingLyricTranslations[lineIndex].trim();
-                    }
-                    if (lineIndex + 1 < count) {
-                        // Finish the reveal slightly before the next timestamp; do not
-                        // postpone the timestamp or desynchronize the lyric itself.
-                        remainingMs = Math.max(50L, flymeLyricTimes[lineIndex + 1] - position - 120L);
-                    }
-                }
-            }
-            keepUpdating = enabled && flymePlaybackPlaying;
-        }
-
-        boolean permissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this);
-        if (lyricsOverlayWindow != null) {
-            lyricsOverlayWindow.setOptions(clickThrough, transparent);
-            lyricsOverlayWindow.setStyle(floatingLyricsColor, floatingLyricsFontScale, floatingLyricsAuto);
-        }
-        if (enabled && permissionGranted && !nextLine.isEmpty()) {
-            if (lyricsOverlayWindow == null) lyricsOverlayWindow = new LyricsOverlayWindow(this);
-            lyricsOverlayWindow.setOptions(clickThrough, transparent);
-            lyricsOverlayWindow.setStyle(floatingLyricsColor, floatingLyricsFontScale, floatingLyricsAuto);
-            if (force || nextLineIndex != floatingDisplayedIndex
-                    || !nextLine.equals(floatingDisplayedLine)) {
-                lyricsOverlayWindow.show(nextLine, nextTranslation, remainingMs);
-                floatingDisplayedLine = nextLine;
-                floatingDisplayedIndex = nextLineIndex;
-            }
-        } else {
-            if (lyricsOverlayWindow != null) lyricsOverlayWindow.hide();
-            floatingDisplayedLine = "";
-            floatingDisplayedIndex = -1;
-        }
-        if (keepUpdating) floatingLyricsHandler.postDelayed(floatingLyricsUpdater, 250L);
     }
 
     private void updateFlymeTicker(boolean force) {

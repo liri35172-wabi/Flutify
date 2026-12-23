@@ -6,8 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:hyper_glass/hyper_glass.dart';
 import 'package:hyper_glass/hyper_ui.dart' show Hy;
 
-import '../../core/debug_toggles.dart';
-import '../../core/perf_flags.dart';
 import '../../theme/flutify_tokens.dart';
 import '../../theme/hyper_back_chevron.dart';
 import '../shell/desktop/desktop_window.dart';
@@ -126,10 +124,9 @@ class HyperBlendSurface extends StatelessWidget {
 
   /// Whether to paint only the material's own solid fallback (battery saver,
   /// background blur off).
-  static bool solidOnly(BuildContext context) =>
-      context.tokens.powerSaving ||
-      PerfFlags.noBackdrop ||
-      DebugToggles.of(context).isOff(DebugToggle.glassBackdrop);
+  // Fork: glass removed app-wide, so blend surfaces always paint only
+  // their solid fallback color.
+  static bool solidOnly(BuildContext context) => true;
 
   /// Paints only the blend colors of [layers] (no background blur, no stroke),
   /// scaling each layer's alpha by [opacity].

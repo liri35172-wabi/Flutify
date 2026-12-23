@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -14,6 +15,7 @@ import '../../widgets/playback_scrubber.dart';
 import 'android_player_scene.dart';
 import 'immersive_lyrics_screen.dart';
 import 'lyrics/glass_icon_button.dart';
+import 'lyrics/current_lyrics_preview.dart';
 import 'lyrics/lyrics_backdrop.dart';
 import 'lyrics/lyrics_translation_controls.dart';
 import 'lyrics/lyrics_view.dart';
@@ -249,6 +251,15 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
     final track = widget.track;
     final remote = widget.remote;
     final expansion = widget.expansionAnimation;
+    // Android portrait (fork #152): lyric preview under the cover opens the
+    // lyrics page, the small cover returns, and translation lives in the
+    // bottom bar instead of the floating chip beside the lyrics.
+    final androidPortrait =
+        defaultTargetPlatform == TargetPlatform.android &&
+        !widget.controlsOnLeft;
+    final translationInBar =
+        widget.controlsOnLeft ||
+        (androidPortrait && _view == PlayerView.lyrics);
     return GlassMenuScope(
       child: LyricsTranslationScope(
         child: AndroidPlayerScene(
@@ -279,6 +290,14 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
                 )
               : null,
           onArtworkTap: () => setState(() => _view = PlayerView.artwork),
+          artworkPreview: androidPortrait
+              ? CurrentLyricsPreview(
+                  key: ValueKey((track.id, remote)),
+                  track: track,
+                  remote: remote,
+                  onTap: () => _toggle(PlayerView.lyrics),
+                )
+              : null,
           interactionSuspended: _destinationsOpen,
           background: PlayerExpansionReveal(
             animation: expansion,
@@ -363,7 +382,8 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
               // With the control card on the left, the translation toggle moves
               // into the bottom bar (lyrics view only) instead of floating
               // beside the lyrics
-              translation: widget.controlsOnLeft && _view == PlayerView.lyrics
+              showLyrics: !androidPortrait,
+              translation: translationInBar
                   ? const LyricsTranslationToggle()
                   : null,
             ),
@@ -469,7 +489,7 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
             ),
           ),
           lyrics: _lyrics(),
-          translation: widget.controlsOnLeft
+          translation: translationInBar
               ? const SizedBox.shrink()
               // The scene aligns this box with the card; nudge it by the touch
               // ring so the *visible* chip edge lines up instead.

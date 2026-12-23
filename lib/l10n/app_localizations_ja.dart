@@ -3088,4 +3088,38 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsOnboardingSubtitle => '初回のセットアップガイドをもう一度表示します';
+
+  @override
+  String get settingsFloatingLyrics => 'フローティング歌詞';
+
+  @override
+  String get settingsFloatingLyricsSubtitle =>
+      '再生中の歌詞を他のアプリの上に表示します。ドラッグして移動できます。';
+
+  @override
+  String get settingsFloatingLyricsClickThrough => 'タッチを透過';
+
+  @override
+  String get settingsFloatingLyricsClickThroughSubtitle =>
+      'オンにするとタッチ操作を下のゲームに渡します。歌詞ウィンドウを動かすには、先にオフにしてからドラッグしてください。';
+
+  @override
+  String get settingsFloatingLyricsTransparent => '背景を透明にする';
+
+  @override
+  String get settingsFloatingLyricsTransparentSubtitle =>
+      '暗い背景パネルを隠し、歌詞だけを表示します。';
+
+  @override
+  String get settingsFloatingLyricsColor => '歌詞の色';
+
+  @override
+  String get settingsFloatingLyricsAutoColorSubtitle =>
+      '自動では白い歌詞に控えめな影を付けます。他のアプリの画面は読み取りません。';
+
+  @override
+  String get settingsFloatingLyricsCustomColor => 'カスタム歌詞色';
+
+  @override
+  String get settingsFloatingLyricsFontSize => '歌詞の文字サイズ';
 }

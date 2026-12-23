@@ -97,7 +97,7 @@ class _GlassNavigationPill extends StatelessWidget {
         (isDark
                 ? 120 + tokens.glassOpacity * 185
                 : 150 + tokens.glassOpacity * 183)
-            .clamp(0, 250)
+            .clamp(0, 255)
             .round();
     final sigma = tokens.glassSigma * 0.8;
     final bottomSafe = MediaQuery.paddingOf(context).bottom;
@@ -206,7 +206,9 @@ class _GlassNavigationPill extends StatelessWidget {
               // of what's underneath. The bottom bar sits over every page's
               // scrolling content, and with blur on, every scroll frame has to
               // sample and blur once, a constant cost on Android.
-              if (transitioning || tokens.powerSaving) return fill;
+              // Fork: no glass - the bar is an opaque theme surface.
+              if (transitioning || tokens.powerSaving || tokens.glassSigma == 0)
+                return fill;
               return BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
                 child: fill,

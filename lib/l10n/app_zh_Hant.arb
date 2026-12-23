@@ -217,9 +217,21 @@
   "watchFeedMute": "靜音",
   "watchFeedUnmute": "取消靜音",
   "watchFeedMonthlyListeners": "{count} 位每月聽眾",
-  "@watchFeedMonthlyListeners": {"placeholders": {"count": {"type": "String"}}},
+  "@watchFeedMonthlyListeners": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "watchFeedEntityTooltip": "用短影片探索「{name}」",
-  "@watchFeedEntityTooltip": {"placeholders": {"name": {"type": "String"}}},
+  "@watchFeedEntityTooltip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "searchCategoriesFailedTitle": "無法載入分類",
   "searchCategoriesFailedMessage": "請檢查網路連接後重試。",
   "searchFailedTitle": "無法載入搜尋結果",
@@ -412,7 +424,6 @@
   "lyricsUnavailableMessage": "這首歌還沒有歌詞。\n盡情享受音樂吧！",
   "lyricsUnsynced": "這些歌詞尚未與歌曲同步。",
   "lyricsFromLrclib": "歌詞來自 LRCLIB",
-
   "lyricsFromQqMusic": "歌詞來自 QQ 音樂",
   "lyricsFromNetease": "歌詞來自網易雲音樂",
   "lyricsFromAmllTtml": "歌詞來自 AMLL TTML",
@@ -1688,5 +1699,15 @@
   "onboardingDoneTitle": "都設定好了",
   "onboardingDoneBody": "這些隨時都能在設定裡更改。想再看一次引導，可以在設定的「啟動」裡點「入門引導」。",
   "settingsOnboarding": "入門引導",
-  "settingsOnboardingSubtitle": "重新進行一次首次使用時的設定引導"
+  "settingsOnboardingSubtitle": "重新進行一次首次使用時的設定引導",
+  "settingsFloatingLyrics": "桌面歌詞浮窗",
+  "settingsFloatingLyricsSubtitle": "播放時將目前歌詞浮在其他應用上方，可拖曳調整位置。",
+  "settingsFloatingLyricsClickThrough": "觸控穿透",
+  "settingsFloatingLyricsClickThroughSubtitle": "開啟後，觸控會交給下層遊戲；要移動歌詞窗，請先關閉此項再拖曳。",
+  "settingsFloatingLyricsTransparent": "透明背景",
+  "settingsFloatingLyricsTransparentSubtitle": "隱藏深色底板，只保留歌詞文字。",
+  "settingsFloatingLyricsColor": "歌詞顏色",
+  "settingsFloatingLyricsAutoColorSubtitle": "自動模式使用白字與輕微陰影；不會讀取其他應用的畫面。",
+  "settingsFloatingLyricsCustomColor": "自訂歌詞顏色",
+  "settingsFloatingLyricsFontSize": "歌詞字號"
 }

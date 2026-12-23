@@ -107,11 +107,10 @@ class PlayerLyricsController extends ChangeNotifier {
       translationReveal.value = _lyrics ? 1 : 0;
       chrome.value = _idle ? 0 : 1;
     }
-    if (accessibleNavigation) {
-      activity();
-    } else {
-      _scheduleIdle();
-    }
+    // Fork (#162): accessibleNavigation is true whenever any accessibility
+    // service is on (Flutter 3.7+), not only TalkBack. It must not block
+    // auto-collapse or swipe-up fold.
+    _scheduleIdle();
   }
 
   void setLyrics(bool value) => setView(lyrics: value, queue: false);
@@ -124,21 +123,14 @@ class PlayerLyricsController extends ChangeNotifier {
     // that gesture's origin even with reduced motion, where chrome snaps to 1.
     // Another held finger cannot reopen the queue card either.
     final keepFolded =
-        queue &&
-        !_accessibleNavigation &&
-        !_interactionSuspended &&
-        (_idle || _gestureStartedFolded);
+        queue && !_interactionSuspended && (_idle || _gestureStartedFolded);
     _gestureStartedFolded = false;
     _lyrics = lyrics;
     _queue = queue;
     // An already-folded lyrics card stays folded when entering the queue.
     // Otherwise finish the shared-element flight before retracting the card.
     _foldQueueAfterEntry =
-        queue &&
-        !keepFolded &&
-        _active &&
-        !_accessibleNavigation &&
-        !_interactionSuspended;
+        queue && !keepFolded && _active && !_interactionSuspended;
     _timer?.cancel();
     if (keepFolded) {
       _fold();
@@ -232,7 +224,7 @@ class PlayerLyricsController extends ChangeNotifier {
         movement.dy.abs() > kTouchSlop &&
         movement.dy.abs() > movement.dx.abs()) {
       if (movement.dy < 0) {
-        if (_active && !_accessibleNavigation && !_interactionSuspended) {
+        if (_active && !_interactionSuspended) {
           _fold();
         }
       } else {
@@ -301,7 +293,6 @@ class PlayerLyricsController extends ChangeNotifier {
         _pinned ||
         (!_lyrics && !_queue) ||
         _idle ||
-        _accessibleNavigation ||
         _interactionSuspended ||
         _pointers.isNotEmpty ||
         transition.isAnimating ||

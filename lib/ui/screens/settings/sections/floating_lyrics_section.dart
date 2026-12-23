@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -8,7 +7,6 @@ import '../../../../l10n/l10n.dart';
 import '../../../../models/app_preferences.dart';
 import '../../../../providers/preferences_provider.dart';
 import '../../../../providers/appearance_provider.dart';
-import '../../../../services/taskbar_lyrics/taskbar_lyrics_channel.dart';
 import '../../../../services/taskbar_lyrics/taskbar_lyrics_controls.dart';
 import '../widgets/custom_color_dialog.dart';
 import '../widgets/floating_lyrics_preview_text.dart';
@@ -19,85 +17,34 @@ import '../widgets/settings_slider_tile.dart';
 class FloatingLyricsSection extends StatefulWidget {
   const FloatingLyricsSection({super.key});
 
+  static bool available(BuildContext context) =>
+      _FloatingLyricsSectionState.available(context);
+
   @override
   State<FloatingLyricsSection> createState() => _FloatingLyricsSectionState();
 }
 
-class _FloatingLyricsSectionState extends State<FloatingLyricsSection>
-    with WidgetsBindingObserver {
-  bool _waitingForPermission = false;
-  bool _checkingPermission = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  bool _available(BuildContext context) {
-    if (!Platform.isAndroid && !Platform.isWindows) return false;
+class _FloatingLyricsSectionState extends State<FloatingLyricsSection> {
+  // Fork: the Android floating overlay was removed; this section now only
+  // configures the Windows floating window. Flyme status-bar lyrics are a
+  // separate upstream feature (ExternalLyricsSection).
+  static bool available(BuildContext context) {
+    if (!Platform.isWindows) return false;
     try {
-      final controls = context.read<TaskbarLyricsControls?>();
-      return Platform.isAndroid
-          ? controls?.isAndroid == true
-          : controls?.isWindows == true;
+      return context.read<TaskbarLyricsControls?>()?.isWindows == true;
     } on ProviderNotFoundException {
       return false;
     }
   }
 
-  Future<void> _enable(BuildContext context) async {
+  void _enable(BuildContext context) {
     final preferences = context.read<PreferencesProvider>();
-    if (Platform.isWindows ||
-        await MethodChannelTaskbarLyrics.hasOverlayPermission()) {
-      preferences.update(preferences.prefs.copyWith(floatingLyrics: true));
-      return;
-    }
-    if (!mounted) return;
-    setState(() => _waitingForPermission = true);
-    await MethodChannelTaskbarLyrics.requestOverlayPermission();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed ||
-        !_waitingForPermission ||
-        _checkingPermission) {
-      return;
-    }
-    _checkingPermission = true;
-    unawaited(_finishPermissionCheck());
-  }
-
-  Future<void> _finishPermissionCheck() async {
-    final granted = await MethodChannelTaskbarLyrics.hasOverlayPermission();
-    if (!mounted) return;
-    setState(() {
-      _waitingForPermission = false;
-      _checkingPermission = false;
-    });
-    if (granted) {
-      context.read<PreferencesProvider>().update(
-        context.read<PreferencesProvider>().prefs.copyWith(
-          floatingLyrics: true,
-        ),
-      );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.settingsFloatingLyricsSubtitle)),
-      );
-    }
+    preferences.update(preferences.prefs.copyWith(floatingLyrics: true));
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!_available(context)) return const SizedBox.shrink();
+    if (!available(context)) return const SizedBox.shrink();
     final prefs = context.select<PreferencesProvider, AppPreferences>(
       (provider) => provider.prefs,
     );
@@ -122,7 +69,7 @@ class _FloatingLyricsSectionState extends State<FloatingLyricsSection>
           value: enabled,
           onChanged: (enabled) {
             if (enabled) {
-              unawaited(_enable(context));
+              _enable(context);
             } else {
               update((p) => p.copyWith(floatingLyrics: false));
             }
@@ -216,14 +163,6 @@ class _FloatingLyricsSectionState extends State<FloatingLyricsSection>
             ),
           ),
         ],
-        if (Platform.isAndroid)
-          SettingsSwitchTile(
-            title: l10n.settingsFloatingLyricsClickThrough,
-            subtitle: l10n.settingsFloatingLyricsClickThroughSubtitle,
-            value: prefs.floatingLyricsClickThrough,
-            onChanged: (value) =>
-                update((p) => p.copyWith(floatingLyricsClickThrough: value)),
-          ),
         if (FloatingLyricsPresentation.showBackgroundControl(
           isAndroid: Platform.isAndroid,
           isWindows: Platform.isWindows,

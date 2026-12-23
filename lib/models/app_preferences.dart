@@ -207,6 +207,17 @@ class AppPreferences {
   /// Windows: embed the current lyrics in the taskbar (to the right of the
   /// weather widget).
   final bool taskbarLyrics;
+
+  /// Windows floating (always-on-top) lyrics window; see
+  /// [minFloatingLyricsFontScale]. On Android this is unused: the fork's
+  /// Android floating window was removed, Flyme status-bar lyrics use
+  /// [flymeStatusBarLyrics] instead.
+  final bool floatingLyrics;
+  final bool floatingLyricsClickThrough;
+  final bool floatingLyricsTransparent;
+  final TaskbarLyricsColor floatingLyricsColor;
+  final int floatingLyricsCustomColor;
+  final int floatingLyricsFontScale;
   final TaskbarLyricsColor taskbarLyricsColor;
 
   /// Color (ARGB) used with [TaskbarLyricsColor.custom].
@@ -290,6 +301,12 @@ class AppPreferences {
     this.amllMirrorUrl = '',
     this.lyricsCacheTtlDays = defaultLyricsCacheTtlDays,
     this.taskbarLyrics = false,
+    this.floatingLyrics = false,
+    this.floatingLyricsClickThrough = false,
+    this.floatingLyricsTransparent = false,
+    this.floatingLyricsColor = TaskbarLyricsColor.auto,
+    this.floatingLyricsCustomColor = defaultTaskbarLyricsCustomColor,
+    this.floatingLyricsFontScale = 100,
     this.taskbarLyricsColor = TaskbarLyricsColor.auto,
     this.taskbarLyricsCustomColor = defaultTaskbarLyricsCustomColor,
     this.taskbarLyricsOpacity = 100,
@@ -314,6 +331,8 @@ class AppPreferences {
   static const int defaultTaskbarLyricsCustomColor = 0xFF1ED760;
   static const int minTaskbarLyricsFontScale = 80;
   static const int maxTaskbarLyricsFontScale = 130;
+  static const int minFloatingLyricsFontScale = 80;
+  static const int maxFloatingLyricsFontScale = 150;
   static const int minBackupIntervalMinutes = 20;
   static const int maxBackupIntervalMinutes = 1440;
   static const int defaultBackupIntervalMinutes = 60;
@@ -370,6 +389,12 @@ class AppPreferences {
     int? taskbarLyricsCustomColor,
     int? taskbarLyricsOpacity,
     int? taskbarLyricsFontScale,
+    bool? floatingLyrics,
+    bool? floatingLyricsClickThrough,
+    bool? floatingLyricsTransparent,
+    TaskbarLyricsColor? floatingLyricsColor,
+    int? floatingLyricsCustomColor,
+    int? floatingLyricsFontScale,
     BluetoothLyricsMode? bluetoothLyrics,
     bool? bluetoothLyricsTranslation,
     List<String>? bluetoothLyricsDevices,
@@ -453,6 +478,20 @@ class AppPreferences {
       taskbarLyricsOpacity: taskbarLyricsOpacity ?? this.taskbarLyricsOpacity,
       taskbarLyricsFontScale:
           taskbarLyricsFontScale ?? this.taskbarLyricsFontScale,
+      floatingLyrics: floatingLyrics ?? this.floatingLyrics,
+      floatingLyricsClickThrough:
+          floatingLyricsClickThrough ?? this.floatingLyricsClickThrough,
+      floatingLyricsTransparent:
+          floatingLyricsTransparent ?? this.floatingLyricsTransparent,
+      floatingLyricsColor: floatingLyricsColor ?? this.floatingLyricsColor,
+      floatingLyricsCustomColor:
+          floatingLyricsCustomColor ?? this.floatingLyricsCustomColor,
+      floatingLyricsFontScale: floatingLyricsFontScale != null
+          ? floatingLyricsFontScale.clamp(
+              minFloatingLyricsFontScale,
+              maxFloatingLyricsFontScale,
+            )
+          : this.floatingLyricsFontScale,
       bluetoothLyrics: bluetoothLyrics ?? this.bluetoothLyrics,
       bluetoothLyricsTranslation:
           bluetoothLyricsTranslation ?? this.bluetoothLyricsTranslation,
@@ -514,6 +553,12 @@ class AppPreferences {
     'taskbarLyricsCustomColor': taskbarLyricsCustomColor,
     'taskbarLyricsOpacity': taskbarLyricsOpacity,
     'taskbarLyricsFontScale': taskbarLyricsFontScale,
+    'floatingLyrics': floatingLyrics,
+    'floatingLyricsClickThrough': floatingLyricsClickThrough,
+    'floatingLyricsTransparent': floatingLyricsTransparent,
+    'floatingLyricsColor': floatingLyricsColor.name,
+    'floatingLyricsCustomColor': floatingLyricsCustomColor,
+    'floatingLyricsFontScale': floatingLyricsFontScale,
     'bluetoothLyrics': bluetoothLyrics.name,
     'bluetoothLyricsTranslation': bluetoothLyricsTranslation,
     'bluetoothLyricsDevices': bluetoothLyricsDevices,
@@ -534,6 +579,8 @@ class AppPreferences {
     final lead = json['remoteLyricsLeadMs'];
     final port = json['proxyPort'];
     final customColor = json['taskbarLyricsCustomColor'];
+    final overlayCustomColor = json['floatingLyricsCustomColor'];
+    final overlayFontScale = json['floatingLyricsFontScale'];
     final opacity = json['taskbarLyricsOpacity'];
     final fontScale = json['taskbarLyricsFontScale'];
     final backupInterval = json['backupIntervalMinutes'];
@@ -695,6 +742,32 @@ class AppPreferences {
               maxTaskbarLyricsFontScale,
             )
           : d.taskbarLyricsFontScale,
+      floatingLyrics: flag(json['floatingLyrics'], d.floatingLyrics),
+      floatingLyricsClickThrough: flag(
+        json['floatingLyricsClickThrough'],
+        d.floatingLyricsClickThrough,
+      ),
+      floatingLyricsTransparent: flag(
+        json['floatingLyricsTransparent'],
+        d.floatingLyricsTransparent,
+      ),
+      floatingLyricsColor: pick(
+        TaskbarLyricsColor.values,
+        json['floatingLyricsColor'],
+        d.floatingLyricsColor,
+      ),
+      floatingLyricsCustomColor:
+          overlayCustomColor is int &&
+              overlayCustomColor >= 0 &&
+              overlayCustomColor <= 0xFFFFFFFF
+          ? 0xFF000000 | overlayCustomColor
+          : d.floatingLyricsCustomColor,
+      floatingLyricsFontScale: overlayFontScale is int
+          ? overlayFontScale.clamp(
+              minFloatingLyricsFontScale,
+              maxFloatingLyricsFontScale,
+            )
+          : d.floatingLyricsFontScale,
       bluetoothLyrics: pick(
         BluetoothLyricsMode.values,
         json['bluetoothLyrics'],
@@ -798,6 +871,12 @@ class AppPreferences {
       other.taskbarLyricsCustomColor == taskbarLyricsCustomColor &&
       other.taskbarLyricsOpacity == taskbarLyricsOpacity &&
       other.taskbarLyricsFontScale == taskbarLyricsFontScale &&
+      other.floatingLyrics == floatingLyrics &&
+      other.floatingLyricsClickThrough == floatingLyricsClickThrough &&
+      other.floatingLyricsTransparent == floatingLyricsTransparent &&
+      other.floatingLyricsColor == floatingLyricsColor &&
+      other.floatingLyricsCustomColor == floatingLyricsCustomColor &&
+      other.floatingLyricsFontScale == floatingLyricsFontScale &&
       other.bluetoothLyrics == bluetoothLyrics &&
       other.bluetoothLyricsTranslation == bluetoothLyricsTranslation &&
       listEquals(other.bluetoothLyricsDevices, bluetoothLyricsDevices) &&
@@ -857,6 +936,12 @@ class AppPreferences {
     taskbarLyricsCustomColor,
     taskbarLyricsOpacity,
     taskbarLyricsFontScale,
+    floatingLyrics,
+    floatingLyricsClickThrough,
+    floatingLyricsTransparent,
+    floatingLyricsColor,
+    floatingLyricsCustomColor,
+    floatingLyricsFontScale,
     bluetoothLyrics,
     bluetoothLyricsTranslation,
     Object.hashAll(bluetoothLyricsDevices),

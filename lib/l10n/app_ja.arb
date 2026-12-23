@@ -98,9 +98,21 @@
   "watchFeedMute": "ミュート",
   "watchFeedUnmute": "ミュート解除",
   "watchFeedMonthlyListeners": "月間リスナー {count} 人",
-  "@watchFeedMonthlyListeners": {"placeholders": {"count": {"type": "String"}}},
+  "@watchFeedMonthlyListeners": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "watchFeedEntityTooltip": "ショート動画で「{name}」を探索",
-  "@watchFeedEntityTooltip": {"placeholders": {"name": {"type": "String"}}},
+  "@watchFeedEntityTooltip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "searchCategoriesFailedTitle": "カテゴリーを読み込めませんでした",
   "searchCategoriesFailedMessage": "接続を確認して再試行してください。",
   "searchFailedTitle": "検索結果を読み込めませんでした",
@@ -209,7 +221,6 @@
   "lyricsUnavailableMessage": "この曲の歌詞はまだありません。\n音楽をお楽しみください！",
   "lyricsUnsynced": "この歌詞はまだ曲と同期されていません。",
   "lyricsFromLrclib": "歌詞の提供：LRCLIB",
-
   "lyricsFromQqMusic": "歌詞の提供：QQ Music",
   "lyricsFromNetease": "歌詞の提供：NetEase Music",
   "lyricsFromAmllTtml": "歌詞の提供：AMLL TTML",
@@ -1404,5 +1415,15 @@
   "onboardingDoneTitle": "準備ができました",
   "onboardingDoneBody": "これらは設定からいつでも変更できます。もう一度このガイドを見るには、設定の「起動」から「はじめてガイド」を開いてください。",
   "settingsOnboarding": "はじめてガイド",
-  "settingsOnboardingSubtitle": "初回のセットアップガイドをもう一度表示します"
+  "settingsOnboardingSubtitle": "初回のセットアップガイドをもう一度表示します",
+  "settingsFloatingLyrics": "フローティング歌詞",
+  "settingsFloatingLyricsSubtitle": "再生中の歌詞を他のアプリの上に表示します。ドラッグして移動できます。",
+  "settingsFloatingLyricsClickThrough": "タッチを透過",
+  "settingsFloatingLyricsClickThroughSubtitle": "オンにするとタッチ操作を下のゲームに渡します。歌詞ウィンドウを動かすには、先にオフにしてからドラッグしてください。",
+  "settingsFloatingLyricsTransparent": "背景を透明にする",
+  "settingsFloatingLyricsTransparentSubtitle": "暗い背景パネルを隠し、歌詞だけを表示します。",
+  "settingsFloatingLyricsColor": "歌詞の色",
+  "settingsFloatingLyricsAutoColorSubtitle": "自動では白い歌詞に控えめな影を付けます。他のアプリの画面は読み取りません。",
+  "settingsFloatingLyricsCustomColor": "カスタム歌詞色",
+  "settingsFloatingLyricsFontSize": "歌詞の文字サイズ"
 }

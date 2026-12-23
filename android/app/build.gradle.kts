@@ -65,7 +65,17 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            // Keep the existing Flyme/debug install identity unchanged.
+            applicationIdSuffix = ".flyme_test"
+            versionNameSuffix = "-flyme-test"
+            manifestPlaceholders["appLabel"] = "Flutify \u00b7 Flyme test"
+        }
         release {
+            // The old ordinary package may use an unrecoverable certificate. A new ID
+            // lets a fixed-key fork build coexist without replacing or clearing it.
+            applicationIdSuffix = ".fork"
+            manifestPlaceholders["appLabel"] = "Flutify \u00b7 Fork test"
             signingConfig = signingConfigs.getByName("release")
         }
     }
@@ -82,6 +92,8 @@ flutter {
 }
 
 dependencies {
+    // AudioService is referenced by MainActivity for the Flyme lyric bridge.
+    implementation("androidx.media:media:1.7.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
 

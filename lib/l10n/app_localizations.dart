@@ -5578,6 +5578,66 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'重新走一遍首次使用时的设置引导'**
   String get settingsOnboardingSubtitle;
+
+  /// No description provided for @settingsFloatingLyrics.
+  ///
+  /// In zh, this message translates to:
+  /// **'桌面歌词浮窗'**
+  String get settingsFloatingLyrics;
+
+  /// No description provided for @settingsFloatingLyricsSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放时将当前歌词浮在其他应用上方，可拖动调整位置。'**
+  String get settingsFloatingLyricsSubtitle;
+
+  /// No description provided for @settingsFloatingLyricsClickThrough.
+  ///
+  /// In zh, this message translates to:
+  /// **'触控穿透'**
+  String get settingsFloatingLyricsClickThrough;
+
+  /// No description provided for @settingsFloatingLyricsClickThroughSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启后，触摸会交给下层游戏；要移动歌词窗，请先关闭此项再拖动。'**
+  String get settingsFloatingLyricsClickThroughSubtitle;
+
+  /// No description provided for @settingsFloatingLyricsTransparent.
+  ///
+  /// In zh, this message translates to:
+  /// **'透明背景'**
+  String get settingsFloatingLyricsTransparent;
+
+  /// No description provided for @settingsFloatingLyricsTransparentSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'隐藏深色底板，只保留歌词文字。'**
+  String get settingsFloatingLyricsTransparentSubtitle;
+
+  /// No description provided for @settingsFloatingLyricsColor.
+  ///
+  /// In zh, this message translates to:
+  /// **'歌词颜色'**
+  String get settingsFloatingLyricsColor;
+
+  /// No description provided for @settingsFloatingLyricsAutoColorSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动模式使用白字与轻微阴影；不会读取其他应用的画面。'**
+  String get settingsFloatingLyricsAutoColorSubtitle;
+
+  /// No description provided for @settingsFloatingLyricsCustomColor.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义歌词颜色'**
+  String get settingsFloatingLyricsCustomColor;
+
+  /// No description provided for @settingsFloatingLyricsFontSize.
+  ///
+  /// In zh, this message translates to:
+  /// **'歌词字号'**
+  String get settingsFloatingLyricsFontSize;
 }
 
 class _AppLocalizationsDelegate

@@ -661,6 +661,7 @@ class _TopGlassSurface extends StatelessWidget {
     );
 
     final noBlur =
+        tokens.glassSigma == 0 ||
         tokens.powerSaving ||
         PerfFlags.noBackdrop ||
         DebugToggles.of(context).isOff(DebugToggle.glassBackdrop);
@@ -718,6 +719,7 @@ class _HeroSideCircleButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final noBlur =
+        tokens.glassSigma == 0 ||
         tokens.powerSaving ||
         PerfFlags.noBackdrop ||
         DebugToggles.of(context).isOff(DebugToggle.glassBackdrop);

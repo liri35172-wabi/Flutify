@@ -7,8 +7,8 @@ import 'sections/appearance_section.dart';
 import 'sections/backup_section.dart';
 import 'sections/connect_section.dart';
 import 'sections/external_lyrics_section.dart';
+import 'sections/floating_lyrics_section.dart';
 import 'sections/gesture_section.dart';
-import 'sections/glass_section.dart';
 import 'sections/home_widgets_section.dart';
 import 'sections/language_section.dart';
 import 'sections/lyrics_section.dart';
@@ -74,13 +74,14 @@ enum SettingsCategory {
         l10n.settingsLyricsSection,
         if (TaskbarLyricsSection.available(context))
           l10n.settingsTaskbarLyricsSection,
+        if (FloatingLyricsSection.available(context))
+          l10n.settingsFloatingLyrics,
         if (ExternalLyricsSection.available(context))
           l10n.settingsExternalLyricsSection,
       ],
       appearance => [
         l10n.settingsAppearanceSection,
         l10n.settingsAccentSection,
-        l10n.settingsGlassSection,
         l10n.settingsTextShapeSection,
         l10n.settingsMotionSection,
         l10n.settingsLanguageSection,
@@ -112,12 +113,12 @@ enum SettingsCategory {
       GestureSection(),
       LyricsSection(),
       TaskbarLyricsSection(),
+      FloatingLyricsSection(),
       ExternalLyricsSection(),
     ],
     appearance => const [
       AppearanceSection(),
       AccentSection(),
-      GlassSection(),
       TextShapeSection(),
       MotionSection(),
       LanguageSection(),

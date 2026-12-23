@@ -493,6 +493,12 @@ class _CapsuleIcon extends StatelessWidget {
       icon: Icon(icon, size: 24),
       color: Colors.white,
       tooltip: tooltip,
+      style: IconButton.styleFrom(
+        shape: const CircleBorder(),
+        fixedSize: const Size.square(48),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints.tightFor(width: 48, height: 48),
       onPressed: onPressed,

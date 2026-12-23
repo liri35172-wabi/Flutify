@@ -157,9 +157,21 @@
   "watchFeedMute": "Mute",
   "watchFeedUnmute": "Unmute",
   "watchFeedMonthlyListeners": "{count} monthly listeners",
-  "@watchFeedMonthlyListeners": {"placeholders": {"count": {"type": "String"}}},
+  "@watchFeedMonthlyListeners": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "watchFeedEntityTooltip": "Explore {name} in short videos",
-  "@watchFeedEntityTooltip": {"placeholders": {"name": {"type": "String"}}},
+  "@watchFeedEntityTooltip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "searchCategoriesFailedTitle": "Couldn't load categories",
   "searchCategoriesFailedMessage": "Check your connection and try again.",
   "searchFailedTitle": "Couldn't load search results",
@@ -269,7 +281,6 @@
   "lyricsUnavailableMessage": "We don't have lyrics for this song yet.\nEnjoy the music!",
   "lyricsUnsynced": "These lyrics aren't synced to the song yet.",
   "lyricsFromLrclib": "Lyrics from LRCLIB",
-
   "lyricsFromQqMusic": "Lyrics from QQ Music",
   "lyricsFromNetease": "Lyrics from NetEase Music",
   "lyricsFromAmllTtml": "Lyrics from AMLL TTML",
@@ -1404,5 +1415,15 @@
   "onboardingDoneTitle": "You're all set",
   "onboardingDoneBody": "You can change any of this in Settings. To go through this guide again, open Settings, then Startup, then Getting started.",
   "settingsOnboarding": "Getting started",
-  "settingsOnboardingSubtitle": "Go through the first-run setup guide again"
+  "settingsOnboardingSubtitle": "Go through the first-run setup guide again",
+  "settingsFloatingLyrics": "Floating lyrics overlay",
+  "settingsFloatingLyricsSubtitle": "Shows the current lyric line over other apps while music is playing; drag to move it.",
+  "settingsFloatingLyricsClickThrough": "Click-through",
+  "settingsFloatingLyricsClickThroughSubtitle": "Pass taps to the game underneath. Turn this off first when you want to drag the lyrics window.",
+  "settingsFloatingLyricsTransparent": "Transparent background",
+  "settingsFloatingLyricsTransparentSubtitle": "Hide the dark panel and leave the lyrics text visible.",
+  "settingsFloatingLyricsColor": "Lyrics color",
+  "settingsFloatingLyricsAutoColorSubtitle": "Auto uses white lyrics with a subtle shadow; it does not read other apps’ screens.",
+  "settingsFloatingLyricsCustomColor": "Custom lyric color",
+  "settingsFloatingLyricsFontSize": "Lyrics font size"
 }

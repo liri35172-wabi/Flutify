@@ -281,7 +281,7 @@ Future<Widget> initializeFlutifyApp(
     artworkFile: (url) async => (await artworkCache.getSingleFile(url)).path,
   );
   final taskbarLyrics = Platform.isWindows
-      ? TaskbarLyricsControls(MethodChannelTaskbarLyrics())
+      ? TaskbarLyricsControls(MethodChannelTaskbarLyrics(), isWindows: true)
       : null;
   final lyricBridge = Platform.isAndroid && systemControls != null
       ? LyricMetadataControls(systemControls, MethodChannelLyricBridge())

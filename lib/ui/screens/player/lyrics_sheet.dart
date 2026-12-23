@@ -98,7 +98,9 @@ class LyricsSheet extends StatelessWidget {
                   left: 16,
                   right: 16,
                   bottom: 16 + bottomSafe,
-                  child: const LyricsGlassControls(),
+                  child: const LyricsGlassControls(
+                    translation: LyricsTranslationToggle(),
+                  ),
                 ),
             ],
           ),
@@ -136,13 +138,6 @@ class _Header extends StatelessWidget {
                     borderRadius: BorderRadius.circular(3),
                   ),
                 ),
-                if (track != null)
-                  // Visible 40 chip: right edge on the card, bottom 6 above it.
-                  const Positioned(
-                    top: LyricsTranslationButton.playerTapInset,
-                    right: -LyricsTranslationButton.playerTapInset,
-                    child: LyricsTranslationButton.player(),
-                  ),
               ],
             ),
           ),
