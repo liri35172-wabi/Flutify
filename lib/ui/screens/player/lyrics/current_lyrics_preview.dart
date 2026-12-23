@@ -232,17 +232,30 @@ class _CurrentLyricsPreviewState extends State<CurrentLyricsPreview> {
             child: LayoutBuilder(
               builder: (context, box) {
                 const inset = CurrentLyricsPreview._verticalInset;
-                final rowHeight =
-                    TextMetrics.lineHeight(context, style) +
-                    CurrentLyricsPreview._lineGap;
-                final count = ((box.maxHeight - 2 * inset) / rowHeight)
-                    .floor()
-                    .clamp(1, CurrentLyricsPreview.maxLines);
+                final lineHeight = TextMetrics.lineHeight(context, style);
+                final rowHeight = lineHeight + CurrentLyricsPreview._lineGap;
+                final available = math.max(0.0, box.maxHeight - 2 * inset);
+                var count = (available / rowHeight).floor().clamp(
+                  1,
+                  CurrentLyricsPreview.maxLines,
+                );
+                var effectiveRowHeight = rowHeight;
+                // Keep the centred three rows whenever the allocated height
+                // can hold three text lines: squeeze only the gap between
+                // rows, never the line height itself.
+                if (count < CurrentLyricsPreview.maxLines &&
+                    _lines.isNotEmpty) {
+                  final fit = available / CurrentLyricsPreview.maxLines;
+                  if (fit >= lineHeight) {
+                    count = CurrentLyricsPreview.maxLines;
+                    effectiveRowHeight = fit;
+                  }
+                }
                 final height = math.min(
                   box.maxHeight,
                   math.max(
                     CurrentLyricsPreview.minHeight,
-                    count * rowHeight + 2 * inset,
+                    count * effectiveRowHeight + 2 * inset,
                   ),
                 );
                 return SizedBox(
@@ -254,7 +267,13 @@ class _CurrentLyricsPreviewState extends State<CurrentLyricsPreview> {
                     ),
                     child: _lines.isEmpty
                         ? _placeholder(context, style, centered)
-                        : _rows(context, style, centered, rowHeight, count),
+                        : _rows(
+                            context,
+                            style,
+                            centered,
+                            effectiveRowHeight,
+                            count,
+                          ),
                   ),
                 );
               },

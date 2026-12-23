@@ -448,9 +448,6 @@ class PlayerSceneBottomBar extends StatelessWidget {
   /// the cover preview opens lyrics and the small cover returns.
   final bool showLyrics;
 
-  /// Whether to show the song-info toggle (Android fork page mode).
-  final bool showInfo;
-
   const PlayerSceneBottomBar({
     super.key,
     required this.view,
@@ -460,7 +457,6 @@ class PlayerSceneBottomBar extends StatelessWidget {
     this.pin,
     this.devicesOpen,
     this.showLyrics = true,
-    this.showInfo = false,
   });
 
   @override
@@ -579,12 +575,6 @@ class PlayerSceneBottomBar extends StatelessWidget {
               PlayerView.lyrics,
               Icons.lyrics_outlined,
               context.l10n.lyricsTitle,
-            ),
-          if (showInfo)
-            toggle(
-              PlayerView.info,
-              Icons.info_outline_rounded,
-              context.l10n.playerInfoTitle,
             ),
           toggle(
             PlayerView.queue,

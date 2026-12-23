@@ -8,6 +8,7 @@ import 'package:flutify_app/providers/preferences_provider.dart';
 import 'package:flutify_app/services/eme/eme_player.dart';
 import 'package:flutify_app/services/lyrics/lyrics_translation.dart';
 import 'package:flutify_app/services/storage_service.dart';
+import 'package:flutify_app/ui/screens/detail/artist_detail_screen.dart';
 import 'package:flutify_app/ui/screens/main_shell.dart';
 import 'package:flutify_app/ui/screens/player/full_player_sheet.dart';
 import 'package:flutify_app/ui/screens/player/lyrics/current_lyrics_preview.dart';
@@ -15,6 +16,8 @@ import 'package:flutify_app/ui/screens/player/lyrics/lyric_line_view.dart';
 import 'package:flutify_app/ui/screens/player/lyrics/lyrics_translation_controls.dart';
 import 'package:flutify_app/ui/screens/player/lyrics/lyrics_view.dart';
 import 'package:flutify_app/ui/screens/player/player_expansion.dart';
+import 'package:flutify_app/ui/screens/player/player_song_info.dart';
+import 'package:flutify_app/ui/screens/player/widgets/swipeable_artwork.dart';
 import 'package:flutify_app/ui/widgets/mini_player.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -398,9 +401,57 @@ void main() {
     },
   );
 
+  testWidgets('cover lyric preview shows three lines', (tester) async {
+    await _open(tester);
+    final preview = find.byType(CurrentLyricsPreview);
+    expect(preview, findsOneWidget);
+    // The centred window is previous / current / next: with the first line
+    // active, rows 0-2 are in the window, so the third row must be present.
+    for (final i in [1, 2]) {
+      expect(
+        find.descendant(
+          of: preview,
+          matching: find.text('A line of lyrics number $i'),
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _frames(tester);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('song info artist row opens the artist page', (tester) async {
+    await _open(tester);
+    // Fork page mode: swiping the cover left opens the song info page.
+    await tester.drag(find.byType(SwipeableArtwork), const Offset(-220, 0));
+    await _frames(tester, 12);
+    expect(find.byType(PlayerSongInfo), findsOneWidget);
+    final artistRow = find.descendant(
+      of: find.byType(PlayerSongInfo),
+      matching: find.text('A Realistic Artist Name'),
+    );
+    expect(artistRow, findsOneWidget);
+    await tester.tap(artistRow);
+    await _frames(tester, 12);
+    expect(find.byType(ArtistDetailScreen), findsOneWidget);
+    expect(
+      tester
+          .widget<ArtistDetailScreen>(find.byType(ArtistDetailScreen))
+          .artist
+          .id,
+      'scene-artist',
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _frames(tester);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   for (final width in [320.0, 360.0, 390.0, 480.0]) {
     testWidgets(
-      'the pin sits in the card footer left of the info and queue buttons ($width wide)',
+      'the pin sits in the card footer left of the queue button ($width wide)',
       (tester) async {
         await _open(tester, width: width);
         // The cover view needs no pinning, so the pin does not appear
@@ -414,16 +465,13 @@ void main() {
         final queueRect = tester.getRect(
           find.byIcon(Icons.queue_music_rounded),
         );
-        final info = find.byIcon(Icons.info_outline_rounded);
-        expect(info, findsOneWidget);
-        final infoRect = tester.getRect(info);
-        // Fork page mode: the info toggle sits between pin and queue in the
-        // bottom bar, so the pin is no longer adjacent to the queue button.
-        expect(pinRect.center.dy, closeTo(infoRect.center.dy, 1));
-        expect(infoRect.center.dy, closeTo(queueRect.center.dy, 1));
-        expect(pinRect.right, lessThan(infoRect.left));
-        expect(infoRect.right, lessThan(queueRect.left));
-        expect(queueRect.left - pinRect.right, lessThan(90));
+        // Fork page mode: the bottom bar has no info toggle (the info page
+        // is reached by swiping the cover), so the pin sits directly left
+        // of the queue button.
+        expect(find.byIcon(Icons.info_outline_rounded), findsNothing);
+        expect(pinRect.center.dy, closeTo(queueRect.center.dy, 1));
+        expect(pinRect.right, lessThan(queueRect.left));
+        expect(queueRect.left - pinRect.right, lessThan(70));
         expect(tester.getRect(card).contains(pinRect.center), isTrue);
         // The device capsule on the left still has room for its text
         final device = tester.getRect(find.byIcon(Icons.devices_rounded));

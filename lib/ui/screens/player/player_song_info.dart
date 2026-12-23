@@ -4,6 +4,7 @@ import '../../../l10n/formatters.dart';
 import '../../../l10n/l10n.dart';
 import '../../../models/playback_context.dart';
 import '../../../models/track.dart';
+import '../../navigation/app_routes.dart';
 import '../../widgets/cover_image.dart';
 import 'player_scene_chrome.dart';
 
@@ -83,6 +84,9 @@ class PlayerSongInfo extends StatelessWidget {
                       ),
                   ].join(' · '),
                   circular: true,
+                  onTap: artist.id.isNotEmpty
+                      ? () => AppRoutes.openArtist(context, artist)
+                      : null,
                 ),
               ],
             ],
@@ -175,53 +179,63 @@ class _InfoMediaRow extends StatelessWidget {
   final String title;
   final String subtitle;
   final bool circular;
+  final VoidCallback? onTap;
 
   const _InfoMediaRow({
     required this.imageUrl,
     required this.title,
     required this.subtitle,
     required this.circular,
+    this.onTap,
   });
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      CoverImage(
-        url: imageUrl,
-        size: 44,
-        circular: circular,
-        borderRadius: circular ? null : BorderRadius.circular(10),
-      ),
-      const SizedBox(width: 12),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            if (subtitle.isNotEmpty) ...[
-              const SizedBox(height: 2),
+  Widget build(BuildContext context) {
+    final row = Row(
+      children: [
+        CoverImage(
+          url: imageUrl,
+          size: 44,
+          circular: circular,
+          borderRadius: circular ? null : BorderRadius.circular(10),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Text(
-                subtitle,
+                title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(color: Colors.white60),
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
+              if (subtitle.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(color: Colors.white60),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+    if (onTap == null) return row;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: row,
+    );
+  }
 }
 
 class _InfoDetailRow extends StatelessWidget {

@@ -264,7 +264,7 @@ class PlayerLyricsLayout extends MultiChildLayoutDelegate {
     );
     final hasArtworkPreview = hasChild(PlayerSceneSlot.artworkPreview);
     const previewGap = 12.0;
-    const maxPreviewHeight = 82.0;
+    const maxPreviewHeight = 94.0;
     final largeSize = math.min(
       math.min(contentWidth * 0.86, 400.0),
       hasArtworkPreview
@@ -342,12 +342,19 @@ class PlayerLyricsLayout extends MultiChildLayoutDelegate {
       ),
     );
 
+    // Lyrics and info share the same portrait viewport. Expanded, it ends
+    // above the control stack so neither paints behind the flat controls;
+    // as the chrome folds away the viewport grows into the freed space and
+    // ends just above the footer, so the lyrics stay fully visible (and
+    // tappable) instead of leaving a blank band where the card was.
+    final paneBottom = !landscape
+        ? math.max(
+            surfaceY - toolbar.height - 8,
+            lerpDouble(surfaceY - toolbar.height - 8, footerY - 8, 1 - chrome)!,
+          )
+        : size.height;
+    final paneHeight = math.max(0.0, paneBottom - contentTop);
     if (hasChild(PlayerSceneSlot.lyrics) || hasChild(PlayerSceneSlot.info)) {
-      // Lyrics and info share the same portrait viewport: it ends above the
-      // control stack, so neither paints behind the flat controls.
-      final paneHeight = !landscape
-          ? math.max(0.0, surfaceY - toolbar.height - 16 - contentTop)
-          : math.max(0.0, size.height - contentTop);
       if (hasChild(PlayerSceneSlot.info)) {
         layoutChild(
           PlayerSceneSlot.info,
@@ -360,19 +367,12 @@ class PlayerLyricsLayout extends MultiChildLayoutDelegate {
       }
     }
     if (hasChild(PlayerSceneSlot.lyrics)) {
-      // Portrait: the lyrics viewport ends above the control stack (small
-      // cover row, scrubber, transport and footer) on every screen height,
-      // with the toolbar band and a gap in between. Inside that viewport
-      // LyricsView's own edge fade dissolves the far lines into the
-      // background before the controls, so nothing shows through behind
-      // them (the fork controls are flat and transparent). The focused
-      // line keeps its fraction-of-viewport anchor, so scroll positioning
-      // is unchanged. Landscape keeps the full height: the controls sit
-      // beside the lyrics there and never under them. Folding never
-      // changes this size.
-      final lyricsHeight = !landscape
-          ? math.max(0.0, surfaceY - toolbar.height - 16 - contentTop)
-          : math.max(0.0, size.height - contentTop);
+      // Portrait: see [paneHeight] above. Inside the viewport LyricsView's
+      // own short edge fade dissolves the far lines into the background
+      // before the controls, so nothing shows through behind them (the
+      // fork controls are flat and transparent). Landscape keeps the full
+      // height: the controls sit beside the lyrics there.
+      final lyricsHeight = paneHeight;
       layoutChild(
         PlayerSceneSlot.lyrics,
         BoxConstraints.tight(Size(contentWidth, lyricsHeight)),

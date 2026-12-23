@@ -21,6 +21,7 @@ import 'package:flutify_app/ui/screens/player/lyrics/current_lyrics_preview.dart
 import 'package:flutify_app/ui/screens/player/lyrics/lyrics_view.dart';
 import 'package:flutify_app/ui/screens/player/player_expansion.dart';
 import 'package:flutify_app/ui/screens/player/player_lyrics_motion.dart';
+import 'package:flutify_app/ui/screens/player/player_song_info.dart';
 import 'package:flutify_app/ui/screens/player/queue_list.dart';
 import 'package:flutify_app/ui/screens/player/widgets/swipeable_artwork.dart';
 import 'package:flutify_app/ui/shell/mobile/mobile_bottom_bar.dart';
@@ -380,10 +381,9 @@ void main() {
               )
               .first,
         );
-        // Fork page mode adds the info toggle to the right-hand cluster, so
-        // the midpoint towards the queue button can land on a footer button.
-        // Probe the blank gap left of the cluster's first button instead
-        // (48dp buttons centred on their icons).
+        // Probe the blank gap left of the right-hand cluster's first
+        // button instead of the midpoint towards the queue button, which
+        // can land on a footer button (48dp buttons centred on their icons).
         var firstButtonLeft = tester
             .getRect(
               find.descendant(of: player, matching: find.byTooltip('队列')),
@@ -393,7 +393,6 @@ void main() {
           Icons.translate_rounded,
           Icons.push_pin_outlined,
           Icons.push_pin_rounded,
-          Icons.info_outline_rounded,
         ]) {
           final clusterButton = find.descendant(
             of: player,
@@ -969,12 +968,15 @@ void main() {
     expect(playback.currentTrack?.id, 'synthetic-1');
     expect(artworkDriftX(tester), closeTo(0, 0.01));
 
-    // The info toggle in the bottom bar returns to the artwork page
-    await tester.tap(
+    // A rightward fling on the info page returns to the artwork page
+    // (the bottom bar has no info toggle in fork page mode)
+    await tester.fling(
       find.descendant(
         of: find.byType(FullPlayerSheet),
-        matching: find.byTooltip('歌曲信息'),
+        matching: find.byType(PlayerSongInfo),
       ),
+      const Offset(220, 0),
+      800,
     );
     await settle(tester);
     expect(inInfoPage(), isFalse);

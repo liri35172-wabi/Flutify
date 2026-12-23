@@ -398,7 +398,6 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
               // into the bottom bar (lyrics view only) instead of floating
               // beside the lyrics
               showLyrics: !androidPortrait,
-              showInfo: androidPortrait,
               translation: translationInBar
                   ? const LyricsTranslationToggle()
                   : null,
