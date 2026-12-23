@@ -24,9 +24,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../fakes/fake_audio_player_service.dart';
 import '../fakes/fake_track_audio_source.dart';
 
-/// Soft-glass floating bottom bar on Android and narrow desktop windows:
-/// size, collapsing/expanding with scroll, switching tabs; iOS keeps the
-/// original bottom bar.
+/// Fork: glass is removed app-wide, so FlutifyTokens.from forces
+/// hyperMaterial off. AndroidFloatingBar.enabled is therefore false on
+/// every platform and MobileBottomBar always falls back to the solid
+/// navigation pill + mini player, whatever glass material was stored.
+/// The FloatingBarFold scroll logic below is upstream's and is kept.
 void main() {
   const tracks = [
     SpotifyTrack(id: 'synthetic-1', name: 'Synthetic One', durationMs: 180000),
@@ -118,168 +120,137 @@ void main() {
     matching: find.byType(LikeButton),
   );
 
-  shellTest('展开：左右留 16，播放器 56 高在导航 64 高之上，间隔 8', (tester) async {
-    await pumpShell(tester);
-    expect(find.byType(AndroidFloatingBar), findsOneWidget);
-    expect(find.byType(HyperBottomBar), findsNothing);
+  Rect navRect(WidgetTester tester) =>
+      tester.getRect(find.byType(NavigationBar));
 
-    final nav = rectOf(tester, 'floating-bar-nav');
+  int selectedIndex(WidgetTester tester) => tester
+      .widget<MobileBottomBar>(find.byType(MobileBottomBar))
+      .selectedIndex;
+
+  Finder navDestination(String label) => find.descendant(
+    of: find.byType(NavigationBar),
+    matching: find.text(label),
+  );
+
+  shellTest('fork: 选柔光玻璃也回退实色底栏，迷你播放器在导航药丸之上', (tester) async {
+    await pumpShell(tester);
+    expect(find.byType(AndroidFloatingBar), findsNothing);
+    expect(find.byType(HyperBottomBar), findsNothing);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(MiniPlayer), findsOneWidget);
+    expect(find.byKey(const ValueKey('floating-bar-nav')), findsNothing);
+    expect(find.byKey(const ValueKey('floating-bar-player')), findsNothing);
+    expect(find.byKey(const ValueKey('floating-bar-search')), findsNothing);
     expect(
-      nav,
-      const Rect.fromLTRB(16, 844 - 34 - 12 - 64, 390 - 16, 844 - 46),
-    );
-    final player = rectOf(tester, 'floating-bar-player');
-    expect(player.left, 16);
-    expect(player.right, 374);
-    expect(player.height, 56);
-    expect(nav.top - player.bottom, 8);
-    expect(
-      tester.getRect(
-        find.byKey(const ValueKey('mini-player-expansion-source')),
+      find.descendant(
+        of: find.byType(MobileBottomBar),
+        matching: find.byType(BackdropFilter),
       ),
-      player,
+      findsNothing,
+      reason: 'the fork bottom bar has no glass blur',
+    );
+
+    final nav = navRect(tester);
+    expect(nav.left, closeTo(20, 0.5));
+    expect(nav.right, closeTo(390 - 20, 0.5));
+    expect(nav.height, closeTo(64, 0.5));
+    expect(nav.bottom, closeTo(844 - 46, 0.5));
+    final player = rectOf(tester, 'mini-player-pill');
+    expect(player.height, greaterThan(40));
+    expect(player.bottom, lessThan(nav.top));
+    expect(
+      find.byKey(const ValueKey('mini-player-expansion-source')),
+      findsOneWidget,
     );
     for (final label in ['主页', '搜索', '音乐库']) {
       expect(find.text(label), findsOneWidget);
     }
     expect(heart(), findsOneWidget);
-    expect(find.byKey(const ValueKey('floating-bar-search')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  shellTest('往下滚动收起成两枚圆钮，播放器下沉到中间；往回滚沿原路展开', (tester) async {
+  shellTest('fork: fold 置真也不收起底栏，标签和爱心都还在', (tester) async {
     await pumpShell(tester);
-    final open = rectOf(tester, 'floating-bar-nav');
+    final navBefore = navRect(tester);
+    final playerBefore = rectOf(tester, 'mini-player-pill');
 
     fold(tester).value = true;
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 120));
-    // Midway: the pill is narrowing and the round search button has already
-    // split off
-    final moving = rectOf(tester, 'floating-bar-nav');
-    expect(moving.width, inExclusiveRange(56, open.width));
-    expect(find.byKey(const ValueKey('floating-bar-search')), findsOneWidget);
-
     await settle(tester);
-    final left = rectOf(tester, 'floating-bar-nav');
-    final search = rectOf(tester, 'floating-bar-search');
-    final player = rectOf(tester, 'floating-bar-player');
-    expectRect(left, const Rect.fromLTWH(16, 844 - 46 - 56, 56, 56));
-    expectRect(
-      search,
-      const Rect.fromLTWH(390 - 16 - 56, 844 - 46 - 56, 56, 56),
-    );
-    expectRect(
-      player,
-      Rect.fromLTRB(left.right + 8, left.top, search.left - 8, left.bottom),
-    );
-    // Labels, heart and progress line collapse; the current tab icon and play
-    // button stay
-    expect(find.text('主页'), findsNothing);
-    expect(heart(), findsNothing);
-    expect(find.byIcon(Icons.home_filled), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byType(MiniPlayer),
-        matching: find.byType(PlayPauseButton),
-      ),
-      findsOneWidget,
-    );
+    expectRect(navRect(tester), navBefore);
+    expectRect(rectOf(tester, 'mini-player-pill'), playerBefore);
+    expect(find.text('主页'), findsOneWidget);
+    expect(find.byKey(const ValueKey('floating-bar-search')), findsNothing);
+    expect(heart(), findsOneWidget);
 
     fold(tester).value = false;
     await settle(tester);
-    expectRect(rectOf(tester, 'floating-bar-nav'), open);
-    expect(find.byKey(const ValueKey('floating-bar-search')), findsNothing);
-    expect(heart(), findsOneWidget);
+    expectRect(navRect(tester), navBefore);
     expect(find.text('主页'), findsOneWidget);
+    expect(heart(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  shellTest('收起后点左钮展开，点搜索钮切到搜索并展开', (tester) async {
+  shellTest('fork: 点导航直接切 Tab', (tester) async {
     await pumpShell(tester);
-    fold(tester).value = true;
-    await settle(tester);
-    await tester.tap(find.byKey(const ValueKey('floating-bar-expand')));
-    await settle(tester);
-    expect(fold(tester).value, isFalse);
-    expect(find.text('音乐库'), findsOneWidget);
+    expect(selectedIndex(tester), 0);
 
-    fold(tester).value = true;
+    await tester.tap(navDestination('音乐库'));
     await settle(tester);
-    await tester.tap(find.byKey(const ValueKey('floating-bar-search')));
-    await settle(tester);
-    expect(
-      tester
-          .widget<MobileBottomBar>(find.byType(MobileBottomBar))
-          .selectedIndex,
-      1,
-    );
-    expect(fold(tester).value, isFalse);
+    expect(selectedIndex(tester), 2);
 
-    // When collapsed on the search page, the left button is still the last
-    // non-search tab
-    fold(tester).value = true;
+    await tester.tap(navDestination('搜索'));
     await settle(tester);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('floating-bar-nav')),
-        matching: find.byIcon(Icons.home_outlined),
-      ),
-      findsOneWidget,
-    );
+    expect(selectedIndex(tester), 1);
+
+    await tester.tap(navDestination('主页'));
+    await settle(tester);
+    expect(selectedIndex(tester), 0);
     expect(tester.takeException(), isNull);
   });
 
-  shellTest('点按与横向拖动切换 Tab，胶囊移动时浮起并回弹落位', (tester) async {
+  shellTest('fork: 横向拖动导航不切换 Tab，也没有胶囊浮起动画', (tester) async {
     await pumpShell(tester);
-    int selected() => tester
-        .widget<MobileBottomBar>(find.byType(MobileBottomBar))
-        .selectedIndex;
-
-    await tester.tap(find.byKey(const ValueKey('floating-bar-tab-2')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 60));
-    expect(selected(), 2);
-    // While moving: the capsule lifts and the lens (magnification + edge
-    // highlight) appears
-    expect(find.byKey(const ValueKey('floating-bar-lens')), findsOneWidget);
+    await tester.tap(navDestination('音乐库'));
     await settle(tester);
+    expect(selectedIndex(tester), 2);
     expect(find.byKey(const ValueKey('floating-bar-lens')), findsNothing);
 
-    final nav = rectOf(tester, 'floating-bar-nav');
+    final nav = navRect(tester);
     final gesture = await tester.startGesture(
       nav.centerRight - const Offset(40, 0),
     );
-    await gesture.moveBy(const Offset(-40, 0));
-    await gesture.moveBy(const Offset(-200, 0));
-    // The first frame only records the spring's start time
+    await gesture.moveBy(const Offset(-120, 0));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 60));
-    expect(find.byKey(const ValueKey('floating-bar-lens')), findsOneWidget);
+    expect(find.byKey(const ValueKey('floating-bar-lens')), findsNothing);
     await gesture.up();
     await settle(tester);
-    expect(selected(), 0);
+    expect(selectedIndex(tester), 2);
     expect(tester.takeException(), isNull);
   });
 
-  shellTest('没有曲目时只有导航药丸', (tester) async {
+  shellTest('fork: 没有曲目时只有导航药丸', (tester) async {
     await pumpShell(tester, playing: false);
+    expect(find.byType(AndroidFloatingBar), findsNothing);
+    expect(find.byType(HyperBottomBar), findsNothing);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byKey(const ValueKey('mini-player-pill')), findsNothing);
     expect(find.byKey(const ValueKey('floating-bar-player')), findsNothing);
-    expect(
-      tester.getSize(find.byType(AndroidFloatingBar)).height,
-      34 + 12 + 64,
-    );
+    expect(navRect(tester).bottom, closeTo(844 - 46, 0.5));
+    for (final label in ['主页', '搜索', '音乐库']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
   });
 
-  shellTest('系统字体调大时胶囊里的歌名和艺人不出胶囊', (tester) async {
+  shellTest('fork: 系统字体调大时迷你播放器里的歌名和艺人不出胶囊', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 2.0;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await pumpShell(tester);
     expect(tester.takeException(), isNull);
 
-    final player = rectOf(tester, 'floating-bar-player');
+    final player = rectOf(tester, 'mini-player-pill');
     final texts = find.descendant(
-      of: find.byKey(const ValueKey('floating-bar-player')),
+      of: find.byKey(const ValueKey('mini-player-pill')),
       matching: find.byType(RichText),
     );
     expect(texts, findsWidgets);
@@ -290,10 +261,12 @@ void main() {
     }
   });
 
-  shellTest('iOS 保持原来的柔光玻璃底栏', (tester) async {
+  shellTest('fork: iOS 也用实色导航药丸', (tester) async {
     await pumpShell(tester, platform: TargetPlatform.iOS);
     expect(find.byType(AndroidFloatingBar), findsNothing);
-    expect(find.byType(HyperBottomBar), findsOneWidget);
+    expect(find.byType(HyperBottomBar), findsNothing);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   for (final platform in [
@@ -301,30 +274,29 @@ void main() {
     TargetPlatform.macOS,
     TargetPlatform.linux,
   ]) {
-    shellTest('$platform 窄窗口与 Android 对齐：使用悬浮底栏、滚动收放与 Tab 动画', (tester) async {
+    shellTest('$platform 窄窗口也回退实色底栏：无悬浮收放，点按切 Tab', (tester) async {
       await pumpShell(tester, platform: platform);
-      expect(find.byType(AndroidFloatingBar), findsOneWidget);
+      expect(find.byType(AndroidFloatingBar), findsNothing);
       expect(find.byType(HyperBottomBar), findsNothing);
+      expect(find.byType(NavigationBar), findsOneWidget);
 
-      final openNav = rectOf(tester, 'floating-bar-nav');
+      final openNav = navRect(tester);
       fold(tester).value = true;
       await settle(tester);
-      expectRect(
-        rectOf(tester, 'floating-bar-nav'),
-        const Rect.fromLTWH(16, 844 - 46 - 56, 56, 56),
-      );
-      expect(find.byKey(const ValueKey('floating-bar-search')), findsOneWidget);
+      expectRect(navRect(tester), openNav);
+      expect(find.byKey(const ValueKey('floating-bar-search')), findsNothing);
+      expect(find.byKey(const ValueKey('floating-bar-lens')), findsNothing);
 
       fold(tester).value = false;
       await settle(tester);
-      expectRect(rectOf(tester, 'floating-bar-nav'), openNav);
+      expectRect(navRect(tester), openNav);
 
-      await tester.tap(find.byKey(const ValueKey('floating-bar-tab-2')));
+      await tester.tap(navDestination('音乐库'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
-      expect(find.byKey(const ValueKey('floating-bar-lens')), findsOneWidget);
-      await settle(tester);
+      expect(selectedIndex(tester), 2);
       expect(find.byKey(const ValueKey('floating-bar-lens')), findsNothing);
+      await settle(tester);
       expect(tester.takeException(), isNull);
     });
   }

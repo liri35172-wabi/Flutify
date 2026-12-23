@@ -87,18 +87,20 @@ void main() {
     expect(find.byType(HyperBlendSurface), findsNothing);
   });
 
-  testWidgets('柔光玻璃换成混色模糊表面', (tester) async {
+  // Fork: glass is removed app-wide, so FlutifyTokens.from ignores the
+  // stored glass material (hyperMaterial is always false) and even a
+  // "hyper" preference gets the MD3E controls.
+  testWidgets('fork: 选了柔光玻璃也回退到 MD3E 控件', (tester) async {
     final context = await pump(tester, GlassMaterial.hyper);
-    expect(find.byType(HySwitch), findsOneWidget);
-    expect(find.byType(M3ESwitch), findsNothing);
+    expect(find.byType(HySwitch), findsNothing);
+    expect(find.byType(M3ESwitch), findsOneWidget);
 
     final result = showAppDialog<String>(context: context, builder: dialog);
     await settle(tester);
-    expect(find.byType(HyperBlendSurface), findsOneWidget);
-    expect(find.byType(M3EButton), findsNothing);
-    await tester.tap(
-      find.descendant(of: find.byType(Pressable), matching: find.text('ok')),
-    );
+    expect(find.byType(HyperBlendSurface), findsNothing);
+    expect(find.byType(Pressable), findsNothing);
+    expect(find.byType(M3EButton), findsNWidgets(2));
+    await tester.tap(find.text('ok'));
     await settle(tester);
     expect(await result, 'ok');
     expect(find.byType(HyperBlendSurface), findsNothing);
@@ -112,7 +114,7 @@ void main() {
     );
     await settle(tester);
     expect(find.text('sheet'), findsOneWidget);
-    expect(find.byType(HyperBlendSurface), findsOneWidget);
+    expect(find.byType(HyperBlendSurface), findsNothing);
     Navigator.of(context, rootNavigator: true).pop();
     await settle(tester);
 
@@ -124,14 +126,16 @@ void main() {
       onAction: () => acted = true,
     );
     await settle(tester);
-    expect(find.byType(ToastContent), findsNothing);
-    expect(find.byType(HyperBlendSurface), findsOneWidget);
+    expect(find.byType(ToastContent), findsOneWidget);
+    expect(find.byType(HyperBlendSurface), findsNothing);
     await tester.tap(find.text('act'));
     await settle(tester);
     expect(acted, isTrue);
   });
 
-  testWidgets('柔光玻璃下没有实色按钮时，确认按钮是主按钮', (tester) async {
+  // Fork: with no glass there is no primary promotion either; both dialog
+  // actions stay ordinary M3E text buttons.
+  testWidgets('fork: 没有实色按钮时确认按钮也不提成主按钮', (tester) async {
     final context = await pump(tester, GlassMaterial.hyper);
     unawaited(
       showAppDialog<void>(
@@ -146,18 +150,13 @@ void main() {
       ),
     );
     await settle(tester);
-    expect(find.byType(Pressable), findsNWidgets(2));
-    final primary = Theme.of(context).colorScheme.primary;
-    Color? colorOf(String text) {
-      final box = tester.widget<Container>(
-        find
-            .ancestor(of: find.text(text), matching: find.byType(Container))
-            .first,
-      );
-      return (box.decoration! as BoxDecoration).color;
-    }
-
-    expect(colorOf('sign out'), primary);
-    expect(colorOf('cancel'), isNot(primary));
+    expect(find.byType(Pressable), findsNothing);
+    expect(find.byType(M3EButton), findsNWidgets(2));
+    expect(
+      find.widgetWithText(M3EButton, 'sign out'),
+      findsOneWidget,
+      reason: 'confirm stays an M3EButton, not a promoted Pressable',
+    );
+    expect(find.widgetWithText(M3EButton, 'cancel'), findsOneWidget);
   });
 }

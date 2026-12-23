@@ -1,6 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutify_app/theme/flutify_tokens.dart';
 import 'package:flutify_app/ui/widgets/menu/apple_more_menu_route.dart';
 import 'package:flutify_app/ui/widgets/menu/desktop_menu.dart';
@@ -312,17 +310,17 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the shell blurs the page and takes its surface colour', (
+  // Fork: glass is removed app-wide (glassSigma is always 0), so the
+  // shell never blurs and falls back to the near-opaque surface fill,
+  // exactly like the power-saving branch below.
+  testWidgets('fork: the shell stays solid and takes its surface colour', (
     tester,
   ) async {
     await pump(tester, onResult: (_) {}, theme: themed());
     await tester.tap(find.byKey(const ValueKey('more')));
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<BackdropFilter>(shellBlur()).filter,
-      ImageFilter.blur(sigmaX: 9, sigmaY: 9, tileMode: TileMode.mirror),
-    );
-    expect(shellFill(tester), _surface.withValues(alpha: 0.62));
+    expect(shellBlur(), findsNothing);
+    expect(shellFill(tester), _surface.withValues(alpha: 0.94));
     expect(tester.takeException(), isNull);
   });
 

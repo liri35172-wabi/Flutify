@@ -225,62 +225,25 @@ void main() {
   );
 
   testWidgets(
-    '控制卡片到位后从平面材质淡成完整柔光表面，收回时先淡回平面材质，不再一下子跳变',
+    '歌词页控制区无框：没有玻璃或平面卡面层',
     variant: TargetPlatformVariant.only(TargetPlatform.android),
     (tester) async {
       await pumpScene(tester);
-      final glass = find.byKey(const ValueKey('lyrics-control-card-glass'));
-      final flat = find.byKey(const ValueKey('lyrics-control-card-flat'));
-      double glassOpacity() => tester.widget<Opacity>(glass).opacity;
-      double flatOpacity() =>
-          // ignore: avoid_dynamic_calls
-          (tester
-                          .widget<CustomPaint>(
-                            find.descendant(
-                              of: flat,
-                              matching: find.byType(CustomPaint),
-                            ),
-                          )
-                          .painter
-                      as dynamic)
-                  .opacity
-              as double;
-
       lyrics.value = true;
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(glass, findsNothing, reason: '收放途中只画平面材质，不开离屏层');
-      expect(flat, findsOneWidget);
-      // The frame where it lands: the full surface has just been laid underneath
-      // and the flat material is still almost full, so no jump is visible
-      var settled = false;
-      for (var i = 0; i < 40 && !settled; i++) {
-        await tester.pump(const Duration(milliseconds: 16));
-        if (glass.evaluate().isNotEmpty) {
-          settled = true;
-          expect(flatOpacity(), greaterThan(0.85));
-          expect(
-            glassOpacity() + flatOpacity(),
-            moreOrLessEquals(1, epsilon: 1e-6),
-          );
-        }
-      }
-      expect(settled, isTrue);
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(flat, findsNothing);
-      expect(glassOpacity(), 1);
-
+      expect(
+        find.byKey(const ValueKey('lyrics-control-card-glass')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('lyrics-control-card-flat')),
+        findsNothing,
+      );
+      // Only the transparent tap-to-wake hit region remains.
+      expect(find.byKey(const ValueKey('lyrics-control-card')), findsOneWidget);
       lyrics.value = false;
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(glass, findsOneWidget, reason: '开始收回时完整表面不是一下子消失');
-      await tester.pump(const Duration(milliseconds: 48));
-      expect(glass, findsOneWidget);
-      expect(flat, findsOneWidget);
-      expect(glassOpacity(), inExclusiveRange(0, 1));
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(glass, findsNothing);
-      expect(flat, findsOneWidget);
       await tester.pump(const Duration(seconds: 2));
       lyrics.dispose();
     },

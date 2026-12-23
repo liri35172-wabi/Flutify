@@ -220,6 +220,19 @@ void main() {
     await settle(tester);
     await selectLanguage(tester, '日本語');
     expect(savedPrefs().language, AppLanguage.ja);
+    // Switching language rebuilds the page and can push the tile below
+    // the fold at this narrow, large-text size; scroll it back into view.
+    await tester.scrollUntilVisible(
+      find.byType(LanguageSection),
+      500,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await settle(tester);
     expect(find.text('アプリの言語'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await selectLanguage(tester, '简体中文');

@@ -61,7 +61,9 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('顶栏是渐变模糊，省电模式不模糊', (tester) async {
+  // Fork de-glass: the forced-opaque tokens make blur tension 0 in both
+  // the stored-hyper and power-saving modes.
+  testWidgets('顶栏在两种模式下都不模糊', (tester) async {
     Future<void> pump(AppearanceSettings settings) => tester.pumpWidget(
       MaterialApp(
         theme: MD3ETheme.build(Brightness.light, settings, accent),
@@ -70,8 +72,7 @@ void main() {
     );
 
     await pump(hyper);
-    final filters = find.byType(BackdropFilter);
-    expect(filters, findsNWidgets(HyperProgressiveBlur.radii.length));
+    expect(find.byType(BackdropFilter), findsNothing);
 
     await pump(
       const AppearanceSettings(
@@ -115,12 +116,16 @@ void main() {
         ),
       );
 
-  testWidgets('柔光玻璃下不再用 M3E 控件', (tester) async {
+  // Fork de-glass: tokens force hyperMaterial off, so stored-hyper
+  // settings now render the same M3E controls as the default theme.
+  testWidgets('存储的柔光玻璃设置下仍是 M3E 控件', (tester) async {
     await pump(tester, hyper);
-    expect(find.byType(M3EButton), findsNothing);
-    expect(find.byType(M3ECheckbox), findsNothing);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byType(M3EButton), findsNWidgets(2));
+    expect(find.byType(M3ECheckbox), findsOneWidget);
+    // M3E rendering: the progress widgets use the expressive indicators.
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.byType(M3EProgressIndicator), findsNWidgets(2));
     expect(find.text('b'), findsOneWidget);
   });
 

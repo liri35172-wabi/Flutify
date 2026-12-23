@@ -16,6 +16,7 @@ import 'package:flutify_app/services/spotify_api_service.dart';
 import 'package:flutify_app/services/storage_service.dart';
 import 'package:flutify_app/ui/screens/main_shell.dart';
 import 'package:flutify_app/ui/screens/player/full_player_sheet.dart';
+import 'package:flutify_app/ui/screens/player/lyrics/current_lyrics_preview.dart';
 import 'package:flutify_app/ui/screens/player/lyrics/lyrics_view.dart';
 import 'package:flutify_app/ui/screens/player/player_expansion.dart';
 import 'package:flutify_app/ui/screens/player/player_lyrics_motion.dart';
@@ -223,7 +224,7 @@ void main() {
     });
   }
 
-  testWidgets('glass navigation bar with the pill mini player above it', (
+  testWidgets('opaque navigation bar with the pill mini player above it', (
     tester,
   ) async {
     await pumpPlaying(tester);
@@ -232,7 +233,8 @@ void main() {
     expect(bar, findsOneWidget);
     expect(
       find.descendant(of: bar, matching: find.byType(BackdropFilter)),
-      findsOneWidget,
+      findsNothing,
+      reason: 'whole-app de-glass: the bar is an opaque surface',
     );
     expect(
       find.descendant(of: bar, matching: find.byType(MiniPlayer)),
@@ -276,23 +278,61 @@ void main() {
         reason: 'every platform keeps the shared artwork in the queue card',
       );
 
-      await tester.tap(
-        find.descendant(of: player, matching: find.byTooltip('歌词')),
-      );
+      if (platform == TargetPlatform.android) {
+        // Android returns to artwork by selecting the already-open queue
+        // tab; lyrics pages are entered through the artwork preview instead.
+        await tester.tap(
+          find.descendant(of: player, matching: find.byTooltip('队列')),
+        );
+        await settle(tester);
+        await tester.tap(
+          find.descendant(
+            of: player,
+            matching: find.byType(CurrentLyricsPreview),
+          ),
+        );
+      } else {
+        await tester.tap(
+          find.descendant(of: player, matching: find.byTooltip('歌词')),
+        );
+      }
       await settle(tester);
       expect(
         find.descendant(of: player, matching: find.byType(LyricsView)),
         findsOneWidget,
       );
       expect(find.byTooltip('全屏歌词'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('lyrics-artwork-shortcut')),
+        findsNothing,
+      );
+      final smallCover = find.descendant(
+        of: player,
+        matching: find.byType(SwipeableArtwork),
+      );
+      expect(smallCover, findsOneWidget);
+      final smallCoverRect = tester.getRect(smallCover);
+      await tester.tapAt(smallCoverRect.center);
+      await settle(tester);
+      expect(
+        tester.getRect(smallCover).width,
+        greaterThan(smallCoverRect.width),
+        reason: 'the original small cover returns to the artwork view',
+      );
 
-      // Tap the current view's button again to go back to the cover
+      // Re-enter lyrics from the artwork preview on Android; iOS keeps its
+      // footer toggle.
       await tester.tap(
-        find.descendant(of: player, matching: find.byTooltip('歌词')),
+        find.descendant(
+          of: player,
+          matching: platform == TargetPlatform.android
+              ? find.byType(CurrentLyricsPreview)
+              : find.byTooltip('歌词'),
+        ),
       );
       await settle(tester);
       expect(
-        find.descendant(of: player, matching: find.byType(SwipeableArtwork)),
+        find.descendant(of: player, matching: find.byType(LyricsView)),
         findsOneWidget,
       );
       debugDefaultTargetPlatformOverride = null;
@@ -314,11 +354,11 @@ void main() {
         await tester.tap(find.byType(MiniPlayer));
         await settle(tester);
         final player = find.byType(FullPlayerSheet);
-        final lyricsButton = find.descendant(
+        final lyricsPreview = find.descendant(
           of: player,
-          matching: find.byTooltip('歌词'),
+          matching: find.byType(CurrentLyricsPreview),
         );
-        await tester.tap(lyricsButton);
+        await tester.tap(lyricsPreview);
         await settle(tester);
         final lyricsState = tester.state(find.byType(LyricsView));
         final card = find.byKey(const ValueKey('lyrics-control-card'));
@@ -340,7 +380,16 @@ void main() {
               .first,
         );
         final blank = Offset(
-          (deviceButton.right + tester.getRect(lyricsButton).left) / 2,
+          (deviceButton.right +
+                  tester
+                      .getRect(
+                        find.descendant(
+                          of: player,
+                          matching: find.byTooltip('队列'),
+                        ),
+                      )
+                      .left) /
+              2,
           folded.center.dy,
         );
         expect(blank.dx, greaterThan(deviceButton.right));
@@ -390,7 +439,10 @@ void main() {
           await settle(tester);
           final player = find.byType(FullPlayerSheet);
           await tester.tap(
-            find.descendant(of: player, matching: find.byTooltip('歌词')),
+            find.descendant(
+              of: player,
+              matching: find.byType(CurrentLyricsPreview),
+            ),
           );
           await settle(tester);
           final card = find.byKey(const ValueKey('lyrics-control-card'));
@@ -643,7 +695,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byType(FullPlayerSheet),
-          matching: find.byTooltip('歌词'),
+          matching: find.byType(CurrentLyricsPreview),
         ),
       );
       await settle(tester);
@@ -898,7 +950,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(FullPlayerSheet),
-        matching: find.byTooltip('歌词'),
+        matching: find.byType(CurrentLyricsPreview),
       ),
     );
     await settle(tester);

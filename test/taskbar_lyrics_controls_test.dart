@@ -40,7 +40,7 @@ class _FakePlatform implements TaskbarLyricsPlatform {
   @override
   Future<void> setOverlayStyle(TaskbarLyricsStyle style) async {
     overlayStyle = style;
-    calls.add("overlayStyle:${style.mode.name}:${style.fontScale}");
+    calls.add('overlayStyle:${style.mode.name}:${style.fontScale}');
   }
 
   @override
@@ -189,7 +189,7 @@ void main() {
 
   test('Auto overlay color mode is forwarded distinctly', () async {
     final platform = _FakePlatform();
-    final controls = TaskbarLyricsControls(platform, isAndroid: true);
+    final controls = TaskbarLyricsControls(platform, isWindows: true);
     addTearDown(controls.dispose);
     const autoStyle = TaskbarLyricsStyle(
       mode: TaskbarLyricsColor.auto,
@@ -206,22 +206,20 @@ void main() {
     expect(platform.calls, contains('overlayStyle:auto:110'));
   });
 
-  test(
-    'non-Flyme Android keeps status-bar lyrics off but allows overlay',
-    () async {
-      final platform = _FakePlatform();
-      final controls = TaskbarLyricsControls(
-        platform,
-        isAndroid: true,
-        isFlyme: false,
-      );
-      addTearDown(controls.dispose);
-      controls.configure(enabled: true, overlayEnabled: true, style: style);
-      await settle();
-      expect(platform.calls, isNot(contains('enabled:true')));
-      expect(platform.calls, contains('overlay:true'));
-    },
-  );
+  test('Android overlay is ignored (fork Android overlay removed)', () async {
+    final platform = _FakePlatform();
+    final controls = TaskbarLyricsControls(platform, isAndroid: true);
+    addTearDown(controls.dispose);
+    controls.configure(
+      enabled: false,
+      overlayEnabled: true,
+      overlayStyle: const TaskbarLyricsStyle(mode: TaskbarLyricsColor.auto),
+      style: style,
+    );
+    await settle();
+    expect(platform.calls, isNot(contains('overlay:true')));
+    expect(platform.overlayStyle, isNull);
+  });
 
   test('Windows 透明背景选项传给原生浮窗', () async {
     final platform = _FakePlatform();

@@ -302,17 +302,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 160));
     final middleCover = tester.getRect(cover);
     final middleTitle = tester.getRect(title);
-    final formingFrame = tester.widget<Opacity>(
-      find.ancestor(
-        of: find.byKey(const ValueKey('lyrics-control-card')),
-        matching: find.byType(Opacity),
-      ),
-    );
-    expect(
-      formingFrame.opacity,
-      lessThan(0.25),
-      reason: 'the frame is still forming while the metadata takes off',
-    );
+    // Fork: the lyrics controls sit flat with no card frame, so there is
+    // no forming-frame opacity to assert here.
     expect(
       tester.getTopLeft(find.byKey(const ValueKey('lyrics'))).dy,
       greaterThan(56),
@@ -340,30 +331,20 @@ void main() {
       tester.getBottomRight(find.byKey(const ValueKey('translation'))).dy,
       closeTo(card.top - 8, 0.01),
     );
-    final cardOpacity = find.ancestor(
-      of: find.byKey(const ValueKey('lyrics-control-card')),
-      matching: find.byType(Opacity),
-    );
     final toolbarOpacity = find.ancestor(
       of: find.byKey(const ValueKey('translation')),
       matching: find.byType(Opacity),
     );
-    // The frame eases in across the flight instead of popping with the geometry.
-    expect(tester.widget<Opacity>(cardOpacity).opacity, 1);
     expect(tester.widget<Opacity>(toolbarOpacity).opacity, 1);
     mode.value = false;
     await tester.pump();
     expect(tester.widget<Opacity>(toolbarOpacity).opacity, 1);
-    expect(tester.widget<Opacity>(cardOpacity).opacity, 1);
     await tester.pump(const Duration(milliseconds: 160));
-    // Metadata has already taken off; the frame is still clearly there.
+    // Metadata has already taken off; the toolbar chip is still there.
     expect(tester.widget<Opacity>(toolbarOpacity).opacity, greaterThan(0.7));
-    expect(tester.widget<Opacity>(cardOpacity).opacity, greaterThan(0.7));
     await tester.pump(const Duration(milliseconds: 160));
-    expect(tester.widget<Opacity>(cardOpacity).opacity, closeTo(0.5, 0.08));
     expect(tester.widget<Opacity>(toolbarOpacity).opacity, closeTo(0.5, 0.08));
     await tester.pump(const Duration(milliseconds: 321));
-    expect(tester.widget<Opacity>(cardOpacity).opacity, 0);
     expect(tester.getRect(cover), startCover);
     expect(tester.takeException(), isNull);
   });

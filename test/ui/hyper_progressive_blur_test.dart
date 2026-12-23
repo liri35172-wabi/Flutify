@@ -1,6 +1,8 @@
 // The soft glass top fade has to be continuous: measured on real pixels, row
 // by row. Verify also runs this with `flutter test --enable-impeller`, because
-// Android blurs through Impeller and desktop through Skia.
+// Android blurs through Impeller and desktop through Skia. In this fork glass
+// is removed app-wide, so the hero and AppBar bars paint solid instead; the
+// direct HyperProgressiveBlur cases still cover the widget itself.
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -141,7 +143,7 @@ void main() {
   });
 
   for (final wide in [false, true]) {
-    testWidgets('歌单标题栏收起后往下连续过渡（${wide ? '宽' : '窄'}布局）', (tester) async {
+    testWidgets('歌单标题栏收起后顶栏纯色无模糊（${wide ? '宽' : '窄'}布局）', (tester) async {
       ArtworkPalette.enabled = false;
       final size = wide ? const Size(900, 500) : const Size(390, 600);
       tester.view.physicalSize = size * _dpr;
@@ -181,9 +183,21 @@ void main() {
       await tester.pumpAndSettle();
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -700));
       await tester.pumpAndSettle();
+      // Fork: glass removed app-wide, so the pinned bar is a flat color
+      // with one sharp edge at its bottom (64dp) and no blur layers.
+      expect(find.byType(BackdropFilter), findsNothing);
+      expect(find.byType(HyperProgressiveBlur), findsNothing);
       final rows = await _contrast(tester, key);
-      const end = 64 + HyperAppBarBackground.overhang;
-      for (var y = 1; y < (end + 10) * _dpr; y++) {
+      const end = 64;
+      final endRow = (end * _dpr).round();
+      for (var y = 1; y < endRow; y++) {
+        expect(
+          (rows[y] - rows[y - 1]).abs(),
+          lessThanOrEqualTo(10),
+          reason: '第 $y 行有分界',
+        );
+      }
+      for (var y = endRow + 1; y < (end + 10) * _dpr; y++) {
         expect(
           (rows[y] - rows[y - 1]).abs(),
           lessThanOrEqualTo(10),
@@ -195,7 +209,7 @@ void main() {
     });
   }
 
-  testWidgets('AppBar 只在内容滑到下面时出现，回到顶部收起', (tester) async {
+  testWidgets('AppBar 去玻璃后是纯色栏，滑动不产生模糊层', (tester) async {
     Widget page({bool powerSaving = false}) => MaterialApp(
       theme: _hyper(Brightness.dark, powerSaving: powerSaving),
       home: Scaffold(
@@ -220,43 +234,40 @@ void main() {
         ),
       ),
     );
-    final fade = find.byType(HyperProgressiveBlur);
     final filters = find.byType(BackdropFilter);
+    final bar = find.descendant(
+      of: find.byType(HyperAppBarBackground),
+      matching: find.byType(ColoredBox),
+    );
+
+    // Fork: glass removed app-wide, so the bar is always the plain solid
+    // surface color, exactly as tall as the bar, whatever the scroll state.
+    void expectSolidBar() {
+      expect(filters, findsNothing);
+      expect(find.byType(HyperProgressiveBlur), findsNothing);
+      expect(bar, findsOneWidget);
+      expect(tester.getSize(bar).height, kToolbarHeight);
+    }
 
     await tester.pumpWidget(page());
     await tester.pumpAndSettle();
-    expect(filters, findsNothing);
+    expectSolidBar();
 
     await tester.drag(find.byKey(const Key('shelf')), const Offset(-300, 0));
     await tester.pumpAndSettle();
-    expect(filters, findsNothing);
+    expectSolidBar();
 
     await tester.dragFrom(const Offset(300, 500), const Offset(0, -200));
     await tester.pumpAndSettle();
-    expect(filters, findsNWidgets(HyperProgressiveBlur.radii.length));
-    expect(
-      tester.getSize(fade).height,
-      kToolbarHeight + HyperAppBarBackground.overhang,
-    );
+    expectSolidBar();
 
     await tester.dragFrom(const Offset(300, 300), const Offset(0, 400));
     await tester.pumpAndSettle();
-    expect(filters, findsNothing);
+    expectSolidBar();
 
-    // Battery saver: a plain bar, no taller than the bar
+    // Battery saver: the same plain bar, no taller than the bar
     await tester.pumpWidget(page(powerSaving: true));
     await tester.pumpAndSettle();
-    expect(filters, findsNothing);
-    expect(
-      tester
-          .getSize(
-            find.descendant(
-              of: find.byType(HyperAppBarBackground),
-              matching: find.byType(ColoredBox),
-            ),
-          )
-          .height,
-      kToolbarHeight,
-    );
+    expectSolidBar();
   });
 }

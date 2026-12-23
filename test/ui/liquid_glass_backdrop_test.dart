@@ -12,9 +12,15 @@ void main() {
     ),
   );
 
-  testWidgets('samples the backdrop by default', (tester) async {
+  // Fork de-glass: LiquidGlass is always an opaque surface now, so the
+  // backdrop flag no longer samples anything.
+  testWidgets('stays opaque without sampling the backdrop by default', (
+    tester,
+  ) async {
     await tester.pumpWidget(host(backdrop: true));
-    expect(find.byType(BackdropFilter), findsOneWidget);
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.byType(ClipRRect), findsOneWidget);
+    expect(tester.getSize(find.byType(LiquidGlass)), const Size(120, 48));
   });
 
   testWidgets(

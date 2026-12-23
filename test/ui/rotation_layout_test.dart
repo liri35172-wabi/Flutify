@@ -15,6 +15,7 @@ import 'package:flutify_app/ui/screens/detail/playlist_detail_screen.dart';
 import 'package:flutify_app/ui/screens/main_shell.dart';
 import 'package:flutify_app/ui/screens/player/full_player_sheet.dart';
 import 'package:flutify_app/ui/screens/player/immersive_lyrics_screen.dart';
+import 'package:flutify_app/ui/screens/player/lyrics/current_lyrics_preview.dart';
 import 'package:flutify_app/ui/screens/player/lyrics/lyrics_view.dart';
 import 'package:flutify_app/ui/screens/settings/settings_screen.dart';
 import 'package:flutter/material.dart';
@@ -117,11 +118,13 @@ void main() {
     await settle(tester);
     unawaited(FullPlayerSheet.show(shell(tester)));
     await settle(tester);
-    final lyricsButton = find.descendant(
+    // Fork (Android): the bottom bar has no lyrics switch; the lyric
+    // preview under the cover is the entry to the lyrics page.
+    final lyricsPreview = find.descendant(
       of: find.byType(FullPlayerSheet),
-      matching: find.byTooltip(shell(tester).l10n.lyricsTitle),
+      matching: find.byType(CurrentLyricsPreview),
     );
-    await tester.tap(lyricsButton.first);
+    await tester.tap(lyricsPreview.first);
     await settle(tester);
     expect(find.byType(LyricsView), findsWidgets);
   }

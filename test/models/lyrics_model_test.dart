@@ -26,6 +26,18 @@ class _FakeTaskbarPlatform implements TaskbarLyricsPlatform {
   Future<void> setStyle(TaskbarLyricsStyle style) async {}
 
   @override
+  Future<void> setOverlayEnabled(bool enabled) async {}
+
+  @override
+  Future<void> setOverlayOptions({
+    required bool clickThrough,
+    required bool transparentBackground,
+  }) async {}
+
+  @override
+  Future<void> setOverlayStyle(TaskbarLyricsStyle style) async {}
+
+  @override
   Future<void> setTrack(({String title, String artist})? track) async {}
 
   @override

@@ -77,26 +77,22 @@ void main() {
     }
   });
 
-  testWidgets(
-    'entering queue under accessibility never defers a one-shot fold',
-    (tester) async {
-      final motion = PlayerLyricsController(vsync: const TestVSync());
-      try {
-        motion.configure(reduceMotion: true, accessibleNavigation: true);
-        motion.setView(lyrics: false, queue: true);
-        await tester.pump(const Duration(seconds: 5));
-        expect(motion.controlsVisible, isTrue);
-        motion.configure(reduceMotion: true, accessibleNavigation: false);
-        expect(motion.controlsVisible, isTrue);
-        await tester.pump(const Duration(milliseconds: 3499));
-        expect(motion.controlsVisible, isTrue);
-        await tester.pump(const Duration(milliseconds: 1));
-        expect(motion.controlsVisible, isFalse);
-      } finally {
-        motion.dispose();
-      }
-    },
-  );
+  // Fork #162 fix: accessibleNavigation no longer blocks the fold.
+  testWidgets('entering queue under accessibility folds on idle like normal', (
+    tester,
+  ) async {
+    final motion = PlayerLyricsController(vsync: const TestVSync());
+    try {
+      motion.configure(reduceMotion: true, accessibleNavigation: true);
+      motion.setView(lyrics: false, queue: true);
+      await tester.pump(const Duration(seconds: 5));
+      expect(motion.controlsVisible, isFalse);
+      motion.configure(reduceMotion: true, accessibleNavigation: false);
+      expect(motion.controlsVisible, isFalse);
+    } finally {
+      motion.dispose();
+    }
+  });
 
   testWidgets('a held second pointer cannot reopen folded lyrics in queue', (
     tester,
@@ -179,9 +175,12 @@ void main() {
         reason: 'scrolling during entry does not cancel the default fold',
       );
 
+      // Fork #162 fix: accessibility no longer keeps the chrome up; the
+      // one-shot queue fold has already run to completion.
       motion.configure(reduceMotion: true, accessibleNavigation: true);
       await tester.pump(const Duration(seconds: 5));
-      expect(motion.chrome.value, 1);
+      expect(motion.chrome.value, 0);
+      expect(motion.controlsVisible, isFalse);
       motion.setView(lyrics: false, queue: false);
       motion.configure(reduceMotion: false, accessibleNavigation: false);
       motion.setView(lyrics: false, queue: true);
@@ -474,16 +473,13 @@ void main() {
     expect(motion.chrome.value, 0);
   });
 
-  for (final guard in ['accessibility', 'inactive', 'modal', 'queue']) {
+  for (final guard in ['inactive', 'modal', 'queue']) {
     testWidgets('upward swipe preserves visible controls for $guard', (
       tester,
     ) async {
       final motion = PlayerLyricsController(vsync: const TestVSync());
       addTearDown(motion.dispose);
-      motion.configure(
-        reduceMotion: true,
-        accessibleNavigation: guard == 'accessibility',
-      );
+      motion.configure(reduceMotion: true, accessibleNavigation: false);
       motion.setView(lyrics: guard != 'queue', queue: guard == 'queue');
       await tester.pump();
       motion.activity();
@@ -498,6 +494,23 @@ void main() {
       motion.setActive(false);
     });
   }
+
+  // Fork #162 fix: an upward swipe folds immediately even when
+  // accessibleNavigation is true.
+  testWidgets('upward swipe folds under accessibility', (tester) async {
+    final motion = PlayerLyricsController(vsync: const TestVSync());
+    addTearDown(motion.dispose);
+    motion.configure(reduceMotion: true, accessibleNavigation: true);
+    motion.setLyrics(true);
+    await tester.pump();
+    motion.activity();
+    expect(motion.controlsVisible, isTrue);
+    motion.pointerDown(1);
+    motion.pointerMove(1, const Offset(0, -40));
+    motion.pointerUp(1);
+    expect(motion.controlsVisible, isFalse);
+    motion.setActive(false);
+  });
 
   testWidgets('all scene motion eases nonlinearly and reverses in place', (
     tester,
@@ -575,9 +588,10 @@ void main() {
       motion.setActive(true);
       await tester.pump(const Duration(milliseconds: 3500));
       expect(motion.chrome.value, 0);
+      // Fork #162 fix: accessibility no longer blocks the fold either.
       motion.configure(reduceMotion: true, accessibleNavigation: true);
       await tester.pump(const Duration(seconds: 8));
-      expect(motion.controlsVisible, isTrue);
+      expect(motion.controlsVisible, isFalse);
       motion.setLyrics(false);
       expect(motion.transition.value, 0);
       motion.dispose();

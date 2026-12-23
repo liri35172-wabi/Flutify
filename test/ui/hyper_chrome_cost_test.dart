@@ -127,18 +127,24 @@ void main() {
     expect(n, 0);
   });
 
-  testWidgets('顶栏的渐变模糊只有两层，共用一份背景', (tester) async {
+  testWidgets('顶栏去玻璃后是纯色栏，没有模糊层', (tester) async {
     _phone(tester);
     await tester.pumpWidget(
       _app(const SizedBox(height: 120, child: HyperAppBarBackground())),
     );
+    // Fork: glass removed app-wide, so the bar paints only its solid
+    // surface color and there are no backdrop layers to share a background.
     // ignore: invalid_use_of_protected_member
     final layers = _backdrops(tester.binding.renderViews.first.debugLayer);
-    expect(layers, hasLength(HyperProgressiveBlur.radii.length));
-    // One shared BackdropKey: Impeller breaks the render pass and copies the
-    // full screen only once, not once per level
-    expect(layers.map((l) => l.backdropKey).toSet(), hasLength(1));
-    expect(layers.first.backdropKey, isNotNull);
+    expect(layers, isEmpty);
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(HyperAppBarBackground),
+        matching: find.byType(ColoredBox),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets(

@@ -35,7 +35,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      final done = find.byType(FilledButton);
+      // Fork: AppButton.filled renders an M3EButton whose inner button is not
+      // Flutter's FilledButton, so locate Done by its label instead.
+      final done = find.text('Done');
       expect(done.hitTestable(), findsOneWidget);
       expect(tester.getBottomLeft(done).dy, lessThanOrEqualTo(420));
 

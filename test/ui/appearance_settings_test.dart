@@ -231,11 +231,11 @@ void main() {
       final closeRect = tester.getRect(capsuleButtons.first);
       final fullscreenRect = tester.getRect(capsuleButtons.last);
       final capsuleRect = tester.getRect(capsule);
-      expect(capsuleRect.size, const Size(96, 48));
+      expect(capsuleRect.size, const Size(104, 48));
       expect(closeRect.size, const Size(48, 48));
       expect(fullscreenRect.size, const Size(48, 48));
-      expect(closeRect.center.dx, capsuleRect.left + 24);
-      expect(fullscreenRect.center.dx, capsuleRect.right - 24);
+      expect(closeRect.center.dx, capsuleRect.left + 28);
+      expect(fullscreenRect.center.dx, capsuleRect.right - 28);
       expect(closeRect.center.dy, capsuleRect.center.dy);
       expect(fullscreenRect.center.dy, capsuleRect.center.dy);
       for (final finder in [capsuleButtons.first, capsuleButtons.last]) {

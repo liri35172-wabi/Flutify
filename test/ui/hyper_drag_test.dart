@@ -52,7 +52,9 @@ void main() {
         ),
       ),
     );
-    final bar = find.byType(GestureDetector).last;
+    // Fork: hyperMaterial is forced off, so the slider row uses the
+    // Material Slider branch (no GestureDetector seek bar).
+    final bar = find.byType(Slider);
     await tester.drag(bar, const Offset(150, 0));
     await tester.pumpAndSettle();
     expect(commits, hasLength(1));
@@ -60,7 +62,10 @@ void main() {
     expect(previews.last, isNull);
   });
 
-  testWidgets('迷你条：距离不够弹回，够了才切歌', (tester) async {
+  // Fork: hyperMaterial is forced off, so MiniPlayerSwipe uses the MD3E
+  // branch, which only looks at the release velocity (>= 300 px/s), not
+  // the drag distance.
+  testWidgets('迷你条（非玻璃）：慢拖不切歌，快甩才切歌', (tester) async {
     final swipes = <bool>[];
     await tester.pumpWidget(
       host(
@@ -72,16 +77,12 @@ void main() {
     );
     await tester.timedDrag(
       find.text('row'),
-      const Offset(-20, 0),
+      const Offset(-80, 0),
       const Duration(seconds: 1),
     );
     await tester.pumpAndSettle();
     expect(swipes, isEmpty);
-    await tester.timedDrag(
-      find.text('row'),
-      const Offset(-80, 0),
-      const Duration(seconds: 1),
-    );
+    await tester.fling(find.text('row'), const Offset(-120, 0), 2000);
     await tester.pumpAndSettle();
     expect(swipes, [true]);
   });

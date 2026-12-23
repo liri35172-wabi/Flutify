@@ -9,7 +9,9 @@ import 'package:flutify_app/services/eme/eme_player.dart';
 import 'package:flutify_app/services/storage_service.dart';
 import 'package:flutify_app/ui/screens/detail/widgets/collection_hero.dart';
 import 'package:flutify_app/ui/screens/main_shell.dart';
+import 'package:flutify_app/ui/screens/player/lyrics/current_lyrics_preview.dart';
 import 'package:flutify_app/ui/screens/player/lyrics/lyrics_backdrop.dart';
+import 'package:flutify_app/ui/screens/player/lyrics/lyrics_view.dart';
 import 'package:flutify_app/ui/screens/player/queue_list.dart';
 import 'package:flutify_app/ui/shell/desktop/now_playing_details.dart';
 import 'package:flutify_app/ui/shell/desktop/now_playing_panel.dart';
@@ -117,15 +119,25 @@ void main() {
     expect(find.text('正在播放歌单'), findsOneWidget);
     expect(find.text('Synthetic Mix'), findsWidgets);
 
-    // Lyrics embedded in the player
-    await tester.tap(find.byTooltip('歌词'));
+    // Lyrics embedded in the player: Android enters through the lyric
+    // preview below the artwork; the footer has no lyrics toggle.
+    await tester.tap(find.byType(CurrentLyricsPreview));
     await settle(tester);
-    expect(find.text('First synthetic line'), findsOneWidget);
-    // On mobile only the embedded lyrics remain: flowing background and glass
+    // The artwork preview stays mounted (faded out) beside the lyrics
+    // view, so scope the line search to the lyrics view itself.
+    expect(
+      find.descendant(
+        of: find.byType(LyricsView),
+        matching: find.text('First synthetic line'),
+      ),
+      findsOneWidget,
+    );
+    // On mobile only the embedded lyrics remain: flowing background and flat
     // controls, without opening a separate full-screen panel.
     expect(find.byType(LyricsBackdrop), findsOneWidget);
-    // Playback controls plus the source-translation toolbar button.
-    expect(find.byType(LiquidGlass), findsNWidgets(2));
+    // Fork: the framed glass control card is gone and the controls lie flat
+    // on the page background, so no LiquidGlass remains here.
+    expect(find.byType(LiquidGlass), findsNothing);
     expect(find.byIcon(Icons.translate_rounded), findsOneWidget);
     expect(find.byTooltip('全屏歌词'), findsNothing);
     // Android now uses the native micro-bitmap background and Apple's
@@ -133,7 +145,10 @@ void main() {
     expect(find.byType(AppleMusicBackground), findsOneWidget);
     expect(find.byType(ImageFiltered), findsNothing);
     // At 0:00 the current line stays sharp.
-    final firstLine = find.text('First synthetic line');
+    final firstLine = find.descendant(
+      of: find.byType(LyricsView),
+      matching: find.text('First synthetic line'),
+    );
     expect(
       find.ancestor(
         of: firstLine,
