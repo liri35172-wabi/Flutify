@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,7 +13,6 @@ import 'package:flutify_app/ui/navigation/app_routes.dart';
 import 'package:flutify_app/ui/screens/auth/login_screen.dart';
 import 'package:flutify_app/ui/screens/home/home_screen.dart';
 import 'package:flutify_app/ui/screens/main_shell.dart';
-import 'package:flutify_app/ui/screens/player/lyrics/current_lyrics_preview.dart';
 import 'package:flutify_app/ui/screens/settings/settings_screen.dart';
 import 'package:flutify_app/ui/widgets/mini_player.dart';
 import 'package:flutter/material.dart';
@@ -27,11 +27,13 @@ import '../fakes/fake_spotify_api_service.dart';
 import '../fakes/fake_track_audio_source.dart';
 import '../fixtures/sample_catalog.dart';
 
-/// 手机竖屏离屏渲染审查（不在屏幕上打开任何窗口）。
+/// Offscreen rendering audit for phone portrait (opens no window on
+/// screen).
 ///
-/// 默认跳过；需要时运行：
+/// Skipped by default; run when needed:
 ///   $env:FLUTIFY_AUDIT='1'; flutter test --update-goldens test/audit
-/// 截图输出到 build/audit/（390×844，iPhone 14 尺寸，深浅色各一套），供人工检查布局。
+/// Screenshots go to build/audit/ (390×844, iPhone 14 size, one set each
+/// for light and dark) for manual layout review.
 void main() {
   final enabled = Platform.environment['FLUTIFY_AUDIT'] == '1';
   const size = Size(390, 844);
@@ -42,7 +44,8 @@ void main() {
     SampleCatalog.track4,
   ];
 
-  /// 加载真实字体（MiSans + Material Icons），否则测试环境用方块字体渲染。
+  /// Loads real fonts (MiSans + Material Icons); otherwise the test
+  /// environment renders with box glyphs.
   Future<void> loadFonts() async {
     final manifest =
         jsonDecode(await rootBundle.loadString('FontManifest.json'))
@@ -57,7 +60,8 @@ void main() {
     }
   }
 
-  /// 图片缓存会查询缓存目录：指向项目 build/ 下，避免 MissingPluginException。
+  /// The image cache queries the cache directory: point it at the project's
+  /// build/ to avoid MissingPluginException.
   setUpAll(() {
     final cacheDir = Directory('build/audit_cache')
       ..createSync(recursive: true);
@@ -108,7 +112,7 @@ void main() {
           audioEngine: FakeAudioPlayerService(),
           emePlayer: EmePlayer(),
           spotifyApiService: FakeSpotifyApiService(
-            storage,
+            storage.auth,
             librarySource: library,
             lyricsById: {
               SampleCatalog.track1.id: const SpotifyLyrics(
@@ -167,11 +171,11 @@ void main() {
       await settle(tester);
       await shot(tester, '${suffix}_07_playlist');
 
-      // 全屏播放器：封面 / 歌词 / 队列
+      // Fullscreen player: cover / lyrics / queue
       await tester.tap(find.byType(MiniPlayer));
       await settle(tester);
       await shot(tester, '${suffix}_08_player');
-      await tester.tap(find.byType(CurrentLyricsPreview));
+      await tester.tap(find.byTooltip('歌词'));
       await settle(tester);
       await shot(tester, '${suffix}_09_player_lyrics');
       await tester.tap(find.byTooltip('全屏歌词'));
@@ -179,7 +183,7 @@ void main() {
       await shot(tester, '${suffix}_10_lyrics_sheet');
       await tester.tap(find.byTooltip('关闭').last);
       await settle(tester);
-      await tester.tap(find.byTooltip('播放队列'));
+      await tester.tap(find.byTooltip('队列'));
       await settle(tester);
       await shot(tester, '${suffix}_11_player_queue');
       await tester.tap(find.byTooltip('关闭').first);
@@ -189,8 +193,10 @@ void main() {
         tester.element(find.byType(MainShell)),
         rootNavigator: true,
       );
-      root.push(
-        MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+      unawaited(
+        root.push(
+          MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+        ),
       );
       await settle(tester);
       await shot(tester, '${suffix}_12_settings_top');
@@ -200,17 +206,18 @@ void main() {
       root.pop();
       await settle(tester);
 
-      LoginScreen.open(tester.element(find.byType(MainShell)));
+      unawaited(LoginScreen.open(tester.element(find.byType(MainShell))));
       await settle(tester);
       await shot(tester, '${suffix}_14_login');
 
-      // 收尾：卸载界面并跑完防抖 / 缓存等剩余计时器
+      // Wrap up: unmount the UI and run out the remaining debounce / cache timers
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 11));
     });
   }
 
-  // 桌面：右栏液态歌词 + 沉浸式全屏歌词（1440×900）
+  // Desktop: liquid lyrics in the right panel + immersive fullscreen lyrics
+  // (1440×900)
   testWidgets('audit desktop lyrics', skip: !enabled, (tester) async {
     await tester.runAsync(loadFonts);
     tester.view.physicalSize = const Size(1440, 900);
@@ -228,7 +235,7 @@ void main() {
         audioEngine: FakeAudioPlayerService(),
         emePlayer: EmePlayer(),
         spotifyApiService: FakeSpotifyApiService(
-          storage,
+          storage.auth,
           lyricsById: {
             SampleCatalog.track1.id: const SpotifyLyrics(
               lines: [
@@ -275,7 +282,8 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
   });
 
-  // 桌面设置页：嵌在内容区。宽窗口双栏、较窄窗口单列横向行
+  // Desktop settings page: embedded in the content area. Two columns on wide
+  // windows, single column of horizontal rows on narrower ones
   for (final (name, windowSize) in const [
     ('wide', Size(1440, 900)),
     ('narrow', Size(1000, 760)),
@@ -296,12 +304,12 @@ void main() {
           storageService: storage,
           audioEngine: FakeAudioPlayerService(),
           emePlayer: EmePlayer(),
-          spotifyApiService: FakeSpotifyApiService(storage),
+          spotifyApiService: FakeSpotifyApiService(storage.auth),
           trackAudioLoader: FakeTrackAudioSource(),
         ),
       );
       await settle(tester);
-      await tester.tap(find.byTooltip('账号'));
+      await tester.tap(find.byTooltip('帐号'));
       await settle(tester);
       expect(find.byType(SettingsScreen), findsOneWidget);
       await shot(tester, 'desktop_settings_$name');

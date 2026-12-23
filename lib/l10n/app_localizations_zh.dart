@@ -19,10 +19,15 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String playbackRetryThrottled(int attempt, int total, int seconds) {
+    return 'Spotify 暂时限流，$seconds 秒后第 $attempt/$total 次自动重试';
+  }
+
+  @override
   String get appTitle => 'Flutify';
 
   @override
-  String get shellBack => '后退';
+  String get shellBack => '返回';
 
   @override
   String get shellForward => '前进';
@@ -34,10 +39,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shellSearchShortcut => 'Ctrl K';
 
   @override
-  String get shellAccountMenu => '账号';
+  String get shellAccountMenu => '帐号';
 
   @override
-  String get shellCollapseLibrary => '收起音乐库';
+  String get shellCollapseLibrary => '折叠音乐库';
 
   @override
   String get shellExpandLibrary => '展开音乐库';
@@ -81,13 +86,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get menuPlayback => '播放';
 
   @override
-  String get menuNavigate => '导航';
+  String get menuNavigate => '浏览';
 
   @override
   String get menuEdit => '编辑';
 
   @override
-  String get menuUndo => '撤销';
+  String get menuUndo => '撤消';
 
   @override
   String get menuRedo => '重做';
@@ -96,13 +101,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get menuCut => '剪切';
 
   @override
-  String get menuCopy => '拷贝';
+  String get menuCopy => '复制';
 
   @override
   String get menuPaste => '粘贴';
 
   @override
-  String get menuSelectAll => '全选';
+  String get menuSelectAll => '选择全部';
 
   @override
   String get menuWindow => '窗口';
@@ -126,7 +131,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commonClear => '清除';
 
   @override
-  String get commonRemove => '移除';
+  String get commonRemove => '删除';
 
   @override
   String get commonRetry => '重试';
@@ -189,7 +194,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get podcastPlayed => '已播完';
+  String get podcastPlayed => '已播放';
 
   @override
   String podcastResumeFrom(String position) {
@@ -209,7 +214,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get typeSingle => '单曲';
 
   @override
-  String get typeCompilation => '合辑';
+  String get typeCompilation => '精选辑';
 
   @override
   String get filterAll => '全部';
@@ -243,6 +248,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String songCountLoaded(int count) {
+    return '已加载 $count 首';
+  }
+
+  @override
   String followerCount(String count) {
     return '$count 位粉丝';
   }
@@ -263,7 +273,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get greetingMorning => '早上好';
+  String get greetingMorning => '早晨';
 
   @override
   String get greetingAfternoon => '下午好';
@@ -278,22 +288,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get likedSongsDescription => '你喜欢的所有歌曲都在这里。';
 
   @override
+  String get playlistPlayingCachedCopy => '歌单没能刷新，先按本机缓存播放';
+
+  @override
   String get likeAdd => '添加到已点赞的歌曲';
 
   @override
-  String get likeRemove => '从已点赞的歌曲中移除';
+  String get likeRemove => '从已点赞的歌曲中删除';
 
   @override
-  String get libraryAdd => '保存到音乐库';
+  String get libraryAdd => '收藏至音乐库';
 
   @override
-  String get libraryRemove => '从音乐库中移除';
+  String get libraryRemove => '从音乐库中删除';
 
   @override
   String get homeLoadFailedTitle => '无法加载推荐内容';
 
   @override
-  String get homeLoadFailedMessage => '推荐内容暂时无法加载，请稍后重试。';
+  String get homeLoadFailedMessage => '请检查网络连接后重试。';
 
   @override
   String get authSessionExpiredTitle => '登录已过期';
@@ -312,7 +325,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeEmptyMessage => '换个筛选标签看看，或稍后再来。';
 
   @override
-  String get homeClearFilter => '清除筛选';
+  String get homeClearFilter => '清除筛选条件';
 
   @override
   String get homePodcastUnsupported => '暂不支持播客，敬请期待';
@@ -327,13 +340,38 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchHint => '你想听什么？';
 
   @override
-  String get searchRecent => '最近搜索';
+  String get searchRecent => '最近的搜索记录';
 
   @override
   String get searchClearAll => '全部清除';
 
   @override
   String get searchBrowseAll => '浏览全部';
+
+  @override
+  String get watchFeedDiscoverTitle => '发现新内容';
+
+  @override
+  String get watchFeedBadge => '发现流';
+
+  @override
+  String get watchFeedPaused => '已暂停，轻点继续播放';
+
+  @override
+  String get watchFeedMute => '静音';
+
+  @override
+  String get watchFeedUnmute => '取消静音';
+
+  @override
+  String watchFeedMonthlyListeners(String count) {
+    return '$count 位月度听众';
+  }
+
+  @override
+  String watchFeedEntityTooltip(String name) {
+    return '用短视频探索「$name」';
+  }
 
   @override
   String get searchCategoriesFailedTitle => '无法加载分类';
@@ -381,10 +419,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get libraryCreatePlaylist => '创建歌单';
 
   @override
-  String get libraryClearFilter => '清除筛选';
+  String get libraryClearFilter => '清除筛选条件';
 
   @override
-  String get librarySortRecent => '最近添加';
+  String get librarySortRecent => '最近添加的内容';
 
   @override
   String get librarySortAlphabetical => '按字母顺序';
@@ -439,13 +477,50 @@ class AppLocalizationsZh extends AppLocalizations {
   String get artistNoSongs => '暂无可显示的歌曲。';
 
   @override
-  String get artistDiscography => '作品';
+  String get artistDiscography => '唱片目录';
 
   @override
   String get artistFollow => '关注';
 
   @override
-  String get artistFollowing => '已关注';
+  String get artistFollowing => '关注中';
+
+  @override
+  String get artistLatestRelease => '最新发布';
+
+  @override
+  String get artistAlbums => '专辑';
+
+  @override
+  String get artistSingles => '单曲和 EP';
+
+  @override
+  String get artistRelated => '粉丝也喜欢';
+
+  @override
+  String get artistAbout => '关于';
+
+  @override
+  String get artistGoToRadio => '转至艺人电台';
+
+  @override
+  String artistFeaturing(String name) {
+    return '演出者：$name';
+  }
+
+  @override
+  String get artistDiscoveredOn => '含有此艺人的歌单';
+
+  @override
+  String get artistRadioUnavailable => '这位艺人暂时没有艺人电台';
+
+  @override
+  String get artistRadioFailed => '无法开始艺人电台，请稍后重试';
+
+  @override
+  String artistMonthlyListeners(String count) {
+    return '$count 位月听众';
+  }
 
   @override
   String get playingFromPlaylist => '正在播放歌单';
@@ -463,7 +538,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get playingFromLibrary => '正在播放音乐库';
 
   @override
-  String get nowPlaying => '正在播放';
+  String get playingSong => '正在播放歌曲';
+
+  @override
+  String get playingFromPodcast => '正在播放播客';
+
+  @override
+  String get playingFromRadio => '正在播放电台';
+
+  @override
+  String get playingFromQueue => '正在播放队列';
+
+  @override
+  String get playingFromFeed => '正在播放发现流';
+
+  @override
+  String get playingAutoplay => '为你推荐';
+
+  @override
+  String get nowPlaying => '当前播放';
 
   @override
   String get openNowPlaying => '打开正在播放';
@@ -487,13 +580,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get playerShuffleOff => '关闭随机播放';
 
   @override
-  String get playerRepeatOn => '开启列表循环';
+  String get playerRepeatOn => '开启循环播放';
 
   @override
   String get playerRepeatOneOn => '开启单曲循环';
 
   @override
-  String get playerRepeatOff => '关闭循环';
+  String get playerRepeatOff => '关闭循环播放';
 
   @override
   String get playerNext => '下一首';
@@ -541,6 +634,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String playbackErrorThrottled(String track) {
+    return 'Spotify 暂时限流，「$track」没能播放，请过几分钟再试';
+  }
+
+  @override
   String get playbackErrorRegionBlocked => '当前网络出口在中国大陆，Spotify 无法播放。请切换节点后重试';
 
   @override
@@ -560,13 +658,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get regionCheckOnNetworkChangeHint =>
-      '切换 Wi-Fi / 代理后重新检测一次；关闭则不复查，只在起播时用上一次的结果';
+      '切换 Wi-Fi / 代理后重新检测；关闭则只在起播时沿用上次结果';
 
   @override
   String get regionCheckSkipThisRun => '本次打开跳过检测';
 
   @override
   String get regionCheckSkipThisRunHint => '只在本次运行生效，下次启动恢复检测';
+
+  @override
+  String get playbackErrorRegionSkipAction => '跳过本次';
 
   @override
   String playbackErrorWidevine(String track) {
@@ -590,10 +691,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get detailLoadFailed => '暂时无法加载，请检查网络后重试';
 
   @override
-  String get queueTitle => '播放队列';
+  String get queueTitle => '队列';
 
   @override
-  String get queueNextInQueue => '队列中的下一首';
+  String get queueNextInQueue => '队列中的下一首歌';
 
   @override
   String get queueClear => '清空队列';
@@ -611,9 +712,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get lyricsTitle => '歌词';
-
-  @override
-  String get playerShowArtwork => '打开专辑封面';
 
   @override
   String get lyricsNotPlaying => '未在播放';
@@ -638,6 +736,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get lyricsFromNetease => '歌词来自网易云音乐';
+
+  @override
+  String get lyricsFromAmllTtml => '歌词来自 AMLL TTML';
 
   @override
   String get lyricsFromSpotify => '歌词来自 Spotify';
@@ -680,7 +781,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get deviceCurrent => '当前收听设备';
 
   @override
-  String get deviceSpotifyConnect => 'Spotify Connect';
+  String get deviceSpotifyConnect => 'Spotify 畅联功能';
 
   @override
   String get connectThisDevice => '此设备';
@@ -697,10 +798,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get connectOtherDevices => '选择其他设备';
 
   @override
-  String get connectNoDevices => '没有找到其他设备';
+  String get connectNoDevices => '未发现其他设备';
 
   @override
-  String get connectNoDevicesHint => '在手机、电脑或音箱上打开 Spotify，并登录同一账号';
+  String get connectNoDevicesHint => '在手机、电脑或音箱上打开 Spotify，并登录同一帐号';
 
   @override
   String get connectUnavailable => '使用桌面版方式登录后，即可遥控其他设备上的 Spotify';
@@ -715,7 +816,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get connectSameNetwork => '同一网络';
 
   @override
-  String get connectCommandFailed => '操作未成功：免费账号可能不支持远程执行此操作';
+  String get connectCommandFailed => '操作未成功：免费帐号可能不支持远程执行此操作';
 
   @override
   String connectVolumeUnsupported(String device) {
@@ -726,19 +827,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get connectVolume => '设备音量';
 
   @override
-  String get trackAddToPlaylist => '添加到歌单';
+  String get trackAddToPlaylist => '加入歌单';
 
   @override
-  String get trackAddToQueue => '添加到播放队列';
+  String get trackAddToQueue => '加入播放队列';
 
   @override
-  String get trackGoToAlbum => '前往专辑';
+  String get trackGoToAlbum => '转至专辑';
 
   @override
-  String get trackGoToRadio => '前往歌曲电台';
+  String get trackGoToRadio => '转至歌曲电台';
 
   @override
-  String get trackViewCredits => '查看制作人员';
+  String get trackViewCredits => '查看制作人';
 
   @override
   String get creditsTitle => '制作人员';
@@ -757,7 +858,7 @@ class AppLocalizationsZh extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '前往艺人',
+      other: '转至艺人',
     );
     return '$_temp0';
   }
@@ -766,13 +867,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get trackNewPlaylist => '新建歌单';
 
   @override
+  String get trackQuickAdd => '添加';
+
+  @override
+  String get trackQuickLike => '点赞';
+
+  @override
+  String get trackQuickLiked => '已点赞';
+
+  @override
   String get toastLikeAdded => '已添加到已点赞的歌曲';
 
   @override
   String get toastLikeRemoved => '已从已点赞的歌曲中移除';
 
   @override
-  String get toastAddedToQueue => '已添加到播放队列';
+  String get toastAddedToQueue => '已加入播放队列';
 
   @override
   String get shareCopyLink => '复制链接';
@@ -787,7 +897,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shareCopied => '已复制';
 
   @override
-  String get shareEmbedTitle => '嵌入代码';
+  String get shareEmbedTitle => '嵌入';
 
   @override
   String get shareEmbedSubtitle => '粘贴到网页 HTML 中，即可展示 Spotify 播放器';
@@ -813,6 +923,11 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String toastAddedTo(String name) {
     return '已添加到「$name」';
+  }
+
+  @override
+  String toastAddToPlaylistFailed(String name) {
+    return '添加到「$name」失败，请稍后重试';
   }
 
   @override
@@ -863,7 +978,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsDynamicAccentSubtitle => '强调色随正在播放的专辑封面变化';
 
   @override
-  String get settingsGlassSection => '液态玻璃';
+  String get settingsGlassSection => '材质';
 
   @override
   String get settingsGlassPreview => '玻璃预览';
@@ -873,6 +988,25 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsGlassOpacity => '不透明度';
+
+  @override
+  String get settingsGlassMaterial => '材质';
+
+  @override
+  String get settingsGlassMaterialLiquid => 'MD3E';
+
+  @override
+  String get settingsGlassMaterialHyper => '柔光玻璃（Beta）';
+
+  @override
+  String get settingsHyperGlassPreview => '柔光玻璃';
+
+  @override
+  String get settingsHyperBlurPreview => '模糊';
+
+  @override
+  String get settingsHyperGlassNote =>
+      '柔光玻璃（Beta）：菜单、弹窗、底部弹层、提示、底栏和播放页都换成 HyperOS 材质。启动后会在后台编译着色器。';
 
   @override
   String get settingsTextShapeSection => '文字与形状';
@@ -899,6 +1033,80 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsPlaybackSection => '播放';
 
   @override
+  String get settingsAutoplay => '自动播放';
+
+  @override
+  String get settingsAutoplaySubtitle => '列表播完后自动播放相似的歌曲';
+
+  @override
+  String get settingsGestureSection => '滑动手势';
+
+  @override
+  String get settingsCategoryAccount => '帐号与连接';
+
+  @override
+  String get settingsCategoryPlayback => '播放与歌词';
+
+  @override
+  String get settingsCategoryAppearance => '外观与语言';
+
+  @override
+  String get settingsCategoryStorage => '存储与备份';
+
+  @override
+  String get settingsCategoryStartup => '启动与快捷键';
+
+  @override
+  String get settingsCategoryAbout => '应用信息';
+
+  @override
+  String get settingsSmartPrevious => '智能上一首';
+
+  @override
+  String get settingsSmartPreviousSubtitle =>
+      '播放不到 3.5 秒时点「上一首」切到上一首，否则从头播放这首歌';
+
+  @override
+  String get settingsSwipePlayNext => '右滑下个播放';
+
+  @override
+  String get settingsSwipePlayNextSubtitle => '在歌单和专辑里向右滑动歌曲，把它排到下一首播放';
+
+  @override
+  String get settingsSwipeLibrary => '左滑加入音乐库';
+
+  @override
+  String get settingsSwipeLibrarySubtitle =>
+      '在歌单和专辑里向左滑动歌曲，添加到或移出 Spotify 已点赞的歌曲';
+
+  @override
+  String get settingsLyricsKeepAwake => '歌词界面常亮';
+
+  @override
+  String get settingsLyricsKeepAwakeSubtitle =>
+      '打开歌词时屏幕不会自动熄灭。OLED 屏幕长时间显示同一画面可能烧屏';
+
+  @override
+  String get settingsLyricsKeepAwakeWarningTitle => '开启歌词界面常亮？';
+
+  @override
+  String get settingsLyricsKeepAwakeWarningMessage =>
+      '打开歌词期间屏幕会一直亮着、不会自动熄灭，耗电也会增加。\n\nOLED / AMOLED 屏幕长时间显示同一画面（如歌词背景、按钮）可能留下残影，也就是烧屏。不用时请关闭歌词界面或锁屏。';
+
+  @override
+  String get settingsLyricsKeepAwakeEnable => '仍然开启';
+
+  @override
+  String get settingsLyricsRhythm => '歌词背景随节奏律动';
+
+  @override
+  String get settingsLyricsRhythmSubtitle =>
+      '播放时每一拍都会在歌词背景的不同位置亮起封面颜色的光，并带着画面转动，暂停时回到原来的自由流动';
+
+  @override
+  String get toastPlayNext => '下个播放';
+
+  @override
   String get settingsPauseAfterFailures => '连续无法播放时暂停';
 
   @override
@@ -914,6 +1122,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsReduceMotionSubtitle => '关闭流动背景、过渡与悬停等装饰性动画';
+
+  @override
+  String get settingsIncreaseContrast => '增加对比度';
+
+  @override
+  String get settingsIncreaseContrastSubtitle => '提高前景和背景的颜色对比。打开后专辑页不再使用封面颜色。';
 
   @override
   String get settingsPowerSaving => '省电模式';
@@ -1023,6 +1237,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get lyricsTranslationFromQqMusic => '译词来自 QQ 音乐';
 
   @override
+  String get lyricsTranslationFromAmllTtml => '译词来自 AMLL TTML';
+
+  @override
   String get settingsLyricsSize => '歌词字号';
 
   @override
@@ -1056,6 +1273,9 @@ class AppLocalizationsZh extends AppLocalizations {
       '拖动右侧手柄调整顺序，越靠前越优先。原文与中文译词都按此顺序在各来源之间查找。';
 
   @override
+  String get settingsLyricsSourceAmllTtml => 'AMLL TTML';
+
+  @override
   String get settingsLyricsSourceSpotify => 'Spotify';
 
   @override
@@ -1068,35 +1288,32 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsLyricsSourceLrclib => 'LRCLIB';
 
   @override
+  String get settingsLyricsSourceRoleAmllTtml => '逐字歌词、译文与发音';
+
+  @override
   String get settingsLyricsSourceRoleSpotify => '原文，自带译文';
 
   @override
   String get settingsLyricsSourceRoleLrclib => '原文与译文';
 
   @override
-  String get settingsLyricsSourceRoleCommunity => '原文与中文译词';
+  String get settingsLyricsSourceRoleCommunity => '逐字歌词、中文译词与发音';
 
   @override
   String get settingsLyricsSourceDisabled => '已在「补全歌词」中关闭';
 
   @override
-  String get settingsLyricsSourceDrag => '拖动排序';
+  String get settingsLyricsSourceDrag => '拖动即可重新排序';
 
   @override
   String get settingsLyricsBilingual => '社区歌词翻译';
 
   @override
   String get settingsLyricsBilingualSubtitle =>
-      '加载歌词时预取中文译词，优先 QQ 音乐，缺失或不完整时查网易云，启用补全时最后查 LRCLIB，也供任务栏歌词使用。关闭后仍可手动或自动查询；曲名与歌手会发送到查询来源。';
+      '加载歌词时预取中文译词，依次查 QQ 音乐、网易云，启用补全时最后查 LRCLIB，任务栏歌词同样使用。关闭后仍可手动或自动查询；会向查询来源发送曲名与歌手。';
 
   @override
   String get settingsTaskbarLyricsSection => '任务栏歌词';
-
-  @override
-  String get settingsFloatingLyrics => '桌面歌词浮窗';
-
-  @override
-  String get settingsFloatingLyricsSubtitle => '播放时将当前歌词浮在其他应用上方，可拖动调整位置。';
 
   @override
   String get settingsTaskbarLyrics => '在任务栏显示歌词';
@@ -1121,6 +1338,43 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsTaskbarLyricsFontSize => '字号';
 
   @override
+  String get settingsHomeWidgetsSection => '桌面小组件';
+
+  @override
+  String get settingsHomeWidgetsSubtitle =>
+      '在澎湃 OS 小组件列表底部的「安卓小组件」分区找到 Flutify，也可点「添加」直接放到桌面，长按可调整大小';
+
+  @override
+  String get homeWidgetNowPlaying => '当前播放栏';
+
+  @override
+  String get homeWidgetNowPlayingDesc => '细长横条，封面、歌名与上一首 / 播放 / 下一首；默认 4×1';
+
+  @override
+  String get homeWidgetAlbumCard => '专辑卡片';
+
+  @override
+  String get homeWidgetAlbumCardDesc => '大封面，背景随封面取色；默认 4×2';
+
+  @override
+  String get homeWidgetCover => '方形封面';
+
+  @override
+  String get homeWidgetCoverDesc => '封面满幅铺底，带播放键；默认 2×2';
+
+  @override
+  String get homeWidgetUpNext => '待播清单';
+
+  @override
+  String get homeWidgetUpNextDesc => '当前曲目与接下来播放，点一行直接播放；默认 4×3';
+
+  @override
+  String get homeWidgetAdd => '添加';
+
+  @override
+  String get homeWidgetPinUnsupported => '当前桌面不支持从应用内添加，请长按桌面在小组件列表里添加';
+
+  @override
   String get settingsCopyLog => '复制诊断日志';
 
   @override
@@ -1131,6 +1385,23 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsCopyLogEmpty => '暂无日志';
+
+  @override
+  String get settingsExportLog => '导出诊断日志';
+
+  @override
+  String get settingsExportLogSubtitle => '保存完整运行日志为 .log 或 .txt 文件';
+
+  @override
+  String get settingsExportLogFormat => '选择导出格式';
+
+  @override
+  String settingsExportLogDone(String path) {
+    return '日志已导出：$path';
+  }
+
+  @override
+  String get settingsExportLogFailed => '导出日志失败';
 
   @override
   String get taskbarLyricsColorAuto => '自动';
@@ -1173,6 +1444,20 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsNormalizeSubtitle => '按 Spotify 提供的响度数据，把偏响的歌调低到一致的音量';
+
+  @override
+  String get settingsVolumeGain => '音量增益';
+
+  @override
+  String get settingsVolumeGainSubtitle => '戴耳机觉得整体太响时打开，可以把输出音量整体调低';
+
+  @override
+  String get settingsVolumeGainAmount => '增益大小';
+
+  @override
+  String settingsDecibels(String value) {
+    return '$value dB';
+  }
 
   @override
   String get settingsFade => '歌曲间淡入淡出';
@@ -1222,13 +1507,29 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsRememberWindowSubtitle => '下次启动时还原；显示器变化导致窗口不可见时回到屏幕中央';
 
   @override
-  String get settingsConnectSection => 'Spotify Connect';
+  String get settingsSpotifyLinks => '用 Flutify 打开 Spotify 链接';
+
+  @override
+  String get settingsSpotifyLinksSubtitle =>
+      '浏览器或其他程序里点开 spotify: 链接时直接在 Flutify 中播放';
+
+  @override
+  String settingsSpotifyLinksOther(String app) {
+    return '当前由 $app 打开';
+  }
+
+  @override
+  String get settingsSpotifyLinksSystem =>
+      'Windows「默认应用」里已为 spotify: 链接选择了其他程序，请在系统设置中改为 Flutify';
+
+  @override
+  String get settingsConnectSection => 'Spotify 畅联功能';
 
   @override
   String get settingsConnectEnabled => '启用 Spotify Connect';
 
   @override
-  String get settingsConnectEnabledSubtitle => '显示并遥控同一账号在其他设备上的播放';
+  String get settingsConnectEnabledSubtitle => '显示并遥控同一帐号在其他设备上的播放';
 
   @override
   String get settingsConnectDeviceName => '设备名称';
@@ -1244,7 +1545,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsConnectReportOnLaunchSubtitle =>
-      '打开 Flutify 后即使还没播放，也让其他设备看到 Flutify 上的当前歌曲（会接管正在空闲的播放会话）';
+      '打开 Flutify 后即使未播放，也让其他设备看到当前歌曲（会接管空闲的播放会话）';
 
   @override
   String get settingsRemoteLyricsLead => '远程歌词提前';
@@ -1331,7 +1632,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsProxyFootnote =>
-      '仅支持 HTTP 代理（Clash、v2rayN 等的混合端口即可）；手动代理可填用户名 / 密码，适合自建带认证的跨区反代。登录页面始终跟随系统代理设置。';
+      '仅支持 HTTP 代理（Clash、v2rayN 的混合端口即可）。手动代理可填用户名 / 密码，适合带认证的自建反代；登录页始终跟随系统代理。';
 
   @override
   String get settingsPrivacySection => '隐私';
@@ -1363,13 +1664,59 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsVersion => '版本';
 
   @override
+  String get shortcutEditHint => '点击键帽修改，按下新的组合键保存；Esc 取消，Backspace 清除。';
+
+  @override
+  String get shortcutPressKeys => '请按下组合键…';
+
+  @override
+  String get shortcutNone => '未设置';
+
+  @override
+  String get shortcutNeedsModifier => '需要包含 Ctrl、Alt 或 Win，功能键（F1~F24）除外。';
+
+  @override
+  String get shortcutUnsupportedKey => '系统不支持把这个按键注册为全局快捷键，请换一个。';
+
+  @override
+  String shortcutConflict(String action) {
+    return '已被「$action」占用。';
+  }
+
+  @override
+  String get shortcutGlobalSection => '全局快捷键';
+
+  @override
+  String get shortcutGlobalHint => '窗口不在前台时也能控制播放。';
+
+  @override
+  String shortcutGlobalFailed(String actions) {
+    return '以下全局快捷键注册失败，可能被其他软件占用：$actions';
+  }
+
+  @override
+  String get shortcutResetAll => '恢复默认';
+
+  @override
+  String get settingsCloseToTray => '关闭时最小化到托盘';
+
+  @override
+  String get settingsCloseToTraySubtitle => '关闭窗口后继续在系统托盘运行，音乐不中断。';
+
+  @override
+  String get trayShow => '显示 Flutify';
+
+  @override
+  String get trayQuit => '退出';
+
+  @override
   String get settingsShortcuts => '键盘快捷键';
 
   @override
   String get settingsLicenses => '开源许可';
 
   @override
-  String get shortcutPlayPause => '播放 / 暂停';
+  String get shortcutPlayPause => '播放/暂停';
 
   @override
   String get shortcutNext => '下一首';
@@ -1393,7 +1740,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shortcutSearch => '搜索';
 
   @override
-  String get shortcutBack => '后退';
+  String get shortcutBack => '返回';
 
   @override
   String get shortcutForward => '前进';
@@ -1408,7 +1755,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shortcutExitImmersive => '退出全屏歌词';
 
   @override
-  String get accountTitle => 'Spotify 账号';
+  String get accountTitle => 'Spotify 帐号';
 
   @override
   String get accountSignedOutMessage => '登录后同步你的音乐库';
@@ -1423,7 +1770,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accountSignOutTitle => '退出登录？';
 
   @override
-  String get accountSignOutMessage => '将清除本机保存的登录信息与媒体库缓存，退出后需重新登录才能播放和查看媒体库。';
+  String get accountSignOutMessage => '将清除本机的登录信息和音乐库缓存，退出后需重新登录。';
 
   @override
   String get accountSignOutConfirm => '退出';
@@ -1440,7 +1787,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sleepTimerHour => '1 小时';
 
   @override
-  String get sleepTimerEndOfTrack => '本首结束时';
+  String get sleepTimerEndOfTrack => '曲目结束时';
 
   @override
   String get sleepTimerOff => '关闭定时器';
@@ -1497,7 +1844,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get trackViewCompact => '紧凑';
 
   @override
-  String get trackSearchHint => '在歌单中搜索';
+  String get trackSearchHint => '在歌单内搜索';
 
   @override
   String get trackSearchClose => '关闭搜索';
@@ -1508,7 +1855,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get addedToday => '今天';
+  String get addedToday => '今日';
 
   @override
   String addedDaysAgo(int count) {
@@ -1568,7 +1915,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsClearAllCacheHelp =>
-      '清理音频、封面、歌词和浏览器临时缓存，保留登录、设置、收藏和播放记录。正在播放或下载的音频会保留。';
+      '清理音频、封面、歌词和浏览器临时缓存，保留登录、设置、收藏和播放记录；正在播放或下载的音频不受影响。';
 
   @override
   String get settingsCacheLocationHelp =>
@@ -1604,14 +1951,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsGatewayAutomaticHelp =>
-      '启动、网络变化、回到应用及每 2 分钟通过 Cloudflare 查询出口国家/地区；遵循已选择的系统或手动代理。查询失败保留当前状态。';
+      '启动、网络变化、回到应用及每 2 分钟通过 Cloudflare 查询出口国家 / 地区，遵循当前代理设置；查询失败则保持现状。';
 
   @override
   String get settingsGatewayDirectCountries => '允许直连的国家/地区代码';
 
   @override
   String get settingsGatewayDirectCountriesHelp =>
-      '可选，填写两位代码，以逗号或空格分隔。留空：CN 开启反代，其余直连；填写后：仅列表内国家/地区直连，其余开启反代。';
+      '可选，填两位国家 / 地区代码，用逗号或空格分隔。留空：仅 CN 开启反代，其余直连；填写后：仅列表内直连，其余开启反代。';
 
   @override
   String get settingsGatewayCountriesInvalid => '请输入两位国家/地区代码，例如 US、JP、HK。';
@@ -1653,7 +2000,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsLyricsAutoTranslateSubtitle =>
-      '自动查找已有译文。中文译词按曲名、歌手优先查询 QQ 音乐，缺失或不完整时查网易云，启用补全时最后查 LRCLIB；只采用不丢失已译行的更完整版本。简繁体跟随界面。';
+      '自动查找现有译文：按曲名、歌手依次查 QQ 音乐、网易云，启用补全时最后查 LRCLIB；只采用不丢失已译行的更完整版本，简繁体跟随界面。';
 
   @override
   String get settingsLyricsExcludeInterface => '不自动翻译界面语言';
@@ -1674,6 +2021,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsCanvasSubtitle => '播放时显示官方短片；无 Canvas 或减少动态效果时显示静态封面。';
+
+  @override
+  String get settingsAppleMusicArtist => 'Apple Music 艺人视频';
+
+  @override
+  String get settingsAppleMusicArtistSubtitle =>
+      '优先播放可用的 Apple Music 艺人视频；否则保留 Spotify 原有照片。会向 Apple 发送艺人名。';
 
   @override
   String get settingsLanguageZhHant => '繁體中文';
@@ -1703,7 +2057,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get loginPasswordPrivate => 'Flutify 不接触你的密码';
 
   @override
-  String get loginOfficialPage => '使用 Spotify 官方页面完成账号登录';
+  String get loginOfficialPage => '使用 Spotify 官方页面完成帐号登录';
 
   @override
   String get loginRemoteDevices => '登录后可遥控你的其他 Spotify 设备';
@@ -1741,7 +2095,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get webLoginPreparing => '正在获取播放凭据…';
 
   @override
-  String get webLoginAuthorizing => '正在完成账号授权…';
+  String get webLoginAuthorizing => '正在完成帐号授权…';
 
   @override
   String get webLoginFinishing => '正在完成登录…';
@@ -1750,8 +2104,68 @@ class AppLocalizationsZh extends AppLocalizations {
   String get webLoginBackgroundHint => '登录已完成，剩下的步骤在后台自动进行';
 
   @override
-  String get webLoginGoogleHint =>
-      '用 Google 注册的账号：请在此处使用「邮箱 + 密码」登录；没有密码可先在 Spotify 官网「忘记密码」设置一个。';
+  String get webLoginSocialHint =>
+      '用 Google 或 Apple 注册的帐号请用「邮箱 + 密码」登录；没有密码可先在 Spotify 官网通过「忘记密码」设置。';
+
+  @override
+  String webLoginOldWebViewHint(String version) {
+    return '系统 WebView 版本较旧（Chrome $version），Apple 等第三方登录页可能打不开。可以先用浏览器给 Spotify 帐号设置密码（用 Apple 隐藏了邮箱的，填 Apple 生成的那个邮箱），再回到这里用邮箱 + 密码登录；也可以在应用商店更新「Android System WebView」后再试。';
+  }
+
+  @override
+  String get webLoginSetPassword => '去设置密码';
+
+  @override
+  String get manualLoginEntry => '手动登录';
+
+  @override
+  String get manualLoginTitle => '手动登录';
+
+  @override
+  String get manualLoginIntro =>
+      '登录页打不开或卡住时（比如车机自带的 WebView 太旧），可以在能正常登录的浏览器里登录 open.spotify.com，再把名为 sp_dc 的 Cookie 复制到这里。电脑或手机上的浏览器都可以。';
+
+  @override
+  String get manualLoginSteps =>
+      '电脑上的 Chrome / Edge：登录 open.spotify.com 后按 F12，打开「应用」（Application）→「Cookie」→ https://open.spotify.com，找到 sp_dc，复制它的值。也可以直接粘贴整段 Cookie，会自动取出 sp_dc。';
+
+  @override
+  String get manualLoginWarning =>
+      'sp_dc 相当于你的帐号登录状态，只粘贴到这里，不要发给任何人。在那个浏览器里退出登录可能会让它失效。';
+
+  @override
+  String get manualLoginSpDcLabel => 'sp_dc';
+
+  @override
+  String get manualLoginSpDcHint => '粘贴 sp_dc 的值或整段 Cookie';
+
+  @override
+  String get manualLoginUaLabel => 'User-Agent（可选）';
+
+  @override
+  String get manualLoginUaHint =>
+      '在那个浏览器的控制台输入 navigator.userAgent 复制结果；留空就用内置的';
+
+  @override
+  String get manualLoginSubmit => '登录';
+
+  @override
+  String get manualLoginInvalidSpDc => '没找到有效的 sp_dc，请检查粘贴的内容';
+
+  @override
+  String get manualLoginInvalidUa => 'User-Agent 只能是一行英文字符';
+
+  @override
+  String get manualLoginRejected =>
+      'Spotify 不接受这个 sp_dc，可能已经过期或退出登录了，请在浏览器里重新复制一次';
+
+  @override
+  String manualLoginFailed(String detail) {
+    return '登录没有完成：$detail';
+  }
+
+  @override
+  String get webLoginPopupTitle => '登录';
 
   @override
   String get loginBrowserFallback => '无法自动打开浏览器，登录链接已复制，请粘贴到浏览器中打开';
@@ -1775,6 +2189,36 @@ class AppLocalizationsZh extends AppLocalizations {
   String get updatesTitle => '软件更新';
 
   @override
+  String get updatesChannel => '更新通道';
+
+  @override
+  String get updatesChannelHint => '只会更新到实质版本号更高的版本，切换通道不会降级。';
+
+  @override
+  String get updatesChannelRelease => '正式版（稳定）';
+
+  @override
+  String get updatesChannelBeta => '测试版';
+
+  @override
+  String get updatesChannelSelfTest => '自测版（开发者自测）';
+
+  @override
+  String get updatesSelfTestWarningTitle => '切换到自测版？';
+
+  @override
+  String get updatesSelfTestWarning =>
+      '自测版由每次提交自动生成，未经任何验证，可能无法启动、丢失数据或损坏设置，请勿日常使用。版本只能升不能降：装上自测版后，需等正式版版本号超过它才能回到正式版。';
+
+  @override
+  String get updatesSelfTestConfirm => '我是开发者，仍然切换';
+
+  @override
+  String updatesBuild(int build) {
+    return '实质版本号 $build';
+  }
+
+  @override
   String get updatesMode => '更新方式';
 
   @override
@@ -1787,7 +2231,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get updatesDisabled => '不检查更新';
 
   @override
-  String get updatesHint => '自动检查新版本和更新内容。自动模式在后台下载，完成后由你确认安装，不会中断播放。';
+  String get updatesHint => '自动检查新版本。自动模式在后台下载，完成后由你确认安装，不会中断播放。';
 
   @override
   String get updatesCheck => '检查更新';
@@ -1820,7 +2264,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get updatesReady => '更新已就绪';
 
   @override
-  String get updatesReadyHint => '更新包已下载并通过校验。安装会关闭应用；也可以稍后从设置中继续。';
+  String get updatesReadyHint => '更新包已下载并校验通过。安装会关闭应用，也可稍后在设置中继续。';
 
   @override
   String get updatesAndroidHint => 'APK 已下载并通过校验。确认后打开系统安装程序。';
@@ -1881,8 +2325,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsAnimDebugSection => '动画调试（临时）';
 
   @override
-  String get settingsAnimDebugFooter =>
-      '仅本次运行有效，重启应用后自动恢复。用于定位卡顿：逐项关闭，看关掉哪一项后变流畅。';
+  String get settingsAnimDebugFooter => '仅本次运行有效，重启后恢复。用于定位卡顿：逐项关闭，看哪一项关掉后变流畅。';
 
   @override
   String get settingsAnimDebugResetAll => '全部恢复';
@@ -1924,34 +2367,683 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsAnimDebugBackgroundSubtitle => '歌词背景停在静态画面';
 
   @override
-  String get settingsFloatingLyricsClickThrough => '触控穿透';
+  String get settingsExternalLyricsSection => '车机与状态栏歌词';
 
   @override
-  String get settingsFloatingLyricsClickThroughSubtitle =>
-      '开启后，触摸会交给下层游戏；要移动歌词窗，请先关闭此项再拖动。';
+  String get settingsBluetoothLyrics => '蓝牙歌词';
 
   @override
-  String get settingsFloatingLyricsTransparent => '透明背景';
+  String get settingsBluetoothLyricsSubtitle =>
+      '连接蓝牙音频设备时，标题显示当前歌词行，艺人与专辑显示「歌名 - 艺人」，车机屏幕可逐句显示歌词';
 
   @override
-  String get settingsFloatingLyricsTransparentSubtitle => '隐藏深色底板，只保留歌词文字。';
+  String get bluetoothLyricsOff => '关闭';
 
   @override
-  String get settingsFloatingLyricsColor => '歌词颜色';
+  String get bluetoothLyricsCar => '车载设备';
 
   @override
-  String get settingsFloatingLyricsAutoColorSubtitle =>
-      '自动模式使用白字与轻微阴影；不会读取其他应用的画面。';
+  String get bluetoothLyricsAll => '所有设备';
 
   @override
-  String get settingsFlymeLyricsUnavailable =>
-      '状态栏歌词仅适用于受支持的魅族 Flyme 设备；悬浮歌词仍可单独使用。';
+  String get settingsBluetoothLyricsTranslation => '附带译文';
 
   @override
-  String get settingsFloatingLyricsCustomColor => '自定义歌词颜色';
+  String get settingsBluetoothLyricsTranslationSubtitle => '有译文时标题显示为「原文 / 译文」';
 
   @override
-  String get settingsFloatingLyricsFontSize => '歌词字号';
+  String get settingsBluetoothPermission => '允许识别蓝牙设备';
+
+  @override
+  String get settingsBluetoothPermissionSubtitle => '识别车载设备需要「附近的设备」权限';
+
+  @override
+  String get settingsBluetoothPermissionGrant => '授权';
+
+  @override
+  String get settingsBluetoothDevices => '已连接的蓝牙设备';
+
+  @override
+  String get settingsBluetoothDevicesEmpty => '当前没有连接蓝牙音频设备';
+
+  @override
+  String get bluetoothDeviceUnnamed => '未命名设备';
+
+  @override
+  String get bluetoothDeviceCar => '已识别为车载设备，自动显示歌词';
+
+  @override
+  String get bluetoothDeviceAll => '所有设备模式下自动显示歌词';
+
+  @override
+  String get bluetoothDeviceManual => '在此设备上也显示歌词';
+
+  @override
+  String get settingsFlymeLyrics => 'Flyme 状态栏歌词';
+
+  @override
+  String get settingsFlymeLyricsSubtitle => '播放时在魅族 Flyme 的状态栏显示当前歌词行';
+
+  @override
+  String get audioOutputTitle => '本机音频设备';
+
+  @override
+  String get audioOutputSystemDefault => '系统默认设备';
+
+  @override
+  String get audioOutputSelected => '正在输出';
+
+  @override
+  String get audioOutputSystemSwitcher => '选择输出设备';
+
+  @override
+  String get audioOutputSystemSwitcherSubtitle => '打开系统输出面板：手机扬声器、蓝牙、有线耳机';
+
+  @override
+  String get audioOutputSystemUnavailable => '此系统没有可用的输出切换面板';
+
+  @override
+  String get audioOutputWebViewNote => '当前由浏览器内核播放，暂不支持切换，使用系统默认设备';
+
+  @override
+  String playbackEngineCurrent(String engine) {
+    return '当前播放引擎：$engine';
+  }
+
+  @override
+  String get playbackEngineLocal => '本机播放器';
+
+  @override
+  String get playbackEngineWebView => 'WebView（浏览器内核）';
+
+  @override
+  String get playbackEngineAndroid => 'Android 原生播放';
+
+  @override
+  String get backupTitle => '歌单备份';
+
+  @override
+  String get backupFooter => '查看各帐号的已点赞歌曲和歌单，可勾选其中一部分一键导入当前帐号。';
+
+  @override
+  String get backupUnsyncedTitle => '同步本机歌单到 Spotify';
+
+  @override
+  String backupUnsyncedSubtitle(int count) {
+    return '有 $count 个歌单只保存在本机，尚未写入帐号音乐库';
+  }
+
+  @override
+  String get backupEnable => '启用歌单备份';
+
+  @override
+  String get backupEnableSubtitle => '自动备份本机帐号，也可通过独立 WebView 备份其他帐号的收藏歌单';
+
+  @override
+  String get backupAutoCurrent => '自动备份本机帐号';
+
+  @override
+  String get backupAutoCurrentSubtitle => '收藏变动后立即保存，不等定时备份';
+
+  @override
+  String get backupInterval => '备份频率';
+
+  @override
+  String get backupIntervalSubtitle => '最短 20 分钟，避免触发服务端限流';
+
+  @override
+  String backupIntervalMinutes(int minutes) {
+    return '$minutes 分钟';
+  }
+
+  @override
+  String backupIntervalHours(int hours) {
+    return '$hours 小时';
+  }
+
+  @override
+  String backupIntervalDays(int days) {
+    return '$days 天';
+  }
+
+  @override
+  String get backupAddAccount => '添加要同步歌单的帐号';
+
+  @override
+  String get backupAddAccountSubtitle =>
+      '在独立 WebView 中登录 open.spotify.com，读取其收藏的歌单';
+
+  @override
+  String get backupSyncToAccount => '一键同步已备份的歌单到本帐号';
+
+  @override
+  String get backupSyncToAccountSubtitle => '把已勾选帐号的已点赞歌曲并入本帐号，歌单同步到本帐号';
+
+  @override
+  String get backupNow => '立即备份全部帐号';
+
+  @override
+  String get backupNowSubtitle => '拉取各帐号最新收藏并保存到本地';
+
+  @override
+  String backupAccountAdded(String title, String liked, String playlists) {
+    return '已备份帐号「$title」（$liked，$playlists）';
+  }
+
+  @override
+  String backupAccountAddFailed(String error) {
+    return '添加备份帐号失败：$error';
+  }
+
+  @override
+  String backupSynced(String playlists, String liked) {
+    return '已同步 $playlists，并入 $liked';
+  }
+
+  @override
+  String backupImporting(String playlists) {
+    return '正在后台导入 $playlists…';
+  }
+
+  @override
+  String backupImported(String playlists, String liked) {
+    return '已导入 $playlists，并入 $liked';
+  }
+
+  @override
+  String get backupSavedAll => '已保存全部帐号的收藏歌单';
+
+  @override
+  String backupSelectedHeader(int selected, int total) {
+    return '已保存的歌单（已选 $selected / $total）';
+  }
+
+  @override
+  String backupImportSelected(int count) {
+    return '导入所选歌单（$count）';
+  }
+
+  @override
+  String get backupBadgePrevious => '以前登录的帐号';
+
+  @override
+  String get backupBadgeExternal => '外部备份帐号';
+
+  @override
+  String backupAccountTitle(String title, String badge) {
+    return '$title（$badge）';
+  }
+
+  @override
+  String backupAccountSubtitle(String liked, String playlists) {
+    return '已保存 $liked · $playlists';
+  }
+
+  @override
+  String get backupIncludeInSync => '参与一键同步';
+
+  @override
+  String get backupRemoveAccount => '移除该备份帐号';
+
+  @override
+  String get backupExitMultiSelect => '退出多选';
+
+  @override
+  String get backupPickTracksImport => '选择部分歌曲导入';
+
+  @override
+  String get backupPickTracks => '多选收藏歌曲';
+
+  @override
+  String backupDialogImportTitle(String name) {
+    return '选择要导入的歌曲 · $name';
+  }
+
+  @override
+  String backupDialogPickTitle(String name) {
+    return '选择要收藏的歌曲 · $name';
+  }
+
+  @override
+  String get backupDeselectAll => '取消全选';
+
+  @override
+  String backupSelectedCount(int selected, int total) {
+    return '已选 $selected / $total 首';
+  }
+
+  @override
+  String backupImportedAsPlaylist(String songs, String name) {
+    return '已将所选 $songs 导入为歌单「$name」';
+  }
+
+  @override
+  String backupImportAsPlaylist(int count) {
+    return '导入为歌单（$count）';
+  }
+
+  @override
+  String get backupImportAsPlaylistShort => '导入为本帐号歌单';
+
+  @override
+  String backupLikedMerged(String songs, int added) {
+    return '已将 $songs 并入「已点赞的歌曲」（新增 $added 首）';
+  }
+
+  @override
+  String backupLikedSaved(String songs, int added) {
+    return '已收藏 $songs（新增 $added 首）';
+  }
+
+  @override
+  String backupMergeLiked(int count) {
+    return '并入已点赞歌曲（$count）';
+  }
+
+  @override
+  String get backupMergeLikedShort => '并入已点赞歌曲';
+
+  @override
+  String backupSaveSelected(int count) {
+    return '收藏所选歌曲（$count）';
+  }
+
+  @override
+  String get backupLoginTitle => '登录要备份的 Spotify 帐号';
+
+  @override
+  String get playlistSyncTitle => '同步歌单到 Spotify';
+
+  @override
+  String get playlistSyncIntro =>
+      '旧版本中收藏、新建或从备份导入的歌单只保存在本机，官方客户端和网页版看不到。勾选后写入当前帐号：他人的歌单加入音乐库，本机歌单在帐号中新建同名歌单。';
+
+  @override
+  String playlistSyncDone(int count) {
+    return '同步完成：$count 个歌单已写入帐号。';
+  }
+
+  @override
+  String playlistSyncPartial(int done, int failed) {
+    return '同步完成：成功 $done 个，失败 $failed 个，可重试。';
+  }
+
+  @override
+  String get playlistSyncAllDone => '所有歌单都已同步到 Spotify。';
+
+  @override
+  String get playlistSyncRunning => '正在同步，请勿关闭此页面…';
+
+  @override
+  String playlistSyncSelected(int count) {
+    return '已选 $count 个';
+  }
+
+  @override
+  String get playlistSyncStart => '开始同步';
+
+  @override
+  String playlistSyncCreate(String songs) {
+    return '在帐号中新建歌单（$songs）';
+  }
+
+  @override
+  String get playlistSyncAdd => '添加到音乐库';
+
+  @override
+  String get playlistSyncStateRunning => '正在同步…';
+
+  @override
+  String get playlistSyncStateDone => '已同步';
+
+  @override
+  String playlistSyncStateFailed(String error) {
+    return '失败：$error';
+  }
+
+  @override
+  String playlistSyncPromptTitle(int count) {
+    return '有 $count 个歌单未同步到 Spotify';
+  }
+
+  @override
+  String get playlistSyncPromptBody =>
+      '旧版本中收藏、新建或从备份导入的歌单只保存在本机，官方客户端和网页版看不到。现在收藏 / 取消收藏会同步到帐号，之前遗留的歌单可补同步。\n\n之后也可在「设置 → 存储与备份 → 歌单备份」找到入口。';
+
+  @override
+  String get playlistSyncPromptLater => '以后再说';
+
+  @override
+  String get playlistSyncPromptGo => '去同步';
+
+  @override
+  String get playerCanvasPlay => '播放 Canvas';
+
+  @override
+  String get playerCanvasStop => '停止 Canvas';
+
+  @override
+  String playlistCount(int count) {
+    return '$count 个歌单';
+  }
+
+  @override
+  String likedSongCount(int count) {
+    return '$count 首已点赞歌曲';
+  }
+
+  @override
+  String get authErrorSessionInvalidated => '登录已失效，请重新登录';
+
+  @override
+  String get authErrorSessionExpired => '登录已过期，请重新登录';
+
+  @override
+  String get authErrorNetwork => '无法连接到 Spotify，请检查网络或代理';
+
+  @override
+  String authErrorFailed(String detail) {
+    return '登录失败：$detail';
+  }
+
+  @override
+  String webLoginSaveSessionFailed(String detail) {
+    return '保存 Web 会话失败：$detail';
+  }
+
+  @override
+  String get webLoginSessionRejected =>
+      'Spotify 拒绝了这次登录（HTTP 401），请重试；反复出现多半是代理或 VPN 出口被拦截。';
+
+  @override
+  String webLoginTlsIntercepted(String detail) {
+    return 'TLS 证书验证失败，无法连接 Spotify（$detail）。若有代理或安全软件在拦截 HTTPS，请为其配置公共证书，或先关闭。';
+  }
+
+  @override
+  String webLoginTokenPending(String detail) {
+    return 'Web token 暂未取到（$detail），稍后会自动重试';
+  }
+
+  @override
+  String get webLoginPreparationFailed => 'WebView Cookie 清理失败，请重试';
+
+  @override
+  String get radioFailed => '无法开始歌曲电台，请稍后重试';
+
+  @override
+  String startupFailed(String stage) {
+    return '启动失败：$stage';
+  }
+
+  @override
+  String startupTimeout(String stage) {
+    return '$stage 这一步等得太久了。应用还在继续尝试，好了会自动进入。';
+  }
+
+  @override
+  String get startupCopyHint => '请复制诊断信息反馈，然后关闭并重新打开应用。';
+
+  @override
+  String get startupCopyDiagnostics => '复制诊断信息';
+
+  @override
+  String get startupRestart => '重新启动';
+
+  @override
+  String get startupRestartHint => '可以先点「重新启动」再试一次；还不行的话，请复制诊断信息反馈。';
+
+  @override
+  String get hyperGlassPresetLarge => '通用大卡';
+
+  @override
+  String get hyperGlassPresetPurple => '着色紫';
+
+  @override
+  String get hyperGlassPresetBlue => '着色蓝';
+
+  @override
+  String get hyperGlassPresetBionic => '仿生玻璃';
+
+  @override
+  String hyperGlassPreviewHint(String name) {
+    return '$name · 按住体验折射高光';
+  }
+
+  @override
+  String get libraryErrorNotSignedIn => '未登录，无法同步到 Spotify 帐号';
+
+  @override
+  String libraryErrorRead(String detail) {
+    return '读取失败：$detail';
+  }
+
+  @override
+  String libraryErrorWrite(String detail) {
+    return '同步失败：$detail';
+  }
+
+  @override
+  String libraryErrorBadResponse(String detail) {
+    return 'Spotify 返回的数据格式异常：$detail';
+  }
+
+  @override
+  String libraryErrorPartial(String detail) {
+    return '歌单已建好，但写入曲目失败：$detail';
+  }
+
+  @override
+  String libraryErrorSaveToLibrary(String detail) {
+    return '加入音乐库失败：$detail';
+  }
+
+  @override
+  String libraryErrorCreatePlaylist(String detail) {
+    return '新建歌单失败：$detail';
+  }
+
+  @override
+  String libraryErrorAddNewToLibrary(String detail) {
+    return '歌单已建好，但加入音乐库失败：$detail';
+  }
+
+  @override
+  String backupFailed(String detail) {
+    return '备份帐号失败：$detail';
+  }
+
+  @override
+  String backupAccountFailed(String title, String detail) {
+    return '帐号「$title」备份失败：$detail';
+  }
+
+  @override
+  String get creditsFailed => '无法加载制作人员信息，请重试';
+
+  @override
+  String get lyricsShowTranslation => '译文';
+
+  @override
+  String get lyricsShowPronunciation => '发音';
+
+  @override
+  String get lyricsOptions => '歌词选项';
+
+  @override
+  String get lyricsSource => '歌词来源';
+
+  @override
+  String get lyricsSourceAuto => '自动';
+
+  @override
+  String get lyricsSourceAutoSubtitle => '按设置中的来源优先级';
+
+  @override
+  String get lyricsSourceSyllable => '逐字';
+
+  @override
+  String get lyricsSourceLine => '逐行';
+
+  @override
+  String get lyricsSourceUnsynced => '不随播放滚动';
+
+  @override
+  String get lyricsSourceNone => '没有这首歌的歌词';
+
+  @override
+  String get lyricsSourceFailed => '查找失败';
+
+  @override
+  String get lyricsSourceInUse => '正在使用';
+
+  @override
+  String get lyricsRichFeatureTitle => 'Apple Music 逐句 / 逐字歌词';
+
+  @override
+  String get lyricsRichFeatureSubtitle =>
+      '按需开启逐句推进扫光、弹簧上浮、对唱排布、伴唱与多源富歌词；关闭时使用经典歌词';
+
+  @override
+  String get lyricsKaraokeTitle => '逐字卡拉 OK 与富动效';
+
+  @override
+  String get lyricsKaraokeSubtitle => '开启逐字羽化扫光、弹簧上浮、对唱左右声部与伴唱展开动效；关闭后按逐行模式显示';
+
+  @override
+  String get lyricsPreferRichTitle => '优先获取逐字富歌词';
+
+  @override
+  String get lyricsPreferRichSubtitle =>
+      '当首个来源仅返回普通逐行歌词时，自动继续向 AMLL、QQ 音乐、网易云与 LRCLIB 查询逐字歌词并平滑升级';
+
+  @override
+  String get lyricsAutoPronunciationTitle => '自动显示发音与罗马音';
+
+  @override
+  String get lyricsAutoPronunciationSubtitle =>
+      '当歌词包含罗马音、拼音等发音轨时默认显示，并在缺少发音时尝试从 QQ 音乐或网易云补齐';
+
+  @override
+  String get lyricsAmllMirrorTitle => 'AMLL TTML 镜像地址';
+
+  @override
+  String get lyricsAmllMirrorHint =>
+      '默认：第三方镜像 amll-ttml-db.stevexmh.net，失败时改用 GitHub';
+
+  @override
+  String get lyricsAmllMirrorSubtitle =>
+      '留空时曲目 ID 发往第三方镜像 amll-ttml-db.stevexmh.net（AMLL 作者在仓库说明中提供，国内更易访问），失败时改用 GitHub 原始仓库；也可填写其他镜像前缀或带 trackId 占位符的模板地址';
+
+  @override
+  String get lyricsAmllMirrorInvalid => '请输入有效的 http:// 或 https:// 地址，留空可恢复默认源';
+
+  @override
+  String get lyricsAmllMirrorReset => '恢复默认';
+
+  @override
+  String get settingsLyricsCacheTtl => '歌词智能缓存期限';
+
+  @override
+  String get settingsLyricsCacheTtlSubtitle => '默认缓存每首歌的歌词，超过设定时间未播放将自动删除';
+
+  @override
+  String settingsLyricsCacheTtlSubtitleWithCount(int count) {
+    return '默认缓存每首歌的歌词，超时未播放自动删除 · 已缓存 $count 首';
+  }
+
+  @override
+  String settingsLyricsCacheTtlDays(int days) {
+    return '$days 天';
+  }
+
+  @override
+  String get settingsLyricsCacheTtlNever => '永不';
+
+  @override
+  String settingsClearLyricsCacheCount(int count) {
+    return '已缓存 $count 首歌词，清除后将重新获取';
+  }
+
+  @override
+  String get onboardingSkip => '跳过';
+
+  @override
+  String get onboardingNext => '下一步';
+
+  @override
+  String get onboardingBack => '上一步';
+
+  @override
+  String get onboardingStart => '开始使用';
+
+  @override
+  String onboardingStepLabel(int current, int total) {
+    return '第 $current 步，共 $total 步';
+  }
+
+  @override
+  String get onboardingAppearanceTitle => '选个顺眼的外观';
+
+  @override
+  String get onboardingAppearanceBody =>
+      '主题、材质和强调色随时能在设置里换。柔光玻璃是仿 HyperOS 的磨砂玻璃效果，还在测试中。';
+
+  @override
+  String get onboardingConnectTitle => 'Spotify 畅联功能';
+
+  @override
+  String get onboardingConnectBody =>
+      '打开后，同一帐号的手机、电脑和音箱都能看到 Flutify，可以互相接力播放、遥控。';
+
+  @override
+  String get onboardingConnectStatus => '本机状态';
+
+  @override
+  String get onboardingConnectOnline => '已出现在其他设备的设备列表里';
+
+  @override
+  String get onboardingConnectPending => '正在加入设备列表，稍等一下';
+
+  @override
+  String get onboardingConnectOffline => '暂时连不上 Spotify，联网后会自动重试';
+
+  @override
+  String get onboardingConnectSignedOut => '登录后，本机就会出现在其他设备的设备列表里';
+
+  @override
+  String get onboardingConnectOff => '已关闭，其他设备看不到本机';
+
+  @override
+  String get onboardingPlaybackTitle => '播放';
+
+  @override
+  String get onboardingPlaybackBody => '每次打开用什么循环方式，列表放完要不要接着放相似的歌，都在这里定。';
+
+  @override
+  String get onboardingLyricsTitle => '歌词';
+
+  @override
+  String get onboardingLyricsBody =>
+      'Apple Music 富歌词带逐字扫光和对唱排布，默认关着，想要可以在这里打开。歌词的对齐、字号和来源顺序也能先挑好。';
+
+  @override
+  String get onboardingDeviceTitle => '这台设备上的功能';
+
+  @override
+  String get onboardingDeviceBody => '下面这些只在这台设备上有，用不到就直接下一步。';
+
+  @override
+  String get onboardingDoneTitle => '都设好了';
+
+  @override
+  String get onboardingDoneBody => '这些随时都能在设置里改。想再走一遍引导，可以在设置的「启动」里点「入门引导」。';
+
+  @override
+  String get settingsOnboarding => '入门引导';
+
+  @override
+  String get settingsOnboardingSubtitle => '重新走一遍首次使用时的设置引导';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -1960,7 +3052,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String playbackRetryWaiting(int attempt, int total, int seconds) {
-    return '網路連接失敗，$seconds 秒后第 $attempt/$total 次重試';
+    return '網路連接失敗，$seconds 秒後第 $attempt/$total 次重試';
   }
 
   @override
@@ -1969,28 +3061,33 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
+  String playbackRetryThrottled(int attempt, int total, int seconds) {
+    return 'Spotify 暫時限流，$seconds 秒後第 $attempt/$total 次自動重試';
+  }
+
+  @override
   String get appTitle => 'Flutify';
 
   @override
-  String get shellBack => '后退';
+  String get shellBack => '上一頁';
 
   @override
-  String get shellForward => '前進';
+  String get shellForward => '下一頁';
 
   @override
-  String get shellHome => '主頁';
+  String get shellHome => '首頁';
 
   @override
   String get shellSearchShortcut => 'Ctrl K';
 
   @override
-  String get shellAccountMenu => '帳號';
+  String get shellAccountMenu => '帳戶';
 
   @override
-  String get shellCollapseLibrary => '收起音樂庫';
+  String get shellCollapseLibrary => '收合「你的音樂庫」';
 
   @override
-  String get shellExpandLibrary => '展開音樂庫';
+  String get shellExpandLibrary => '展開「你的音樂庫」';
 
   @override
   String get shellPlaybackStatus => '播放狀態';
@@ -1999,7 +3096,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get shellHidePanel => '隱藏';
 
   @override
-  String get shellAboutArtist => '關于藝人';
+  String get shellAboutArtist => '關於藝人';
 
   @override
   String shellMonthlyFollowers(String count) {
@@ -2007,10 +3104,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get shellSignInTitle => '登入后查看你的音樂庫';
+  String get shellSignInTitle => '登入後查看你的音樂庫';
 
   @override
-  String get shellSignInMessage => '收藏的歌單、專輯和藝人會顯示在這里。';
+  String get shellSignInMessage => '收藏的播放清單、專輯和藝人會顯示在這裡。';
 
   @override
   String get shellSignIn => '登入';
@@ -2031,7 +3128,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get menuPlayback => '播放';
 
   @override
-  String get menuNavigate => '導覽';
+  String get menuNavigate => '瀏覽';
 
   @override
   String get menuEdit => '編輯';
@@ -2052,7 +3149,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get menuPaste => '貼上';
 
   @override
-  String get menuSelectAll => '全選';
+  String get menuSelectAll => '選擇全部';
 
   @override
   String get menuWindow => '視窗';
@@ -2064,7 +3161,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get commonCancel => '取消';
 
   @override
-  String get commonCreate => '創建';
+  String get commonCreate => '建立';
 
   @override
   String get commonDone => '完成';
@@ -2088,13 +3185,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get commonMoreOptions => '更多選項';
 
   @override
-  String get commonShowAll => '顯示全部';
+  String get commonShowAll => '顯示所有內容';
 
   @override
-  String get commonSeeMore => '查看更多';
+  String get commonSeeMore => '檢視更多';
 
   @override
-  String get commonShowLess => '收起';
+  String get commonShowLess => '顯示較少內容';
 
   @override
   String get commonSettings => '設定';
@@ -2108,13 +3205,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get navHome => '主頁';
+  String get navHome => '首頁';
 
   @override
-  String get navSearch => '搜索';
+  String get navSearch => '搜尋';
 
   @override
-  String get navLibrary => '音樂庫';
+  String get navLibrary => '你的音樂庫';
 
   @override
   String get typeTrack => '歌曲';
@@ -2123,10 +3220,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get typeArtist => '藝人';
 
   @override
-  String get typePlaylist => '歌單';
+  String get typePlaylist => '播放清單';
 
   @override
-  String get typePodcast => '播客';
+  String get typePodcast => 'Podcast';
 
   @override
   String podcastEpisodeCount(int count) {
@@ -2139,7 +3236,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get podcastPlayed => '已播完';
+  String get podcastPlayed => '已播放';
 
   @override
   String podcastResumeFrom(String position) {
@@ -2150,7 +3247,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get podcastEmpty => '這個節目暫時沒有單集';
 
   @override
-  String get podcastLoadFailed => '節目載入失敗，請檢查網路后重試';
+  String get podcastLoadFailed => '節目載入失敗，請檢查網路後重試';
 
   @override
   String get typeAlbum => '專輯';
@@ -2162,13 +3259,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get typeCompilation => '合輯';
 
   @override
-  String get filterAll => '全部';
+  String get filterAll => '所有';
 
   @override
   String get filterMusic => '音樂';
 
   @override
-  String get filterPodcasts => '播客';
+  String get filterPodcasts => 'Podcast';
 
   @override
   String get filterSongs => '歌曲';
@@ -2177,7 +3274,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get filterArtists => '藝人';
 
   @override
-  String get filterPlaylists => '歌單';
+  String get filterPlaylists => '播放清單';
 
   @override
   String get filterAlbums => '專輯';
@@ -2190,6 +3287,11 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       other: '$count 首歌曲',
     );
     return '$_temp0';
+  }
+
+  @override
+  String songCountLoaded(int count) {
+    return '已載入 $count 首';
   }
 
   @override
@@ -2213,37 +3315,40 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get greetingMorning => '早上好';
+  String get greetingMorning => '早安';
 
   @override
-  String get greetingAfternoon => '下午好';
+  String get greetingAfternoon => '午安';
 
   @override
-  String get greetingEvening => '晚上好';
+  String get greetingEvening => '晚安';
 
   @override
-  String get likedSongs => '已點贊的歌曲';
+  String get likedSongs => '已按讚的歌曲';
 
   @override
-  String get likedSongsDescription => '你喜歡的所有歌曲都在這里。';
+  String get likedSongsDescription => '你喜歡的所有歌曲都在這裡。';
 
   @override
-  String get likeAdd => '添加到已點贊的歌曲';
+  String get playlistPlayingCachedCopy => '播放清單無法重新整理，先依本機快取播放';
 
   @override
-  String get likeRemove => '從已點贊的歌曲中移除';
+  String get likeAdd => '新增到已按讚的歌曲';
 
   @override
-  String get libraryAdd => '保存到音樂庫';
+  String get likeRemove => '從「已按讚的歌曲」中移除';
 
   @override
-  String get libraryRemove => '從音樂庫中移除';
+  String get libraryAdd => '儲存至你的音樂庫';
+
+  @override
+  String get libraryRemove => '從你的音樂庫中移除';
 
   @override
   String get homeLoadFailedTitle => '無法載入推薦內容';
 
   @override
-  String get homeLoadFailedMessage => '推薦內容暫時無法載入，請稍後再試。';
+  String get homeLoadFailedMessage => '請檢查網路連接後重試。';
 
   @override
   String get authSessionExpiredTitle => '登入已過期';
@@ -2256,28 +3361,28 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get authSignInAgain => '重新登入';
 
   @override
-  String get homeEmptyTitle => '這里暫時沒有內容';
+  String get homeEmptyTitle => '這裡暫時沒有內容';
 
   @override
-  String get homeEmptyMessage => '換個篩選標簽看看，或稍后再來。';
+  String get homeEmptyMessage => '換個篩選標籤看看，或稍後再來。';
 
   @override
-  String get homeClearFilter => '清除篩選';
+  String get homeClearFilter => '清除篩選條件';
 
   @override
-  String get homePodcastUnsupported => '暫不支持播客，敬請期待';
+  String get homePodcastUnsupported => '暫不支援 Podcast，敬請期待';
 
   @override
-  String get homeTypePodcast => '播客';
+  String get homeTypePodcast => 'Podcast';
 
   @override
   String get homeTypeEpisode => '單集';
 
   @override
-  String get searchHint => '你想聽什么？';
+  String get searchHint => '你想聽什麼？';
 
   @override
-  String get searchRecent => '最近搜索';
+  String get searchRecent => '最近的搜尋';
 
   @override
   String get searchClearAll => '全部清除';
@@ -2286,10 +3391,35 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get searchBrowseAll => '瀏覽全部';
 
   @override
+  String get watchFeedDiscoverTitle => '探索新內容';
+
+  @override
+  String get watchFeedBadge => '探索動態';
+
+  @override
+  String get watchFeedPaused => '已暫停，輕點繼續播放';
+
+  @override
+  String get watchFeedMute => '靜音';
+
+  @override
+  String get watchFeedUnmute => '取消靜音';
+
+  @override
+  String watchFeedMonthlyListeners(String count) {
+    return '$count 位每月聽眾';
+  }
+
+  @override
+  String watchFeedEntityTooltip(String name) {
+    return '用短影片探索「$name」';
+  }
+
+  @override
   String get searchCategoriesFailedTitle => '無法載入分類';
 
   @override
-  String get searchCategoriesFailedMessage => '請檢查網路連接后重試。';
+  String get searchCategoriesFailedMessage => '請檢查網路連接後重試。';
 
   @override
   String get searchFailedTitle => '無法載入搜尋結果';
@@ -2322,19 +3452,19 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get librarySearchHint => '在音樂庫中搜索';
+  String get librarySearchHint => '在「你的音樂庫」中搜尋';
 
   @override
-  String get libraryCloseSearch => '關閉搜索';
+  String get libraryCloseSearch => '關閉搜尋';
 
   @override
-  String get libraryCreatePlaylist => '創建歌單';
+  String get libraryCreatePlaylist => '建立播放清單';
 
   @override
-  String get libraryClearFilter => '清除篩選';
+  String get libraryClearFilter => '清除篩選條件';
 
   @override
-  String get librarySortRecent => '最近添加';
+  String get librarySortRecent => '最近新增';
 
   @override
   String get librarySortAlphabetical => '按字母順序';
@@ -2346,27 +3476,27 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get libraryGridView => '網格視圖';
 
   @override
-  String get libraryEmptyTitle => '這里還沒有內容';
+  String get libraryEmptyTitle => '這裡還沒有內容';
 
   @override
-  String get libraryEmptyMessage => '收藏的歌單、藝人和專輯會顯示在這里。';
+  String get libraryEmptyMessage => '收藏的播放清單、藝人和專輯會顯示在這裡。';
 
   @override
   String libraryNewPlaylistName(int number) {
-    return '我的歌單 #$number';
+    return '我的播放清單 #$number';
   }
 
   @override
-  String get playlistDelete => '刪除歌單';
+  String get playlistDelete => '刪除播放清單';
 
   @override
-  String get playlistLikedEmpty => '你點贊的歌曲會顯示在這里。\n點按愛心圖標即可收藏歌曲。';
+  String get playlistLikedEmpty => '你按讚的歌曲會顯示在這裡。\n點按愛心圖標即可收藏歌曲。';
 
   @override
-  String get playlistOwnEmpty => '來為你的歌單找些歌曲吧。\n在任意歌曲的菜單中選擇“添加到歌單”。';
+  String get playlistOwnEmpty => '來為你的播放清單找些歌曲吧。\n在任意歌曲的選單中選擇“新增到播放清單”。';
 
   @override
-  String get playlistEmpty => '這個歌單還沒有歌曲。';
+  String get playlistEmpty => '這個播放清單還沒有歌曲。';
 
   @override
   String get albumNoTracks => '這張專輯暫無可播放的曲目。';
@@ -2389,16 +3519,53 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get artistNoSongs => '暫無可顯示的歌曲。';
 
   @override
-  String get artistDiscography => '作品';
+  String get artistDiscography => '音樂作品';
 
   @override
-  String get artistFollow => '關注';
+  String get artistFollow => '追蹤';
 
   @override
-  String get artistFollowing => '已關注';
+  String get artistFollowing => '追蹤中';
 
   @override
-  String get playingFromPlaylist => '正在播放歌單';
+  String get artistLatestRelease => '最新發行';
+
+  @override
+  String get artistAlbums => '專輯';
+
+  @override
+  String get artistSingles => '單曲和 EP';
+
+  @override
+  String get artistRelated => '粉絲也喜歡';
+
+  @override
+  String get artistAbout => '簡介';
+
+  @override
+  String get artistGoToRadio => '前往藝人電台';
+
+  @override
+  String artistFeaturing(String name) {
+    return '演出者 $name';
+  }
+
+  @override
+  String get artistDiscoveredOn => '發掘於以下播放清單';
+
+  @override
+  String get artistRadioUnavailable => '這位藝人暫時沒有藝人電台';
+
+  @override
+  String get artistRadioFailed => '無法開始藝人電台，請稍後再試';
+
+  @override
+  String artistMonthlyListeners(String count) {
+    return '$count 位每月聽眾';
+  }
+
+  @override
+  String get playingFromPlaylist => '正在播放播放清單';
 
   @override
   String get playingFromAlbum => '正在播放專輯';
@@ -2407,13 +3574,31 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get playingFromArtist => '正在播放藝人';
 
   @override
-  String get playingFromSearch => '正在播放搜索結果';
+  String get playingFromSearch => '正在播放搜尋結果';
 
   @override
   String get playingFromLibrary => '正在播放音樂庫';
 
   @override
-  String get nowPlaying => '正在播放';
+  String get playingSong => '正在播放歌曲';
+
+  @override
+  String get playingFromPodcast => '正在播放 Podcast';
+
+  @override
+  String get playingFromRadio => '正在播放電台';
+
+  @override
+  String get playingFromQueue => '正在播放佇列';
+
+  @override
+  String get playingFromFeed => '正在播放探索動態';
+
+  @override
+  String get playingAutoplay => '為你推薦';
+
+  @override
+  String get nowPlaying => '現正播放';
 
   @override
   String get openNowPlaying => '打開正在播放';
@@ -2422,7 +3607,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get playerNothingPlayingTitle => '當前沒有播放內容';
 
   @override
-  String get playerNothingPlayingMessage => '選擇一首歌曲、專輯或歌單，開始收聽吧。';
+  String get playerNothingPlayingMessage => '選擇一首歌曲、專輯或播放清單，開始收聽吧。';
 
   @override
   String get playerIdleHint => '暫無播放 — 挑點音樂來聽吧';
@@ -2431,19 +3616,19 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get playerThisDevice => '正在本裝置上收聽';
 
   @override
-  String get playerShuffleOn => '開啟隨機播放';
+  String get playerShuffleOn => '啟用隨機播放';
 
   @override
-  String get playerShuffleOff => '關閉隨機播放';
+  String get playerShuffleOff => '停用隨機播放';
 
   @override
-  String get playerRepeatOn => '開啟列表循環';
+  String get playerRepeatOn => '啟用重複播放';
 
   @override
-  String get playerRepeatOneOn => '開啟單曲循環';
+  String get playerRepeatOneOn => '啟用單首重複播放';
 
   @override
-  String get playerRepeatOff => '關閉循環';
+  String get playerRepeatOff => '停用重複播放';
 
   @override
   String get playerNext => '下一首';
@@ -2464,7 +3649,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get playerSwipeHint => '左右滑動封面切換歌曲';
 
   @override
-  String get playbackErrorSignIn => '登入后才能播放';
+  String get playbackErrorSignIn => '登入後才能播放';
 
   @override
   String get playbackErrorWebSignIn => '全曲播放需要先完成 Web 登入';
@@ -2491,6 +3676,11 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
+  String playbackErrorThrottled(String track) {
+    return 'Spotify 暫時限流，「$track」沒能播放，請過幾分鐘再試';
+  }
+
+  @override
   String get playbackErrorRegionBlocked => '目前網路出口位於中國大陸，Spotify 無法播放。請切換節點後重試';
 
   @override
@@ -2510,13 +3700,16 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get regionCheckOnNetworkChangeHint =>
-      '切換 Wi-Fi / 代理後重新偵測一次；關閉則不複查，只在起播時沿用上一次的結果';
+      '切換 Wi-Fi / 代理後重新偵測；關閉則只在起播時沿用上次結果';
 
   @override
   String get regionCheckSkipThisRun => '本次開啟跳過偵測';
 
   @override
   String get regionCheckSkipThisRunHint => '只在本次執行生效，下次啟動恢復偵測';
+
+  @override
+  String get playbackErrorRegionSkipAction => '跳過本次';
 
   @override
   String playbackErrorWidevine(String track) {
@@ -2534,19 +3727,19 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get detailSignInRequired => '登入后即可查看這里的內容';
+  String get detailSignInRequired => '登入後即可查看這裡的內容';
 
   @override
-  String get detailLoadFailed => '暫時無法載入，請檢查網路后重試';
+  String get detailLoadFailed => '暫時無法載入，請檢查網路後重試';
 
   @override
-  String get queueTitle => '播放隊列';
+  String get queueTitle => '佇列';
 
   @override
-  String get queueNextInQueue => '隊列中的下一首';
+  String get queueNextInQueue => '佇列中下一首';
 
   @override
-  String get queueClear => '清空隊列';
+  String get queueClear => '清除佇列';
 
   @override
   String get queueNextUp => '接下來播放';
@@ -2557,19 +3750,16 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get queueEmpty => '隊列中暫無待播歌曲';
+  String get queueEmpty => '佇列中暫無待播歌曲';
 
   @override
   String get lyricsTitle => '歌詞';
 
   @override
-  String get playerShowArtwork => '開啟專輯封面';
-
-  @override
   String get lyricsNotPlaying => '未在播放';
 
   @override
-  String get lyricsNothingPlayingMessage => '播放一首歌曲，即可在這里查看歌詞。';
+  String get lyricsNothingPlayingMessage => '播放一首歌曲，即可在這裡查看歌詞。';
 
   @override
   String get lyricsUnavailableTitle => '暫無歌詞';
@@ -2588,6 +3778,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get lyricsFromNetease => '歌詞來自網易雲音樂';
+
+  @override
+  String get lyricsFromAmllTtml => '歌詞來自 AMLL TTML';
 
   @override
   String get lyricsFromSpotify => '歌詞來自 Spotify';
@@ -2617,14 +3810,14 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get lyricsUnpinControls => '取消固定控制區';
 
   @override
-  String get deviceConnectTitle => '連接到裝置';
+  String get deviceConnectTitle => '連接至裝置';
 
   @override
   String get deviceConnectShort => '暢聯';
 
   @override
   String get deviceConnectDescription =>
-      '通過 Spotify Connect，可在電腦、手機或智能音箱上無縫播放。';
+      '透過 Spotify Connect，可在電腦、手機或智慧型喇叭上無縫播放。';
 
   @override
   String get deviceCurrent => '當前收聽裝置';
@@ -2647,13 +3840,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get connectOtherDevices => '選擇其他裝置';
 
   @override
-  String get connectNoDevices => '沒有找到其他裝置';
+  String get connectNoDevices => '找不到其他裝置';
 
   @override
-  String get connectNoDevicesHint => '在手機、電腦或音箱上打開 Spotify，并登入同一帳號';
+  String get connectNoDevicesHint => '在手機、電腦或音箱上打開 Spotify，并登入同一帳戶';
 
   @override
-  String get connectUnavailable => '使用桌面版方式登入后，即可遙控其他裝置上的 Spotify';
+  String get connectUnavailable => '使用桌面版方式登入後，即可遙控其他裝置上的 Spotify';
 
   @override
   String get connectConnecting => '正在連接 Spotify Connect…';
@@ -2665,30 +3858,30 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get connectSameNetwork => '同一網路';
 
   @override
-  String get connectCommandFailed => '操作未成功：免費帳號可能不支持遠程執行此操作';
+  String get connectCommandFailed => '操作未成功：免費帳戶可能不支援遠程執行此操作';
 
   @override
   String connectVolumeUnsupported(String device) {
-    return '$device 不支持遠程調節音量';
+    return '$device 不支援遠程調節音量';
   }
 
   @override
   String get connectVolume => '裝置音量';
 
   @override
-  String get trackAddToPlaylist => '添加到歌單';
+  String get trackAddToPlaylist => '新增至播放清單';
 
   @override
-  String get trackAddToQueue => '添加到播放隊列';
+  String get trackAddToQueue => '新增至佇列';
 
   @override
   String get trackGoToAlbum => '前往專輯';
 
   @override
-  String get trackGoToRadio => '前往歌曲電臺';
+  String get trackGoToRadio => '前往歌曲電台';
 
   @override
-  String get trackViewCredits => '查看制作人員';
+  String get trackViewCredits => '查看製作人員名單';
 
   @override
   String get creditsTitle => '制作人員';
@@ -2707,25 +3900,34 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '前往藝人',
+      other: '前往藝人頁面',
     );
     return '$_temp0';
   }
 
   @override
-  String get trackNewPlaylist => '新建歌單';
+  String get trackNewPlaylist => '建立新清單';
 
   @override
-  String get toastLikeAdded => '已添加到已點贊的歌曲';
+  String get trackQuickAdd => '新增';
 
   @override
-  String get toastLikeRemoved => '已從已點贊的歌曲中移除';
+  String get trackQuickLike => '讚';
 
   @override
-  String get toastAddedToQueue => '已添加到播放隊列';
+  String get trackQuickLiked => '已按讚';
 
   @override
-  String get shareCopyLink => '復制連結';
+  String get toastLikeAdded => '已新增到已按讚的歌曲';
+
+  @override
+  String get toastLikeRemoved => '已從已按讚的歌曲中移除';
+
+  @override
+  String get toastAddedToQueue => '新增至佇列';
+
+  @override
+  String get shareCopyLink => '複製連結';
 
   @override
   String get shareCopyUri => '復制 URI';
@@ -2737,7 +3939,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get shareCopied => '已復制';
 
   @override
-  String get shareEmbedTitle => '嵌入代碼';
+  String get shareEmbedTitle => '嵌入';
 
   @override
   String get shareEmbedSubtitle => '粘貼到網頁 HTML 中，即可展示 Spotify 播放器';
@@ -2746,7 +3948,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get shareEmbedStandard => '標準';
 
   @override
-  String get shareEmbedCompact => '緊湊';
+  String get shareEmbedCompact => '緊密';
 
   @override
   String get shareEmbedDark => '深色';
@@ -2758,11 +3960,16 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get shareEmbedUnavailable => '此裝置的系統 WebView 暫不可用，仍可復制下方嵌入代碼。';
 
   @override
-  String get shareEmbedFailed => 'Spotify 嵌入播放器載入失敗，請檢查網路后重試。';
+  String get shareEmbedFailed => 'Spotify 嵌入播放器載入失敗，請檢查網路後重試。';
 
   @override
   String toastAddedTo(String name) {
-    return '已添加到「$name」';
+    return '已新增到「$name」';
+  }
+
+  @override
+  String toastAddToPlaylistFailed(String name) {
+    return '新增到「$name」失敗，請稍後再試';
   }
 
   @override
@@ -2771,13 +3978,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get createPlaylistTitle => '為歌單命名';
+  String get createPlaylistTitle => '為播放清單命名';
 
   @override
-  String get createPlaylistHint => '歌單名稱';
+  String get createPlaylistHint => '播放清單名稱';
 
   @override
-  String get createPlaylistDefaultName => '我的歌單';
+  String get createPlaylistDefaultName => '我的播放清單';
 
   @override
   String get settingsAppearanceSection => '外觀';
@@ -2804,7 +4011,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get settingsAccentSection => '強調色';
 
   @override
-  String get settingsAccentCustom => '自定義顏色';
+  String get settingsAccentCustom => '自訂顏色';
 
   @override
   String get settingsDynamicAccent => '跟隨封面取色';
@@ -2813,7 +4020,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get settingsDynamicAccentSubtitle => '強調色隨正在播放的專輯封面變化';
 
   @override
-  String get settingsGlassSection => '液態玻璃';
+  String get settingsGlassSection => '材質';
 
   @override
   String get settingsGlassPreview => '玻璃預覽';
@@ -2823,6 +4030,25 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get settingsGlassOpacity => '不透明度';
+
+  @override
+  String get settingsGlassMaterial => '材質';
+
+  @override
+  String get settingsGlassMaterialLiquid => 'MD3E';
+
+  @override
+  String get settingsGlassMaterialHyper => '柔光玻璃（Beta）';
+
+  @override
+  String get settingsHyperGlassPreview => '柔光玻璃';
+
+  @override
+  String get settingsHyperBlurPreview => '模糊';
+
+  @override
+  String get settingsHyperGlassNote =>
+      '柔光玻璃（Beta）：選單、彈窗、底部彈層、提示、底欄和播放頁都換成 HyperOS 材質。啟動後會在背景編譯著色器。';
 
   @override
   String get settingsTextShapeSection => '文字與形狀';
@@ -2849,6 +4075,80 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get settingsPlaybackSection => '播放';
 
   @override
+  String get settingsAutoplay => '自動播放';
+
+  @override
+  String get settingsAutoplaySubtitle => '清單播完後自動播放相似的歌曲';
+
+  @override
+  String get settingsGestureSection => '滑動手勢';
+
+  @override
+  String get settingsCategoryAccount => '帳戶與連線';
+
+  @override
+  String get settingsCategoryPlayback => '播放與歌詞';
+
+  @override
+  String get settingsCategoryAppearance => '外觀與語言';
+
+  @override
+  String get settingsCategoryStorage => '儲存與備份';
+
+  @override
+  String get settingsCategoryStartup => '啟動與快捷鍵';
+
+  @override
+  String get settingsCategoryAbout => '應用程式資訊';
+
+  @override
+  String get settingsSmartPrevious => '智慧上一首';
+
+  @override
+  String get settingsSmartPreviousSubtitle =>
+      '播放不到 3.5 秒時點「上一首」切到上一首，否則從頭播放這首歌';
+
+  @override
+  String get settingsSwipePlayNext => '右滑下一首播放';
+
+  @override
+  String get settingsSwipePlayNextSubtitle => '在播放清單和專輯中向右滑動歌曲，排到下一首播放';
+
+  @override
+  String get settingsSwipeLibrary => '左滑加入資料庫';
+
+  @override
+  String get settingsSwipeLibrarySubtitle =>
+      '在播放清單和專輯中向左滑動歌曲，新增到或移出 Spotify 已按讚的歌曲';
+
+  @override
+  String get settingsLyricsKeepAwake => '歌詞介面恆亮';
+
+  @override
+  String get settingsLyricsKeepAwakeSubtitle =>
+      '打開歌詞時螢幕不會自動關閉。OLED 螢幕長時間顯示同一畫面可能烙印';
+
+  @override
+  String get settingsLyricsKeepAwakeWarningTitle => '要開啟歌詞介面恆亮嗎？';
+
+  @override
+  String get settingsLyricsKeepAwakeWarningMessage =>
+      '打開歌詞期間螢幕會一直亮著、不會自動關閉，耗電也會增加。\n\nOLED / AMOLED 螢幕長時間顯示同一畫面（例如歌詞背景、按鈕）可能留下殘影，也就是烙印。不用時請關閉歌詞介面或鎖定螢幕。';
+
+  @override
+  String get settingsLyricsKeepAwakeEnable => '仍要開啟';
+
+  @override
+  String get settingsLyricsRhythm => '歌詞背景隨節奏律動';
+
+  @override
+  String get settingsLyricsRhythmSubtitle =>
+      '播放時每一拍都會在歌詞背景的不同位置亮起封面顏色的光，並帶著畫面轉動，暫停時回到原本的自由流動';
+
+  @override
+  String get toastPlayNext => '下一首播放';
+
+  @override
   String get settingsPauseAfterFailures => '連續無法播放時暫停';
 
   @override
@@ -2864,6 +4164,12 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get settingsReduceMotionSubtitle => '關閉流動背景、過渡與懸停等裝飾性動畫';
+
+  @override
+  String get settingsIncreaseContrast => '增加對比度';
+
+  @override
+  String get settingsIncreaseContrastSubtitle => '提高前景和背景的顏色對比。打開後專輯頁不再使用封面顏色。';
 
   @override
   String get settingsPowerSaving => '省電模式';
@@ -2892,7 +4198,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get settingsResetAppearance => '恢復預設外觀';
 
   @override
-  String get settingsCustomColorTitle => '自定義強調色';
+  String get settingsCustomColorTitle => '自訂強調色';
 
   @override
   String get settingsHue => '色相';
@@ -2910,7 +4216,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get settingsLanguage => '界面語言';
 
   @override
-  String get settingsLanguageSubtitle => '同時影響主頁推薦等由 Spotify 提供的文案';
+  String get settingsLanguageSubtitle => '同時影響首頁推薦等由 Spotify 提供的文案';
 
   @override
   String get settingsLanguageSystem => '跟隨系統';
@@ -2922,10 +4228,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get settingsLanguageEn => 'English';
 
   @override
-  String get settingsStorageSection => '存儲';
+  String get settingsStorageSection => '儲存空間';
 
   @override
-  String get settingsAudioCache => '音頻快取';
+  String get settingsAudioCache => '音訊快取';
 
   @override
   String settingsAudioCacheUsage(String used, String limit) {
@@ -2939,13 +4245,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get settingsAudioCacheLimit => '快取上限';
 
   @override
-  String get settingsAudioCacheLimitSubtitle => '超出后自動刪除最久沒播放的歌曲';
+  String get settingsAudioCacheLimitSubtitle => '超出後自動刪除最久沒播放的歌曲';
 
   @override
-  String get settingsClearAudioCache => '清除音頻快取';
+  String get settingsClearAudioCache => '清除音訊快取';
 
   @override
-  String get settingsClearAudioCacheTitle => '清除音頻快取？';
+  String get settingsClearAudioCacheTitle => '清除音訊快取？';
 
   @override
   String get settingsClearAudioCacheMessage =>
@@ -2973,6 +4279,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get lyricsTranslationFromQqMusic => '譯詞來自 QQ 音樂';
 
   @override
+  String get lyricsTranslationFromAmllTtml => '譯詞來自 AMLL TTML';
+
+  @override
   String get settingsLyricsSize => '歌詞字號';
 
   @override
@@ -2989,7 +4298,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get settingsLyricsImmersiveScreenSubtitle =>
-      '關閉時只鋪滿視窗；在全螢幕歌詞里按 F11 也能切換';
+      '關閉時只鋪滿視窗；在全螢幕歌詞裡按 F11 也能切換';
 
   @override
   String get settingsLyricsFallback => '補全歌詞';
@@ -3006,6 +4315,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       '拖曳右側把手調整順序，越靠前越優先。原文與中文譯詞都依此順序在各來源之間查找。';
 
   @override
+  String get settingsLyricsSourceAmllTtml => 'AMLL TTML';
+
+  @override
   String get settingsLyricsSourceSpotify => 'Spotify';
 
   @override
@@ -3018,57 +4330,91 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get settingsLyricsSourceLrclib => 'LRCLIB';
 
   @override
+  String get settingsLyricsSourceRoleAmllTtml => '逐字歌詞、譯文與發音';
+
+  @override
   String get settingsLyricsSourceRoleSpotify => '原文，內建譯文';
 
   @override
   String get settingsLyricsSourceRoleLrclib => '原文與譯文';
 
   @override
-  String get settingsLyricsSourceRoleCommunity => '原文與中文譯詞';
+  String get settingsLyricsSourceRoleCommunity => '逐字歌詞、中文譯詞與發音';
 
   @override
   String get settingsLyricsSourceDisabled => '已在「補全歌詞」中關閉';
 
   @override
-  String get settingsLyricsSourceDrag => '拖曳排序';
+  String get settingsLyricsSourceDrag => '拖曳即可重新排序';
 
   @override
   String get settingsLyricsBilingual => '社群歌詞翻譯';
 
   @override
   String get settingsLyricsBilingualSubtitle =>
-      '載入歌詞時預先取得中文譯詞，優先 QQ 音樂，缺失或不完整時查網易雲，啟用補全時最後查 LRCLIB，也供工作列歌詞使用。關閉後仍可手動或自動查詢；曲名與歌手會傳送至查詢來源。';
+      '載入歌詞時預先取得中文譯詞，依序查 QQ 音樂、網易雲，啟用補全時最後查 LRCLIB，工作列歌詞同樣使用。關閉後仍可手動或自動查詢；會向查詢來源傳送曲名與歌手。';
 
   @override
-  String get settingsTaskbarLyricsSection => '任務欄歌詞';
+  String get settingsTaskbarLyricsSection => '工作列歌詞';
 
   @override
-  String get settingsFloatingLyrics => '桌面歌詞浮窗';
-
-  @override
-  String get settingsFloatingLyricsSubtitle => '播放時將目前歌詞浮在其他應用上方，可拖曳調整位置。';
-
-  @override
-  String get settingsTaskbarLyrics => '在任務欄顯示歌詞';
+  String get settingsTaskbarLyrics => '在工作列顯示歌詞';
 
   @override
   String get settingsTaskbarLyricsSubtitle =>
-      '任務欄圖標居中時顯示在左側，居左時顯示在系統托盤左邊；任務欄豎向時自動停用。懸停顯示播放控制，點按打開 Flutify，右鍵重新獲取歌詞';
+      '工作列圖標居中時顯示在左側，居左時顯示在系統托盤左邊；工作列豎向時自動停用。懸停顯示播放控制，點按打開 Flutify，右鍵重新獲取歌詞';
 
   @override
   String get settingsTaskbarLyricsColor => '文字顏色';
 
   @override
-  String get settingsTaskbarLyricsCustomColor => '自定義顏色';
+  String get settingsTaskbarLyricsCustomColor => '自訂顏色';
 
   @override
-  String get settingsTaskbarLyricsChangeColor => '更改';
+  String get settingsTaskbarLyricsChangeColor => '變更';
 
   @override
   String get settingsTaskbarLyricsOpacity => '不透明度';
 
   @override
   String get settingsTaskbarLyricsFontSize => '字號';
+
+  @override
+  String get settingsHomeWidgetsSection => '桌面小工具';
+
+  @override
+  String get settingsHomeWidgetsSubtitle =>
+      '在澎湃 OS 小工具列表底部的「安卓小工具」分區找到 Flutify，也可點「新增」直接放到桌面，長按可調整大小';
+
+  @override
+  String get homeWidgetNowPlaying => '「現正播放」列';
+
+  @override
+  String get homeWidgetNowPlayingDesc => '細長橫條，封面、歌名與上一首 / 播放 / 下一首；預設 4×1';
+
+  @override
+  String get homeWidgetAlbumCard => '專輯卡片';
+
+  @override
+  String get homeWidgetAlbumCardDesc => '大封面，背景隨封面取色；預設 4×2';
+
+  @override
+  String get homeWidgetCover => '方形封面';
+
+  @override
+  String get homeWidgetCoverDesc => '封面滿版鋪底，附播放鍵；預設 2×2';
+
+  @override
+  String get homeWidgetUpNext => '待播清單';
+
+  @override
+  String get homeWidgetUpNextDesc => '目前曲目與接下來播放，點一列直接播放；預設 4×3';
+
+  @override
+  String get homeWidgetAdd => '新增';
+
+  @override
+  String get homeWidgetPinUnsupported => '目前的桌面不支援從應用程式內新增，請長按桌面在小工具列表裡新增';
 
   @override
   String get settingsCopyLog => '復制診斷日志';
@@ -3083,6 +4429,23 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get settingsCopyLogEmpty => '暫無日志';
 
   @override
+  String get settingsExportLog => '匯出診斷日誌';
+
+  @override
+  String get settingsExportLogSubtitle => '將完整執行日誌儲存為 .log 或 .txt 檔案';
+
+  @override
+  String get settingsExportLogFormat => '選擇匯出格式';
+
+  @override
+  String settingsExportLogDone(String path) {
+    return '日誌已匯出：$path';
+  }
+
+  @override
+  String get settingsExportLogFailed => '匯出日誌失敗';
+
+  @override
   String get taskbarLyricsColorAuto => '自動';
 
   @override
@@ -3095,7 +4458,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get taskbarLyricsColorAccent => '強調色';
 
   @override
-  String get taskbarLyricsColorCustom => '自定義';
+  String get taskbarLyricsColorCustom => '自訂';
 
   @override
   String get taskbarLyricsMenuOpen => '打開 Flutify';
@@ -3104,10 +4467,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get taskbarLyricsMenuRefetch => '重新獲取歌詞';
 
   @override
-  String get taskbarLyricsMenuDisable => '關閉任務欄歌詞';
+  String get taskbarLyricsMenuDisable => '關閉工作列歌詞';
 
   @override
-  String get taskbarLyricsPreviewLine1 => '歌詞會在這里隨歌聲滾動';
+  String get taskbarLyricsPreviewLine1 => '歌詞會在這裡隨歌聲滾動';
 
   @override
   String get taskbarLyricsPreviewLine2 => '懸停即可切歌、暫停';
@@ -3122,7 +4485,21 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get settingsNormalize => '音量均衡';
 
   @override
-  String get settingsNormalizeSubtitle => '按 Spotify 提供的響度數據，把偏響的歌調低到一致的音量';
+  String get settingsNormalizeSubtitle => '按 Spotify 提供的響度資料，把偏響的歌調低到一致的音量';
+
+  @override
+  String get settingsVolumeGain => '音量增益';
+
+  @override
+  String get settingsVolumeGainSubtitle => '戴耳機覺得整體太響時打開，可以把輸出音量整體調低';
+
+  @override
+  String get settingsVolumeGainAmount => '增益大小';
+
+  @override
+  String settingsDecibels(String value) {
+    return '$value dB';
+  }
 
   @override
   String get settingsFade => '歌曲間淡入淡出';
@@ -3142,7 +4519,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get settingsStartPage => '啟動時打開';
 
   @override
-  String get settingsStartPageHome => '主頁';
+  String get settingsStartPageHome => '首頁';
 
   @override
   String get settingsStartPageLibrary => '音樂庫';
@@ -3154,7 +4531,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get settingsDefaultRepeat => '預設循環方式';
 
   @override
-  String get settingsDefaultRepeatSubtitle => '切換歌單、專輯等播放列表時預設生效的循環方式';
+  String get settingsDefaultRepeatSubtitle => '切換播放清單、專輯等播放列表時預設生效的循環方式';
 
   @override
   String get settingsRepeatOff => '不循環';
@@ -3172,19 +4549,35 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get settingsRememberWindowSubtitle => '下次啟動時還原；顯示器變化導致視窗不可見時回到螢幕中央';
 
   @override
+  String get settingsSpotifyLinks => '用 Flutify 開啟 Spotify 連結';
+
+  @override
+  String get settingsSpotifyLinksSubtitle =>
+      '在瀏覽器或其他程式中點開 spotify: 連結時直接在 Flutify 中播放';
+
+  @override
+  String settingsSpotifyLinksOther(String app) {
+    return '目前由 $app 開啟';
+  }
+
+  @override
+  String get settingsSpotifyLinksSystem =>
+      'Windows「預設應用程式」已為 spotify: 連結選擇其他程式，請在系統設定中改為 Flutify';
+
+  @override
   String get settingsConnectSection => 'Spotify Connect';
 
   @override
   String get settingsConnectEnabled => '啟用 Spotify Connect';
 
   @override
-  String get settingsConnectEnabledSubtitle => '顯示并遙控同一帳號在其他裝置上的播放';
+  String get settingsConnectEnabledSubtitle => '顯示并遙控同一帳戶在其他裝置上的播放';
 
   @override
   String get settingsConnectDeviceName => '裝置名稱';
 
   @override
-  String get settingsConnectDeviceNameSubtitle => '其他裝置的裝置列表里顯示的名字，留空使用預設名';
+  String get settingsConnectDeviceNameSubtitle => '其他裝置的裝置列表裡顯示的名字，留空使用預設名';
 
   @override
   String get settingsConnectUseDeviceName => '使用裝置名稱';
@@ -3194,7 +4587,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get settingsConnectReportOnLaunchSubtitle =>
-      '打開 Flutify 后即使還沒播放，也讓其他裝置看到 Flutify 上的當前歌曲（會接管正在空閑的播放會話）';
+      '打開 Flutify 後即使未播放，也讓其他裝置看到目前歌曲（會接管閒置的播放工作階段）';
 
   @override
   String get settingsRemoteLyricsLead => '遠程歌詞提前';
@@ -3235,7 +4628,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get settingsProxyManualSubtitle => '填寫 HTTP 代理的地址與端口';
 
   @override
-  String get settingsProxyServer => '代理服務器';
+  String get settingsProxyServer => '代理伺服器';
 
   @override
   String get settingsProxyHostHint => '127.0.0.1';
@@ -3280,13 +4673,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get settingsProxyFootnote =>
-      '僅支持 HTTP 代理（Clash、v2rayN 等的混合端口即可）。登入頁面始終跟隨系統代理設定。';
+      '僅支援 HTTP 代理（Clash、v2rayN 的混合埠即可）。手動代理可填使用者名稱 / 密碼，適合帶驗證的自建反代；登入頁始終跟隨系統代理。';
 
   @override
   String get settingsPrivacySection => '隱私';
 
   @override
-  String get settingsClearSearchHistory => '清除搜索記錄';
+  String get settingsClearSearchHistory => '清除搜尋記錄';
 
   @override
   String settingsSearchHistoryCount(int count) {
@@ -3294,22 +4687,68 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get settingsSearchHistoryEmpty => '沒有搜索記錄';
+  String get settingsSearchHistoryEmpty => '沒有搜尋記錄';
 
   @override
   String get settingsClearLyricsCache => '清除歌詞快取';
 
   @override
-  String get settingsClearLyricsCacheSubtitle => '清除后重新從 Spotify 獲取歌詞';
+  String get settingsClearLyricsCacheSubtitle => '清除後重新從 Spotify 獲取歌詞';
 
   @override
   String get settingsCleared => '已清除';
 
   @override
-  String get settingsAboutSection => '關于';
+  String get settingsAboutSection => '關於';
 
   @override
   String get settingsVersion => '版本';
+
+  @override
+  String get shortcutEditHint => '點擊鍵帽修改，按下新的組合鍵儲存；Esc 取消，Backspace 清除。';
+
+  @override
+  String get shortcutPressKeys => '請按下組合鍵…';
+
+  @override
+  String get shortcutNone => '未設定';
+
+  @override
+  String get shortcutNeedsModifier => '需要包含 Ctrl、Alt 或 Win，功能鍵（F1~F24）除外。';
+
+  @override
+  String get shortcutUnsupportedKey => '系統不支援將這個按鍵註冊為全域快速鍵，請換一個。';
+
+  @override
+  String shortcutConflict(String action) {
+    return '已被「$action」占用。';
+  }
+
+  @override
+  String get shortcutGlobalSection => '全域快速鍵';
+
+  @override
+  String get shortcutGlobalHint => '視窗不在前景時也能控制播放。';
+
+  @override
+  String shortcutGlobalFailed(String actions) {
+    return '以下全域快速鍵註冊失敗，可能被其他軟體占用：$actions';
+  }
+
+  @override
+  String get shortcutResetAll => '恢復預設';
+
+  @override
+  String get settingsCloseToTray => '關閉時最小化到系統匣';
+
+  @override
+  String get settingsCloseToTraySubtitle => '關閉視窗後繼續在系統匣執行，音樂不中斷。';
+
+  @override
+  String get trayShow => '顯示 Flutify';
+
+  @override
+  String get trayQuit => '結束';
 
   @override
   String get settingsShortcuts => '鍵盤快捷鍵';
@@ -3318,7 +4757,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get settingsLicenses => '開源許可';
 
   @override
-  String get shortcutPlayPause => '播放 / 暫停';
+  String get shortcutPlayPause => '播放/暫停';
 
   @override
   String get shortcutNext => '下一首';
@@ -3339,10 +4778,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get shortcutRepeat => '切換循環模式';
 
   @override
-  String get shortcutSearch => '搜索';
+  String get shortcutSearch => '搜尋';
 
   @override
-  String get shortcutBack => '后退';
+  String get shortcutBack => '返回';
 
   @override
   String get shortcutForward => '前進';
@@ -3357,22 +4796,22 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get shortcutExitImmersive => '退出全螢幕歌詞';
 
   @override
-  String get accountTitle => 'Spotify 帳號';
+  String get accountTitle => 'Spotify 帳戶';
 
   @override
-  String get accountSignedOutMessage => '登入后同步你的音樂庫';
+  String get accountSignedOutMessage => '登入後同步你的音樂庫';
 
   @override
   String get accountSignIn => '登入';
 
   @override
-  String get accountSignOut => '退出登入';
+  String get accountSignOut => '登出';
 
   @override
-  String get accountSignOutTitle => '退出登入？';
+  String get accountSignOutTitle => '登出？';
 
   @override
-  String get accountSignOutMessage => '將清除本機保存的登入資訊與媒體庫快取，退出后需重新登入才能播放和查看媒體庫。';
+  String get accountSignOutMessage => '將清除本機的登入資訊和音樂庫快取，登出後需重新登入。';
 
   @override
   String get accountSignOutConfirm => '退出';
@@ -3389,14 +4828,14 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get sleepTimerHour => '1 小時';
 
   @override
-  String get sleepTimerEndOfTrack => '本首結束時';
+  String get sleepTimerEndOfTrack => '歌曲播完時';
 
   @override
   String get sleepTimerOff => '關閉定時器';
 
   @override
   String sleepTimerRemaining(String time) {
-    return '睡眠定時器：剩余 $time';
+    return '睡眠定時器：剩餘 $time';
   }
 
   @override
@@ -3425,31 +4864,31 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get trackColumnAlbum => '專輯';
 
   @override
-  String get trackColumnAddedAt => '添加日期';
+  String get trackColumnAddedAt => '新增日期';
 
   @override
-  String get trackColumnDuration => '時長';
+  String get trackColumnDuration => '長度';
 
   @override
   String get trackSortBy => '排序方式';
 
   @override
-  String get trackSortCustom => '自定義順序';
+  String get trackSortCustom => '自訂順序';
 
   @override
   String get trackViewAs => '查看方式';
 
   @override
-  String get trackViewList => '列表';
+  String get trackViewList => '清單';
 
   @override
-  String get trackViewCompact => '緊湊';
+  String get trackViewCompact => '緊密';
 
   @override
-  String get trackSearchHint => '在歌單中搜索';
+  String get trackSearchHint => '在播放清單中搜尋';
 
   @override
-  String get trackSearchClose => '關閉搜索';
+  String get trackSearchClose => '關閉搜尋';
 
   @override
   String trackSearchNoResults(String query) {
@@ -3474,28 +4913,28 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get settingsGatewayDescription =>
-      '通過自建服務器連接 Spotify API、媒體和 Connect。瀏覽器登入仍使用 Spotify 原站；保存后新連接生效。';
+      '透過自建伺服器連接 Spotify API、媒體和 Connect。瀏覽器登入仍使用 Spotify 原站；儲存後新連接生效。';
 
   @override
   String get settingsGatewayUrl => '反代地址（包含路徑）';
 
   @override
-  String get settingsGatewayUser => '反代用戶名';
+  String get settingsGatewayUser => '反代使用者名';
 
   @override
   String get settingsGatewayPassword => '反代密碼';
 
   @override
-  String get settingsGatewayInvalid => '請填寫有效的 HTTPS 地址、單段路徑及用戶名和密碼。';
+  String get settingsGatewayInvalid => '請填寫有效的 HTTPS 地址、單段路徑及使用者名和密碼。';
 
   @override
-  String get settingsApply => '保存';
+  String get settingsApply => '儲存';
 
   @override
   String get settingsCacheLocation => '快取位置';
 
   @override
-  String get settingsAudioCacheLocation => '音頻快取位置';
+  String get settingsAudioCacheLocation => '音訊快取位置';
 
   @override
   String get settingsArtworkCacheLocation => '封面快取位置';
@@ -3504,24 +4943,24 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get settingsLyricsCacheLocation => '歌詞快取位置';
 
   @override
-  String get settingsCacheAppData => '應用數據目錄（AppData）';
+  String get settingsCacheAppData => '應用資料目錄（AppData）';
 
   @override
-  String get settingsCacheApplication => '安裝 / 便攜程序目錄';
+  String get settingsCacheApplication => '安裝 / 可攜式程式目錄';
 
   @override
-  String get settingsCacheCustom => '自定義目錄';
+  String get settingsCacheCustom => '自訂目錄';
 
   @override
   String get settingsClearAllCache => '清理所有快取';
 
   @override
   String get settingsClearAllCacheHelp =>
-      '清理音頻、封面、歌詞和瀏覽器臨時快取，保留登入、設定、收藏和播放記錄。正在播放或下載的音頻會保留。';
+      '清理音訊、封面、歌詞和瀏覽器暫存快取，保留登入、設定、收藏和播放記錄；正在播放或下載的音訊不受影響。';
 
   @override
   String get settingsCacheLocationHelp =>
-      '已有快取會遷移到新位置，校驗成功后刪除舊檔案。正在播放或下載的音頻將在釋放后繼續遷移。自定義位置使用所選目錄下的 FlutifyCache 資料夾。';
+      '已有快取會遷移到新位置，驗證成功後刪除舊檔案。正在播放或下載的音訊將在釋放後繼續遷移。自訂位置使用所選目錄下的 FlutifyCache 資料夾。';
 
   @override
   String settingsCacheMigrated(int files, int deferred, int failed) {
@@ -3553,14 +4992,14 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get settingsGatewayAutomaticHelp =>
-      '啟動、網路變化、回到應用及每 2 分鐘通過 Cloudflare 查詢出口國家/地區；遵循已選擇的系統或手動代理。查詢失敗保留當前狀態。';
+      '啟動、網路變化、回到應用及每 2 分鐘透過 Cloudflare 查詢出口國家 / 地區，遵循目前代理設定；查詢失敗則維持現狀。';
 
   @override
   String get settingsGatewayDirectCountries => '允許直連的國家/地區代碼';
 
   @override
   String get settingsGatewayDirectCountriesHelp =>
-      '可選，填寫兩位代碼，以逗號或空格分隔。留空：CN 開啟反代，其余直連；填寫后：僅列表內國家/地區直連，其余開啟反代。';
+      '可選，填兩位國家 / 地區代碼，用逗號或空格分隔。留空：僅 CN 開啟反代，其餘直連；填寫後：僅列表內直連，其餘開啟反代。';
 
   @override
   String get settingsGatewayCountriesInvalid => '請輸入兩位國家/地區代碼，例如 US、JP、HK。';
@@ -3602,7 +5041,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get settingsLyricsAutoTranslateSubtitle =>
-      '自動尋找已有譯文。中文譯詞依曲名、歌手優先查詢 QQ 音樂，缺失或不完整時查網易雲，啟用補全時最後查 LRCLIB；只採用不遺失已譯行的更完整版本。簡繁體跟隨介面。';
+      '自動尋找現有譯文：依曲名、歌手依序查 QQ 音樂、網易雲，啟用補全時最後查 LRCLIB；只採用不遺失已譯行的更完整版本，簡繁體跟隨介面。';
 
   @override
   String get settingsLyricsExcludeInterface => '不自動翻譯界面語言';
@@ -3623,6 +5062,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get settingsCanvasSubtitle => '播放時顯示官方短片；無 Canvas 或減少動態效果時顯示靜態封面。';
+
+  @override
+  String get settingsAppleMusicArtist => 'Apple Music 藝人影片';
+
+  @override
+  String get settingsAppleMusicArtistSubtitle =>
+      '優先播放可用的 Apple Music 藝人影片；否則保留 Spotify 原有照片。會向 Apple 傳送藝人名稱。';
 
   @override
   String get settingsLanguageZhHant => '繁體中文';
@@ -3646,13 +5092,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get loginSubtitle => '在 Spotify 官方登入頁面登入一次，\n其餘授權皆會自動完成';
 
   @override
-  String get loginTermsNotice => '以官方用戶端身分登入不符合 Spotify 服務條款，建議使用其他帳號。';
+  String get loginTermsNotice => '以官方用戶端身分登入不符合 Spotify 服務條款，建議使用其他帳戶。';
 
   @override
   String get loginPasswordPrivate => 'Flutify 不會接觸你的密碼';
 
   @override
-  String get loginOfficialPage => '使用 Spotify 官方頁面完成帳號登入';
+  String get loginOfficialPage => '使用 Spotify 官方頁面完成帳戶登入';
 
   @override
   String get loginRemoteDevices => '登入後可遙控你的其他 Spotify 裝置';
@@ -3690,7 +5136,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get webLoginPreparing => '正在取得播放憑證…';
 
   @override
-  String get webLoginAuthorizing => '正在完成帳號授權…';
+  String get webLoginAuthorizing => '正在完成帳戶授權…';
 
   @override
   String get webLoginFinishing => '正在完成登入…';
@@ -3699,8 +5145,68 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get webLoginBackgroundHint => '登入已完成，剩餘步驟會在背景自動進行';
 
   @override
-  String get webLoginGoogleHint =>
-      '使用 Google 註冊的帳號：請在此處使用「電子郵件 + 密碼」登入；若沒有密碼，可先到 Spotify 官網透過「忘記密碼」設定。';
+  String get webLoginSocialHint =>
+      '使用 Google 或 Apple 註冊的帳戶請用「電子郵件 + 密碼」登入；沒有密碼可先到 Spotify 官網透過「忘記密碼」設定。';
+
+  @override
+  String webLoginOldWebViewHint(String version) {
+    return '系統 WebView 版本較舊（Chrome $version），Apple 等第三方登入頁可能無法開啟。可以先用瀏覽器為 Spotify 帳戶設定密碼（用 Apple 隱藏了電子郵件的，填 Apple 產生的那個地址），再回到這裡用電子郵件 + 密碼登入；也可以在應用程式商店更新「Android System WebView」後再試。';
+  }
+
+  @override
+  String get webLoginSetPassword => '設定密碼';
+
+  @override
+  String get manualLoginEntry => '手動登入';
+
+  @override
+  String get manualLoginTitle => '手動登入';
+
+  @override
+  String get manualLoginIntro =>
+      '登入頁打不開或卡住時（例如車機內建的 WebView 太舊），可以在能正常登入的瀏覽器裡登入 open.spotify.com，再把名為 sp_dc 的 Cookie 複製到這裡。電腦或手機上的瀏覽器都可以。';
+
+  @override
+  String get manualLoginSteps =>
+      '電腦上的 Chrome / Edge：登入 open.spotify.com 後按 F12，開啟「應用程式」（Application）→「Cookie」→ https://open.spotify.com，找到 sp_dc，複製它的值。也可以直接貼上整段 Cookie，會自動取出 sp_dc。';
+
+  @override
+  String get manualLoginWarning =>
+      'sp_dc 相當於你的帳戶登入狀態，只貼到這裡，不要傳給任何人。在那個瀏覽器裡登出可能會讓它失效。';
+
+  @override
+  String get manualLoginSpDcLabel => 'sp_dc';
+
+  @override
+  String get manualLoginSpDcHint => '貼上 sp_dc 的值或整段 Cookie';
+
+  @override
+  String get manualLoginUaLabel => 'User-Agent（選填）';
+
+  @override
+  String get manualLoginUaHint =>
+      '在那個瀏覽器的主控台輸入 navigator.userAgent 複製結果；留空就用內建的';
+
+  @override
+  String get manualLoginSubmit => '登入';
+
+  @override
+  String get manualLoginInvalidSpDc => '沒找到有效的 sp_dc，請檢查貼上的內容';
+
+  @override
+  String get manualLoginInvalidUa => 'User-Agent 只能是一行英文字元';
+
+  @override
+  String get manualLoginRejected =>
+      'Spotify 不接受這個 sp_dc，可能已經過期或已登出，請在瀏覽器裡重新複製一次';
+
+  @override
+  String manualLoginFailed(String detail) {
+    return '登入沒有完成：$detail';
+  }
+
+  @override
+  String get webLoginPopupTitle => '登入';
 
   @override
   String get loginBrowserFallback => '無法自動開啟瀏覽器，登入連結已複製，請貼到瀏覽器中開啟';
@@ -3724,6 +5230,36 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get updatesTitle => '軟體更新';
 
   @override
+  String get updatesChannel => '更新通道';
+
+  @override
+  String get updatesChannelHint => '只會更新到實質版本號更高的版本，切換通道不會降級。';
+
+  @override
+  String get updatesChannelRelease => '正式版（穩定）';
+
+  @override
+  String get updatesChannelBeta => '測試版';
+
+  @override
+  String get updatesChannelSelfTest => '自測版（開發者自測）';
+
+  @override
+  String get updatesSelfTestWarningTitle => '切換到自測版？';
+
+  @override
+  String get updatesSelfTestWarning =>
+      '自測版由每次提交自動產生，未經任何驗證，可能無法啟動、遺失資料或損壞設定，請勿日常使用。版本只能升不能降：裝上自測版後，需等正式版版本號超過它才能回到正式版。';
+
+  @override
+  String get updatesSelfTestConfirm => '我是開發者，仍然切換';
+
+  @override
+  String updatesBuild(int build) {
+    return '實質版本號 $build';
+  }
+
+  @override
   String get updatesMode => '更新方式';
 
   @override
@@ -3736,7 +5272,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get updatesDisabled => '不檢查更新';
 
   @override
-  String get updatesHint => '自動檢查新版本與更新內容。自動模式在背景下載，完成後由你確認安裝，不會中斷播放。';
+  String get updatesHint => '自動檢查新版本。自動模式在背景下載，完成後由你確認安裝，不會中斷播放。';
 
   @override
   String get updatesCheck => '檢查更新';
@@ -3769,7 +5305,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get updatesReady => '更新已就緒';
 
   @override
-  String get updatesReadyHint => '更新套件已下載並通過驗證。安裝會關閉應用程式；也可以稍後從設定繼續。';
+  String get updatesReadyHint => '更新套件已下載並驗證通過。安裝會關閉應用程式，也可稍後在設定中繼續。';
 
   @override
   String get updatesAndroidHint => 'APK 已下載並通過驗證。確認後開啟系統安裝程式。';
@@ -3831,7 +5367,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get settingsAnimDebugFooter =>
-      '僅本次執行有效，重新啟動應用程式後自動恢復。用於定位卡頓：逐項關閉，看關掉哪一項後變流暢。';
+      '僅本次執行有效，重新啟動後恢復。用於定位卡頓：逐項關閉，看哪一項關掉後變流暢。';
 
   @override
   String get settingsAnimDebugResetAll => '全部恢復';
@@ -3873,32 +5409,682 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get settingsAnimDebugBackgroundSubtitle => '歌詞背景停在靜態畫面';
 
   @override
-  String get settingsFloatingLyricsClickThrough => '觸控穿透';
+  String get settingsExternalLyricsSection => '車機與狀態列歌詞';
 
   @override
-  String get settingsFloatingLyricsClickThroughSubtitle =>
-      '開啟後，觸控會交給下層遊戲；要移動歌詞窗，請先關閉此項再拖曳。';
+  String get settingsBluetoothLyrics => '藍牙歌詞';
 
   @override
-  String get settingsFloatingLyricsTransparent => '透明背景';
+  String get settingsBluetoothLyricsSubtitle =>
+      '連接藍牙音訊裝置時，標題顯示目前歌詞行，藝人與專輯顯示「歌名 - 藝人」，車機螢幕可逐句顯示歌詞';
 
   @override
-  String get settingsFloatingLyricsTransparentSubtitle => '隱藏深色底板，只保留歌詞文字。';
+  String get bluetoothLyricsOff => '關閉';
 
   @override
-  String get settingsFloatingLyricsColor => '歌詞顏色';
+  String get bluetoothLyricsCar => '車載裝置';
 
   @override
-  String get settingsFloatingLyricsAutoColorSubtitle =>
-      '自動模式使用白字與輕微陰影；不會讀取其他應用的畫面。';
+  String get bluetoothLyricsAll => '所有裝置';
 
   @override
-  String get settingsFlymeLyricsUnavailable =>
-      '狀態列歌詞僅適用於支援的魅族 Flyme 裝置；懸浮歌詞仍可單獨使用。';
+  String get settingsBluetoothLyricsTranslation => '附帶譯文';
 
   @override
-  String get settingsFloatingLyricsCustomColor => '自訂歌詞顏色';
+  String get settingsBluetoothLyricsTranslationSubtitle => '有譯文時標題顯示為「原文 / 譯文」';
 
   @override
-  String get settingsFloatingLyricsFontSize => '歌詞字號';
+  String get settingsBluetoothPermission => '允許識別藍牙裝置';
+
+  @override
+  String get settingsBluetoothPermissionSubtitle => '識別車載裝置需要「附近的裝置」權限';
+
+  @override
+  String get settingsBluetoothPermissionGrant => '授權';
+
+  @override
+  String get settingsBluetoothDevices => '已連接的藍牙裝置';
+
+  @override
+  String get settingsBluetoothDevicesEmpty => '目前沒有連接藍牙音訊裝置';
+
+  @override
+  String get bluetoothDeviceUnnamed => '未命名裝置';
+
+  @override
+  String get bluetoothDeviceCar => '已識別為車載裝置，自動顯示歌詞';
+
+  @override
+  String get bluetoothDeviceAll => '所有裝置模式下自動顯示歌詞';
+
+  @override
+  String get bluetoothDeviceManual => '在此裝置上也顯示歌詞';
+
+  @override
+  String get settingsFlymeLyrics => 'Flyme 狀態列歌詞';
+
+  @override
+  String get settingsFlymeLyricsSubtitle => '播放時在魅族 Flyme 的狀態列顯示目前歌詞行';
+
+  @override
+  String get audioOutputTitle => '本機音訊裝置';
+
+  @override
+  String get audioOutputSystemDefault => '系統預設裝置';
+
+  @override
+  String get audioOutputSelected => '正在輸出';
+
+  @override
+  String get audioOutputSystemSwitcher => '選擇輸出裝置';
+
+  @override
+  String get audioOutputSystemSwitcherSubtitle => '開啟系統輸出面板：手機揚聲器、藍牙、有線耳機';
+
+  @override
+  String get audioOutputSystemUnavailable => '此系統沒有可用的輸出切換面板';
+
+  @override
+  String get audioOutputWebViewNote => '目前由瀏覽器核心播放，暫不支援切換，使用系統預設裝置';
+
+  @override
+  String playbackEngineCurrent(String engine) {
+    return '目前播放引擎：$engine';
+  }
+
+  @override
+  String get playbackEngineLocal => '本機播放器';
+
+  @override
+  String get playbackEngineWebView => 'WebView（瀏覽器核心）';
+
+  @override
+  String get playbackEngineAndroid => 'Android 原生播放';
+
+  @override
+  String get backupTitle => '播放清單備份';
+
+  @override
+  String get backupFooter => '查看各帳戶的已按讚歌曲和播放清單，可勾選其中一部分一鍵匯入目前帳戶。';
+
+  @override
+  String get backupUnsyncedTitle => '同步本機播放清單到 Spotify';
+
+  @override
+  String backupUnsyncedSubtitle(int count) {
+    return '有 $count 個播放清單只儲存在本機，尚未寫入帳戶音樂庫';
+  }
+
+  @override
+  String get backupEnable => '啟用播放清單備份';
+
+  @override
+  String get backupEnableSubtitle => '自動備份本機帳戶，也可透過獨立 WebView 備份其他帳戶的收藏播放清單';
+
+  @override
+  String get backupAutoCurrent => '自動備份本機帳戶';
+
+  @override
+  String get backupAutoCurrentSubtitle => '收藏變動後立即儲存，不等定時備份';
+
+  @override
+  String get backupInterval => '備份頻率';
+
+  @override
+  String get backupIntervalSubtitle => '最短 20 分鐘，避免觸發伺服器限流';
+
+  @override
+  String backupIntervalMinutes(int minutes) {
+    return '$minutes 分鐘';
+  }
+
+  @override
+  String backupIntervalHours(int hours) {
+    return '$hours 小時';
+  }
+
+  @override
+  String backupIntervalDays(int days) {
+    return '$days 天';
+  }
+
+  @override
+  String get backupAddAccount => '新增要同步播放清單的帳戶';
+
+  @override
+  String get backupAddAccountSubtitle =>
+      '在獨立 WebView 中登入 open.spotify.com，讀取其收藏的播放清單';
+
+  @override
+  String get backupSyncToAccount => '一鍵同步已備份的播放清單到本帳戶';
+
+  @override
+  String get backupSyncToAccountSubtitle => '把已勾選帳戶的已按讚歌曲併入本帳戶，播放清單同步到本帳戶';
+
+  @override
+  String get backupNow => '立即備份全部帳戶';
+
+  @override
+  String get backupNowSubtitle => '擷取各帳戶最新收藏並儲存到本機';
+
+  @override
+  String backupAccountAdded(String title, String liked, String playlists) {
+    return '已備份帳戶「$title」（$liked，$playlists）';
+  }
+
+  @override
+  String backupAccountAddFailed(String error) {
+    return '新增備份帳戶失敗：$error';
+  }
+
+  @override
+  String backupSynced(String playlists, String liked) {
+    return '已同步 $playlists，併入 $liked';
+  }
+
+  @override
+  String backupImporting(String playlists) {
+    return '正在背景匯入 $playlists…';
+  }
+
+  @override
+  String backupImported(String playlists, String liked) {
+    return '已匯入 $playlists，併入 $liked';
+  }
+
+  @override
+  String get backupSavedAll => '已儲存全部帳戶的收藏播放清單';
+
+  @override
+  String backupSelectedHeader(int selected, int total) {
+    return '已儲存的播放清單（已選 $selected / $total）';
+  }
+
+  @override
+  String backupImportSelected(int count) {
+    return '匯入所選播放清單（$count）';
+  }
+
+  @override
+  String get backupBadgePrevious => '先前登入的帳戶';
+
+  @override
+  String get backupBadgeExternal => '外部備份帳戶';
+
+  @override
+  String backupAccountTitle(String title, String badge) {
+    return '$title（$badge）';
+  }
+
+  @override
+  String backupAccountSubtitle(String liked, String playlists) {
+    return '已儲存 $liked · $playlists';
+  }
+
+  @override
+  String get backupIncludeInSync => '參與一鍵同步';
+
+  @override
+  String get backupRemoveAccount => '移除該備份帳戶';
+
+  @override
+  String get backupExitMultiSelect => '結束多選';
+
+  @override
+  String get backupPickTracksImport => '選擇部分歌曲匯入';
+
+  @override
+  String get backupPickTracks => '多選收藏歌曲';
+
+  @override
+  String backupDialogImportTitle(String name) {
+    return '選擇要匯入的歌曲 · $name';
+  }
+
+  @override
+  String backupDialogPickTitle(String name) {
+    return '選擇要收藏的歌曲 · $name';
+  }
+
+  @override
+  String get backupDeselectAll => '取消全選';
+
+  @override
+  String backupSelectedCount(int selected, int total) {
+    return '已選 $selected / $total 首';
+  }
+
+  @override
+  String backupImportedAsPlaylist(String songs, String name) {
+    return '已將所選 $songs 匯入為播放清單「$name」';
+  }
+
+  @override
+  String backupImportAsPlaylist(int count) {
+    return '匯入為播放清單（$count）';
+  }
+
+  @override
+  String get backupImportAsPlaylistShort => '匯入為本帳戶播放清單';
+
+  @override
+  String backupLikedMerged(String songs, int added) {
+    return '已將 $songs 併入「已按讚的歌曲」（新增 $added 首）';
+  }
+
+  @override
+  String backupLikedSaved(String songs, int added) {
+    return '已收藏 $songs（新增 $added 首）';
+  }
+
+  @override
+  String backupMergeLiked(int count) {
+    return '併入已按讚歌曲（$count）';
+  }
+
+  @override
+  String get backupMergeLikedShort => '併入已按讚歌曲';
+
+  @override
+  String backupSaveSelected(int count) {
+    return '收藏所選歌曲（$count）';
+  }
+
+  @override
+  String get backupLoginTitle => '登入要備份的 Spotify 帳戶';
+
+  @override
+  String get playlistSyncTitle => '同步播放清單到 Spotify';
+
+  @override
+  String get playlistSyncIntro =>
+      '舊版本中收藏、建立或從備份匯入的播放清單只儲存在本機，官方用戶端和網頁版看不到。勾選後寫入目前帳戶：他人的播放清單加入音樂庫，本機播放清單在帳戶中建立同名播放清單。';
+
+  @override
+  String playlistSyncDone(int count) {
+    return '同步完成：$count 個播放清單已寫入帳戶。';
+  }
+
+  @override
+  String playlistSyncPartial(int done, int failed) {
+    return '同步完成：成功 $done 個，失敗 $failed 個，可重試。';
+  }
+
+  @override
+  String get playlistSyncAllDone => '所有播放清單都已同步到 Spotify。';
+
+  @override
+  String get playlistSyncRunning => '正在同步，請勿關閉此頁面…';
+
+  @override
+  String playlistSyncSelected(int count) {
+    return '已選 $count 個';
+  }
+
+  @override
+  String get playlistSyncStart => '開始同步';
+
+  @override
+  String playlistSyncCreate(String songs) {
+    return '在帳戶中建立播放清單（$songs）';
+  }
+
+  @override
+  String get playlistSyncAdd => '新增至音樂庫';
+
+  @override
+  String get playlistSyncStateRunning => '正在同步…';
+
+  @override
+  String get playlistSyncStateDone => '已同步';
+
+  @override
+  String playlistSyncStateFailed(String error) {
+    return '失敗：$error';
+  }
+
+  @override
+  String playlistSyncPromptTitle(int count) {
+    return '有 $count 個播放清單未同步到 Spotify';
+  }
+
+  @override
+  String get playlistSyncPromptBody =>
+      '舊版本中收藏、建立或從備份匯入的播放清單只儲存在本機，官方用戶端和網頁版看不到。現在收藏 / 取消收藏會同步到帳戶，之前遺留的播放清單可補同步。\n\n之後也可在「設定 → 儲存與備份 → 播放清單備份」找到入口。';
+
+  @override
+  String get playlistSyncPromptLater => '現在不要';
+
+  @override
+  String get playlistSyncPromptGo => '前往同步';
+
+  @override
+  String get playerCanvasPlay => '播放 Canvas';
+
+  @override
+  String get playerCanvasStop => '停止 Canvas';
+
+  @override
+  String playlistCount(int count) {
+    return '$count 個播放清單';
+  }
+
+  @override
+  String likedSongCount(int count) {
+    return '$count 首已按讚歌曲';
+  }
+
+  @override
+  String get authErrorSessionInvalidated => '登入已失效，請重新登入';
+
+  @override
+  String get authErrorSessionExpired => '登入已過期，請重新登入';
+
+  @override
+  String get authErrorNetwork => '無法連線到 Spotify，請檢查網路或代理';
+
+  @override
+  String authErrorFailed(String detail) {
+    return '登入失敗：$detail';
+  }
+
+  @override
+  String webLoginSaveSessionFailed(String detail) {
+    return '儲存 Web 工作階段失敗：$detail';
+  }
+
+  @override
+  String get webLoginSessionRejected =>
+      'Spotify 拒絕了這次登入（HTTP 401），請重試；反覆出現多半是代理或 VPN 出口被攔截。';
+
+  @override
+  String webLoginTlsIntercepted(String detail) {
+    return 'TLS 憑證驗證失敗，無法連線到 Spotify（$detail）。若有代理或安全軟體在攔截 HTTPS，請為其設定公用憑證，或先關閉。';
+  }
+
+  @override
+  String webLoginTokenPending(String detail) {
+    return 'Web token 暫時取得失敗（$detail），稍後會自動重試';
+  }
+
+  @override
+  String get webLoginPreparationFailed => 'WebView Cookie 清理失敗，請重試';
+
+  @override
+  String get radioFailed => '無法開始歌曲電台，請稍後再試';
+
+  @override
+  String startupFailed(String stage) {
+    return '啟動失敗：$stage';
+  }
+
+  @override
+  String startupTimeout(String stage) {
+    return '$stage 這一步等得太久了。應用程式仍在繼續嘗試，完成後會自動進入。';
+  }
+
+  @override
+  String get startupCopyHint => '請複製診斷資訊回報，然後關閉並重新開啟應用程式。';
+
+  @override
+  String get startupCopyDiagnostics => '複製診斷資訊';
+
+  @override
+  String get startupRestart => '重新啟動';
+
+  @override
+  String get startupRestartHint => '可以先點「重新啟動」再試一次；仍然不行的話，請複製診斷資訊回報。';
+
+  @override
+  String get hyperGlassPresetLarge => '通用大卡';
+
+  @override
+  String get hyperGlassPresetPurple => '著色紫';
+
+  @override
+  String get hyperGlassPresetBlue => '著色藍';
+
+  @override
+  String get hyperGlassPresetBionic => '仿生玻璃';
+
+  @override
+  String hyperGlassPreviewHint(String name) {
+    return '$name · 按住體驗折射高光';
+  }
+
+  @override
+  String get libraryErrorNotSignedIn => '未登入，無法同步到 Spotify 帳戶';
+
+  @override
+  String libraryErrorRead(String detail) {
+    return '讀取失敗：$detail';
+  }
+
+  @override
+  String libraryErrorWrite(String detail) {
+    return '同步失敗：$detail';
+  }
+
+  @override
+  String libraryErrorBadResponse(String detail) {
+    return 'Spotify 回傳的資料格式異常：$detail';
+  }
+
+  @override
+  String libraryErrorPartial(String detail) {
+    return '播放清單已建好，但寫入曲目失敗：$detail';
+  }
+
+  @override
+  String libraryErrorSaveToLibrary(String detail) {
+    return '加入音樂庫失敗：$detail';
+  }
+
+  @override
+  String libraryErrorCreatePlaylist(String detail) {
+    return '建立播放清單失敗：$detail';
+  }
+
+  @override
+  String libraryErrorAddNewToLibrary(String detail) {
+    return '播放清單已建好，但加入音樂庫失敗：$detail';
+  }
+
+  @override
+  String backupFailed(String detail) {
+    return '備份帳戶失敗：$detail';
+  }
+
+  @override
+  String backupAccountFailed(String title, String detail) {
+    return '帳戶「$title」備份失敗：$detail';
+  }
+
+  @override
+  String get creditsFailed => '無法載入製作人員資訊，請重試';
+
+  @override
+  String get lyricsShowTranslation => '譯文';
+
+  @override
+  String get lyricsShowPronunciation => '發音';
+
+  @override
+  String get lyricsOptions => '歌詞選項';
+
+  @override
+  String get lyricsSource => '歌詞來源';
+
+  @override
+  String get lyricsSourceAuto => '自動';
+
+  @override
+  String get lyricsSourceAutoSubtitle => '依設定中的來源優先順序';
+
+  @override
+  String get lyricsSourceSyllable => '逐字';
+
+  @override
+  String get lyricsSourceLine => '逐行';
+
+  @override
+  String get lyricsSourceUnsynced => '不隨播放捲動';
+
+  @override
+  String get lyricsSourceNone => '沒有這首歌的歌詞';
+
+  @override
+  String get lyricsSourceFailed => '查詢失敗';
+
+  @override
+  String get lyricsSourceInUse => '正在使用';
+
+  @override
+  String get lyricsRichFeatureTitle => 'Apple Music 逐句 / 逐字歌詞';
+
+  @override
+  String get lyricsRichFeatureSubtitle =>
+      '按需開啟逐句推進掃光、彈簧上浮、對唱排布、伴唱與多源富歌詞；關閉時使用經典歌詞';
+
+  @override
+  String get lyricsKaraokeTitle => '逐字卡拉 OK 與富動效';
+
+  @override
+  String get lyricsKaraokeSubtitle => '開啟逐字羽化掃光、彈簧上浮、對唱左右聲部與伴唱展開動效；關閉後以逐行模式顯示';
+
+  @override
+  String get lyricsPreferRichTitle => '優先取得逐字富歌詞';
+
+  @override
+  String get lyricsPreferRichSubtitle =>
+      '當首個來源僅傳回一般逐行歌詞時，自動繼續向 AMLL、QQ 音樂、網易雲與 LRCLIB 查詢逐字歌詞並平滑升級';
+
+  @override
+  String get lyricsAutoPronunciationTitle => '自動顯示發音與羅馬音';
+
+  @override
+  String get lyricsAutoPronunciationSubtitle =>
+      '當歌詞包含羅馬音、拼音等發音軌時預設顯示，並在缺少發音時嘗試從 QQ 音樂或網易雲補齊';
+
+  @override
+  String get lyricsAmllMirrorTitle => 'AMLL TTML 鏡像位址';
+
+  @override
+  String get lyricsAmllMirrorHint =>
+      '預設：第三方鏡像 amll-ttml-db.stevexmh.net，失敗時改用 GitHub';
+
+  @override
+  String get lyricsAmllMirrorSubtitle =>
+      '留空時曲目 ID 會送往第三方鏡像 amll-ttml-db.stevexmh.net（AMLL 作者在儲存庫說明中提供，中國大陸較易連線），失敗時改用 GitHub 原始儲存庫；也可填寫其他鏡像前綴或帶 trackId 佔位符的範本網址';
+
+  @override
+  String get lyricsAmllMirrorInvalid =>
+      '請輸入有效的 http:// 或 https:// 網址，留空可恢復預設來源';
+
+  @override
+  String get lyricsAmllMirrorReset => '恢復預設';
+
+  @override
+  String get settingsLyricsCacheTtl => '歌詞智慧快取期限';
+
+  @override
+  String get settingsLyricsCacheTtlSubtitle => '預設快取每首歌的歌詞，超過設定時間未播放將自動刪除';
+
+  @override
+  String settingsLyricsCacheTtlSubtitleWithCount(int count) {
+    return '預設快取每首歌的歌詞，逾時未播放自動刪除 · 已快取 $count 首';
+  }
+
+  @override
+  String settingsLyricsCacheTtlDays(int days) {
+    return '$days 天';
+  }
+
+  @override
+  String get settingsLyricsCacheTtlNever => '永不';
+
+  @override
+  String settingsClearLyricsCacheCount(int count) {
+    return '已快取 $count 首歌詞，清除後將重新取得';
+  }
+
+  @override
+  String get onboardingSkip => '略過';
+
+  @override
+  String get onboardingNext => '下一步';
+
+  @override
+  String get onboardingBack => '上一步';
+
+  @override
+  String get onboardingStart => '開始使用';
+
+  @override
+  String onboardingStepLabel(int current, int total) {
+    return '第 $current 步，共 $total 步';
+  }
+
+  @override
+  String get onboardingAppearanceTitle => '挑個順眼的外觀';
+
+  @override
+  String get onboardingAppearanceBody =>
+      '主題、材質和強調色隨時能在設定裡更換。柔光玻璃是仿 HyperOS 的霧面玻璃效果，仍在測試中。';
+
+  @override
+  String get onboardingConnectTitle => 'Spotify Connect';
+
+  @override
+  String get onboardingConnectBody =>
+      '開啟後，同一帳戶的手機、電腦和喇叭都能看到 Flutify，可以互相接力播放、遙控。';
+
+  @override
+  String get onboardingConnectStatus => '本機狀態';
+
+  @override
+  String get onboardingConnectOnline => '已出現在其他裝置的裝置清單裡';
+
+  @override
+  String get onboardingConnectPending => '正在加入裝置清單，請稍候';
+
+  @override
+  String get onboardingConnectOffline => '暫時連不上 Spotify，連上網路後會自動重試';
+
+  @override
+  String get onboardingConnectSignedOut => '登入後，本機就會出現在其他裝置的裝置清單裡';
+
+  @override
+  String get onboardingConnectOff => '已停用，其他裝置看不到本機';
+
+  @override
+  String get onboardingPlaybackTitle => '播放';
+
+  @override
+  String get onboardingPlaybackBody => '每次開啟時的循環方式、清單播完要不要接著播類似的歌曲，都在這裡決定。';
+
+  @override
+  String get onboardingLyricsTitle => '歌詞';
+
+  @override
+  String get onboardingLyricsBody =>
+      'Apple Music 豐富歌詞有逐字掃光和對唱排版，預設停用，想要可以在這裡開啟。歌詞的對齊、字號和來源順序也能先選好。';
+
+  @override
+  String get onboardingDeviceTitle => '這台裝置上的功能';
+
+  @override
+  String get onboardingDeviceBody => '以下功能只在這台裝置上提供，用不到就直接下一步。';
+
+  @override
+  String get onboardingDoneTitle => '都設定好了';
+
+  @override
+  String get onboardingDoneBody => '這些隨時都能在設定裡更改。想再看一次引導，可以在設定的「啟動」裡點「入門引導」。';
+
+  @override
+  String get settingsOnboarding => '入門引導';
+
+  @override
+  String get settingsOnboardingSubtitle => '重新進行一次首次使用時的設定引導';
 }

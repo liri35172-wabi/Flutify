@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:material_3_expressive/material_3_expressive.dart'
+    show M3EButtonStyle;
 import 'package:provider/provider.dart';
 
 import '../../../../l10n/l10n.dart';
@@ -6,19 +8,22 @@ import '../../../../models/app_preferences.dart';
 import '../../../../providers/appearance_provider.dart';
 import '../../../../providers/preferences_provider.dart';
 import '../../../../services/taskbar_lyrics/taskbar_lyrics_controls.dart';
+import '../../../widgets/app_button.dart';
 import '../widgets/custom_color_dialog.dart';
 import '../widgets/settings_section.dart';
 import '../widgets/settings_segmented.dart';
 import '../widgets/settings_slider_tile.dart';
 import '../widgets/taskbar_lyrics_preview.dart';
 
-/// 任务栏歌词（Windows）：开关、文字颜色（自动 / 白 / 黑 / 强调色 / 自定义）、不透明度，顶部带实时预览。
+/// Taskbar lyrics (Windows): switch, text color (auto / white / black /
+/// accent / custom), opacity, with a live preview at the top.
 ///
-/// 没有任务栏歌词能力（非 Windows、测试）时不显示整个分组。
+/// The whole group is hidden without taskbar lyrics support (non-Windows,
+/// tests).
 class TaskbarLyricsSection extends StatelessWidget {
   const TaskbarLyricsSection({super.key});
 
-  static bool _available(BuildContext context) {
+  static bool available(BuildContext context) {
     try {
       return context.read<TaskbarLyricsControls?>() != null;
     } on ProviderNotFoundException {
@@ -28,21 +33,8 @@ class TaskbarLyricsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!_available(context)) return const SizedBox.shrink();
-    final lyricsControls = context.read<TaskbarLyricsControls?>();
-    final isFlyme = lyricsControls?.isFlyme ?? false;
+    if (!available(context)) return const SizedBox.shrink();
     final l10n = context.l10n;
-    if (lyricsControls?.isAndroid == true && !isFlyme) {
-      return SettingsSection(
-        title: l10n.settingsTaskbarLyricsSection,
-        children: [
-          SettingsTile(
-            title: l10n.settingsTaskbarLyrics,
-            subtitle: l10n.settingsFlymeLyricsUnavailable,
-          ),
-        ],
-      );
-    }
     final provider = context.read<PreferencesProvider>();
     final prefs = context.select<PreferencesProvider, AppPreferences>(
       (p) => p.prefs,
@@ -50,33 +42,8 @@ class TaskbarLyricsSection extends StatelessWidget {
     void update(AppPreferences Function(AppPreferences p) change) =>
         provider.update(change(provider.prefs));
 
-    if (isFlyme) {
-      final locale = Localizations.localeOf(context);
-      final traditionalChinese =
-          locale.scriptCode?.toLowerCase() == 'hant' ||
-          const {'TW', 'HK', 'MO'}.contains(locale.countryCode?.toUpperCase());
-      final title = locale.languageCode == 'zh'
-          ? (traditionalChinese ? '魅族狀態列歌詞' : '魅族状态栏歌词')
-          : 'Flyme status-bar lyrics';
-      final subtitle = locale.languageCode == 'zh'
-          ? (traditionalChinese
-                ? '在魅族 Flyme 狀態列顯示 Flutify 正在播放的歌詞句。'
-                : '在魅族 Flyme 状态栏显示 Flutify 正在播放的歌词句。')
-          : 'Show Flutify’s current lyric line in the Meizu Flyme status bar.';
-      return SettingsSection(
-        title: title,
-        children: [
-          SettingsSwitchTile(
-            title: title,
-            subtitle: subtitle,
-            value: prefs.taskbarLyrics,
-            onChanged: (v) => update((p) => p.copyWith(taskbarLyrics: v)),
-          ),
-        ],
-      );
-    }
-
-    // 设置页预览跟随应用当前主题；实际任务栏仍由原生端跟随系统。
+    // The settings preview follows the app's current theme; the real taskbar
+    // still follows the system on the native side.
     final lightTaskbar = Theme.of(context).brightness == Brightness.light;
     final accent = context.select<AppearanceProvider, Color>((a) => a.accent);
     final color = switch (prefs.taskbarLyricsColor) {
@@ -101,6 +68,7 @@ class TaskbarLyricsSection extends StatelessWidget {
               opacity: prefs.taskbarLyricsOpacity / 100,
               lightTaskbar: lightTaskbar,
               fontScale: prefs.taskbarLyricsFontScale / 100,
+              karaoke: prefs.richLyricsEnabled && prefs.lyricsKaraoke,
             ),
           ),
         ),
@@ -138,12 +106,13 @@ class TaskbarLyricsSection extends StatelessWidget {
                     context,
                     initial: Color(prefs.taskbarLyricsCustomColor),
                   );
-                  if (picked != null)
+                  if (picked != null) {
                     update(
                       (p) => p.copyWith(
                         taskbarLyricsCustomColor: picked.toARGB32(),
                       ),
                     );
+                  }
                 },
               ),
             ),
@@ -176,7 +145,8 @@ class TaskbarLyricsSection extends StatelessWidget {
     );
   }
 
-  /// 与原生一致：深色任务栏用强调色的亮色调，浅色任务栏用暗色调。
+  /// Same as native: a dark taskbar uses a light tint of the accent, a light
+  /// taskbar a dark shade.
   static Color _accentFor(
     BuildContext context,
     Color accent,
@@ -190,7 +160,7 @@ class TaskbarLyricsSection extends StatelessWidget {
   }
 }
 
-/// 当前自定义色的圆点 + 「更改」。
+/// A dot of the current custom color + "Change".
 class _ColorButton extends StatelessWidget {
   final Color color;
   final String label;
@@ -205,7 +175,8 @@ class _ColorButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return TextButton.icon(
+    return AppButton.icon(
+      style: M3EButtonStyle.text,
       onPressed: onTap,
       icon: Container(
         width: 20,

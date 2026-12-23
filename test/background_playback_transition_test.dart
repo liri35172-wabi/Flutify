@@ -160,7 +160,7 @@ void main() {
     source = _DelayedSource();
     playback = PlaybackProvider(
       audio,
-      await StorageService.init(),
+      (await StorageService.init()).playback,
       audioLoader: source,
     );
     handler = FlutifyAudioHandler();

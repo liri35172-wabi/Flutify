@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutify_app/core/utils/artwork_palette.dart';
 import 'package:flutify_app/main.dart';
 import 'package:flutify_app/models/album.dart';
@@ -68,7 +69,7 @@ Future<PlaybackProvider> _pumpPlaying(
       storageService: storage,
       audioEngine: audio,
       emePlayer: EmePlayer(),
-      spotifyApiService: FakeSpotifyApiService(storage),
+      spotifyApiService: FakeSpotifyApiService(storage.auth),
       trackAudioLoader: FakeTrackAudioSource(),
     ),
   );
@@ -95,13 +96,15 @@ Future<PlaybackProvider> _pumpPlaying(
 
 Future<void> _openPlayer(WidgetTester tester, _Player player) async {
   if (player != _Player.immersive) {
-    FullPlayerSheet.show(tester.element(find.byType(MainShell)));
+    unawaited(FullPlayerSheet.show(tester.element(find.byType(MainShell))));
     await _settle(tester);
   }
   if (player != _Player.full) {
-    ImmersiveLyricsScreen.open(
-      tester.element(
-        find.byType(player == _Player.stacked ? FullPlayerSheet : MainShell),
+    unawaited(
+      ImmersiveLyricsScreen.open(
+        tester.element(
+          find.byType(player == _Player.stacked ? FullPlayerSheet : MainShell),
+        ),
       ),
     );
     await _settle(tester);
@@ -164,7 +167,7 @@ void main() {
             await _openPlayer(tester, player);
             await _openMenu(tester, player);
             await tester.tap(
-              find.text(destination == 'album' ? '前往专辑' : '前往艺人'),
+              find.text(destination == 'album' ? '转至专辑' : '转至艺人'),
             );
             await _settle(tester);
             if (destination == 'guest artist') {
@@ -255,14 +258,14 @@ void main() {
         expect(playerRoute.isCurrent, isTrue);
 
         await _openMenu(tester, player);
-        await tester.tap(find.text('前往艺人'));
+        await tester.tap(find.text('转至艺人'));
         await _settle(tester);
         root.pop(); // Cancel the multi-artist picker.
         await _settle(tester);
         expect(playerRoute.isCurrent, isTrue);
 
         await _openMenu(tester, player);
-        await tester.tap(find.text('添加到播放队列'));
+        await tester.tap(find.text('加入播放队列'));
         await _settle(tester);
         expect(playback.userQueue, hasLength(1));
         expect(playerRoute.isCurrent, isTrue);
@@ -272,4 +275,25 @@ void main() {
       });
     }
   }
+
+  testWidgets('手机上播放页完全展开后不再画下面的主界面，收回时主界面照常露出', (tester) async {
+    await _pumpPlaying(tester, TargetPlatform.android);
+    await _openPlayer(tester, _Player.full);
+    // Expansion settled: the route is opaque, and the main UI (top bar blur,
+    // floating bottom bar glass) no longer paints along every frame
+    expect(find.byType(MainShell), findsNothing);
+    expect(find.byType(MainShell, skipOffstage: false), findsOneWidget);
+
+    unawaited(Navigator.maybePop(tester.element(find.byType(FullPlayerSheet))));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    // While collapsing, the main UI and mini bar must show through
+    expect(find.byType(MainShell), findsOneWidget);
+    expect(find.byType(FullPlayerSheet), findsOneWidget);
+    await _settle(tester);
+    expect(find.byType(FullPlayerSheet), findsNothing);
+    expect(find.byType(MainShell), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _unmount(tester);
+  });
 }

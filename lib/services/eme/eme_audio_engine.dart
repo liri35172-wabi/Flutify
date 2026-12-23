@@ -9,17 +9,21 @@ import '../protocol/progressive_download.dart';
 import 'eme_player.dart';
 import 'fairplay.dart';
 
-/// EME 音频引擎：用隐藏 WebView2（Widevine + HLS.js）播放 DRM 加密曲目。
+/// EME audio engine: plays DRM-encrypted tracks in a hidden WebView2
+/// (Widevine + HLS.js).
 ///
-/// 把 [EmePlayer] 适配成 [AudioEngine]（just_audio 语义），供 PlaybackProvider 统一调用。
-/// 密钥反代（licensePoster / certFetcher）由装配层注入（依赖 Web token）。
-class EmeAudioEngine implements AudioEngine {
+/// Adapts [EmePlayer] to [AudioEngine] (just_audio semantics) so
+/// PlaybackProvider can call it uniformly. The license proxy (licensePoster /
+/// certFetcher) is injected by the wiring layer (it depends on the Web
+/// token).
+class EmeAudioEngine implements AudioEngine, PositionSyncable {
   final EmePlayer _player;
 
-  /// license 反代：把 CDM 的 license 请求体 POST 到 Spotify，返回响应。
+  /// License proxy: POSTs the CDM's license request body to Spotify and
+  /// returns the response.
   final Future<Uint8List> Function(Uint8List request) _licensePoster;
 
-  /// 取 Widevine application-certificate。
+  /// Fetches the Widevine application certificate.
   final Future<Uint8List> Function() _certFetcher;
 
   /// Expensive desktop WebView startup happens only when DRM playback is used.
@@ -27,26 +31,30 @@ class EmeAudioEngine implements AudioEngine {
   Future<void>? _initializing;
 
   EmeAudioEngine({
-    required EmePlayer player,
-    required Future<Uint8List> Function(Uint8List request) licensePoster,
-    required Future<Uint8List> Function() certFetcher,
-    Future<void> Function()? initialize,
-  }) : _player = player,
-       _licensePoster = licensePoster,
-       _certFetcher = certFetcher,
-       _initialize = initialize {
-    _player.positionStream.listen((p) {
-      _position = p;
-      _positionController.add(p);
-    });
-    _player.durationStream.listen((d) {
-      _duration = d;
-      _durationController.add(d);
-    });
-    _player.stateStream.listen(_onState);
+    required this._player,
+    required this._licensePoster,
+    required this._certFetcher,
+    this._initialize,
+  }) {
+    _subs.addAll([
+      _player.positionStream.listen((p) {
+        if (_disposed) return;
+        _position = p;
+        _positionController.add(p);
+      }),
+      _player.durationStream.listen((d) {
+        if (_disposed) return;
+        _duration = d;
+        _durationController.add(d);
+      }),
+      _player.stateStream.listen(_onState),
+    ]);
   }
 
-  // ---- 状态 ----
+  final List<StreamSubscription<dynamic>> _subs = [];
+  Future<void> _loading = Future.value();
+
+  // ---- state ----
   final _positionController = StreamController<Duration>.broadcast();
   final _durationController = StreamController<Duration?>.broadcast();
   final _stateController = StreamController<PlayerState>.broadcast();
@@ -79,9 +87,12 @@ class EmeAudioEngine implements AudioEngine {
         _playing = false;
         _processing = ProcessingState.completed;
       case EmePlayerState.error:
-        // 状态事件是异步投递的：error 发出后、送达前若已开播下一首（[EmePlayer.play]
-        // 清空了 lastError），这条就是上一首的残留——丢弃，别把正在加载的新曲目标成失败。
-        // （EmePlayer 侧已按代次过滤反代失败与页面事件，这里兜住投递间隙。）
+        // State events are delivered asynchronously: if the next track already
+        // started after the error was emitted but before it arrived
+        // ([EmePlayer.play] cleared lastError), this one is left over from the
+        // previous track. Drop it, so the new track being loaded isn't marked
+        // as failed. (EmePlayer already filters proxy failures and page events
+        // by generation; this covers the delivery gap.)
         final err = _player.lastError;
         if (err == null) {
           debugPrint('[eme] 忽略上一首残留 error 状态（lastError 已随换歌清空）');
@@ -90,9 +101,11 @@ class EmeAudioEngine implements AudioEngine {
         _playing = false;
         _processing = ProcessingState.idle;
         if (_hasSource) {
-          // 运行期错误（license / HLS fatal 等，在 play 返回后才暴露）：
-          // 带上 [_player.lastError] 的原因上报给 PlaybackProvider 转成用户可见提示，
-          // 并把 _hasSource 复位，让上层知道要重试必须重新整载
+          // Runtime errors (license / HLS fatal etc., surfacing only after play
+          // returns): report them with the cause from [_player.lastError] to
+          // PlaybackProvider, which turns them into a user-visible message, and
+          // reset _hasSource so the layer above knows a retry needs a full
+          // reload
           _hasSource = false;
           _errorController.add(err);
         }
@@ -127,46 +140,61 @@ class EmeAudioEngine implements AudioEngine {
     EmeTrackContent content, {
     Duration? initialPosition,
     bool autoplay = true,
-  }) async {
+  }) {
     final generation = ++_loadGeneration;
     _intentRevision++;
     _wantsPlay = autoplay;
     _hasSource = false;
     _processing = ProcessingState.loading;
     _emit();
-    try {
-      await (_initializing ??= _initialize?.call() ?? Future.value());
-    } catch (_) {
-      _initializing = null;
-      if (_disposed || generation != _loadGeneration) return;
-      _processing = ProcessingState.idle;
-      _emit();
-      rethrow;
-    }
-    if (_disposed || generation != _loadGeneration) return;
-    await _player.setVolume(_volume);
-    if (_disposed || generation != _loadGeneration) return;
-    // macOS / iOS：WKWebView 无 Widevine，只能走 FairPlay（见 EmePlayer.play / fairplay.dart）。
-    // licensePoster/certFetcher 的 fairplay 端点选择由 license 客户端同步按平台默认，
-    // 两端（本地页 keySystem 切换与反代端点切换）必须保持同一判定，否则端点与 CDM 错配。
-    final fairPlay = useFairPlay;
-    if (fairPlay)
-      debugPrint('[eme] WKWebView：启用 FairPlay 全曲播放链路（com.apple.fps）');
-    await _player.play(
-      m4a: File(content.m4aPath),
-      m3u8: content.m3u8,
-      licensePoster: _licensePoster,
-      certFetcher: _certFetcher,
-      fairPlay: fairPlay,
-      fairPlayFileId: content.fileIdHex,
-      autoplay: _wantsPlay,
-      initialPosition: initialPosition,
-    );
-    if (_disposed || generation != _loadGeneration) return;
-    _hasSource = true;
+    bool current() => !_disposed && generation == _loadGeneration;
+    final initFuture = (_initializing ??=
+        _initialize?.call() ?? Future.value());
+    // The loopback server has only one active playlist and audio slot, so
+    // track changes are serialized to keep old requests from overwriting the
+    // new track's state.
+    final loading = _loading.then((_) async {
+      if (!current()) return;
+      try {
+        await initFuture;
+      } catch (_) {
+        if (identical(_initializing, initFuture)) _initializing = null;
+        if (!current()) return;
+        _processing = ProcessingState.idle;
+        _emit();
+        rethrow;
+      }
+      if (!current()) return;
+      await _player.setVolume(_volume);
+      if (!current()) return;
+      // macOS / iOS: WKWebView has no Widevine, so only FairPlay works (see
+      // EmePlayer.play / fairplay.dart). The license client picks the fairplay
+      // endpoints for licensePoster/certFetcher by the same platform default;
+      // both sides (the local page's keySystem switch and the proxy endpoint
+      // switch) must make the same call, or the endpoints won't match the CDM.
+      final fairPlay = useFairPlay;
+      if (fairPlay) {
+        debugPrint('[eme] WKWebView：启用 FairPlay 全曲播放链路（com.apple.fps）');
+      }
+      await _player.play(
+        m4a: File(content.m4aPath),
+        m3u8: content.m3u8,
+        licensePoster: _licensePoster,
+        certFetcher: _certFetcher,
+        fairPlay: fairPlay,
+        fairPlayFileId: content.fileIdHex,
+        autoplay: _wantsPlay,
+        initialPosition: initialPosition,
+      );
+      if (!current()) return;
+      _hasSource = true;
+    });
+    _loading = loading.catchError((Object _) {});
+    return loading;
   }
 
-  // just_audio 路径在 EME 引擎上不可用（路由层保证不调用）
+  // The just_audio path isn't available on the EME engine (the routing layer
+  // guarantees it's never called)
   @override
   Future<void> playFile(
     String path, {
@@ -205,6 +233,9 @@ class EmeAudioEngine implements AudioEngine {
   Future<void> seek(Duration position) => _player.seek(position);
 
   @override
+  Future<void> syncPosition() => _player.syncPosition();
+
+  @override
   Future<void> setVolume(double volume) {
     _volume = volume.clamp(0.0, 1.0);
     return _player.setVolume(_volume);
@@ -228,6 +259,14 @@ class EmeAudioEngine implements AudioEngine {
     _disposed = true;
     _loadGeneration++;
     _intentRevision++;
+    for (final sub in _subs) {
+      unawaited(sub.cancel());
+    }
+    _subs.clear();
     _player.dispose();
+    unawaited(_positionController.close());
+    unawaited(_durationController.close());
+    unawaited(_stateController.close());
+    unawaited(_errorController.close());
   }
 }

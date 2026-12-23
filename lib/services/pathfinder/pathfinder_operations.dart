@@ -1,8 +1,11 @@
-/// GraphQL Pathfinder 持久化查询（persisted query）。
+/// GraphQL Pathfinder persisted queries.
 ///
-/// 服务端按 sha256Hash 匹配查询文档，客户端只传操作名、变量与哈希。
-/// 哈希取自官方桌面版 1.3.1.234 的 xpui.spa（完整清单：SpotifyApi/analysis-data/desktop/gql_ops_1.3.1.234.txt），
-/// 桌面版升级后若返回 PersistedQueryNotFound，需要按新版本重新提取。
+/// The server matches the query document by sha256Hash; the client only sends
+/// the operation name, variables and hash.
+/// Hashes are taken from xpui.spa of official desktop 1.3.1.234 (full list:
+/// SpotifyApi/analysis-data/desktop/gql_ops_1.3.1.234.txt); if the server
+/// returns PersistedQueryNotFound after a desktop update, they need to be
+/// re-extracted from the new version.
 class PathfinderOperation {
   final String name;
   final String sha256Hash;
@@ -47,12 +50,75 @@ class PathfinderOperation {
     '383de00240775c39a6afe0b1055dc562b2a3930894201f9762f3fc32a74971c7',
   );
 
-  /// 「查看制作人员」弹窗：按角色分组的参与者与版权来源。
+  /// Playlists offered by "Add to playlist": playlists and folders the current
+  /// account can edit, marking whether the given track is already in each.
+  /// These two hashes come from open.spotify.com's web-player.632a438d.js
+  /// (these requests use the web player identity).
+  static const editablePlaylists = PathfinderOperation(
+    'editablePlaylists',
+    'd5c4b8096437dcc2ac9528c91dfcd299e35b747cda2f8f75d28f41f49c5092ba',
+  );
+
+  /// Adds tracks to a playlist (mutation; same document as removeFromPlaylist /
+  /// moveItemsInPlaylist).
+  static const addToPlaylist = PathfinderOperation(
+    'addToPlaylist',
+    'b907ad6b088d5bf7680fa81198996d58398c2d55dfcdf59fcc959e0be98a418a',
+  );
+
+  /// "Show credits" dialog: contributors grouped by role plus copyright sources
+  /// (from open.spotify.com xpui-root-dialogs).
   static const queryTrackCreditsGroupedModal = PathfinderOperation(
     'queryTrackCreditsGroupedModal',
-    'f135fb9be58a72d041ab5d214d817021a272405d883860468e2627afb01a3ca9',
+    '5c109593bca8ea4cb28104e178820ff035418fb4694d34d10c89cc755fe64694',
+  );
+
+  /// "Liked Songs" paging (same query as open.spotify.com; doesn't depend on
+  /// username).
+  static const fetchLibraryTracks = PathfinderOperation(
+    'fetchLibraryTracks',
+    '087278b20b743578a6262c2b0b4bcd20d879c503cc359a2285baf083ef944240',
+  );
+
+  /// Current account profile and username (same query as open.spotify.com;
+  /// doesn't depend on the AP or /v1/me).
+  static const profileAttributes = PathfinderOperation(
+    'profileAttributes',
+    '08ffb4730af3746e04a8301396f20875dbbce10c75243803091a9274eacc8ac0',
+  );
+
+  /// Adds to the library (like tracks / save albums / follow artists; same
+  /// mutation as open.spotify.com).
+  static const addToLibrary = PathfinderOperation(
+    'addToLibrary',
+    '896ebcb47815681340860d121cb5d494e157e2a78d3950385cd54e0393c67148',
+  );
+
+  /// Removes from the library (unlike / unsave / unfollow; same mutation as
+  /// open.spotify.com).
+  static const removeFromLibrary = PathfinderOperation(
+    'removeFromLibrary',
+    '896ebcb47815681340860d121cb5d494e157e2a78d3950385cd54e0393c67148',
+  );
+
+  /// Entity vertical video feed (the "Watch" entry on artist / album / playlist
+  /// pages, captured from desktop web 1.3.9): variables watchFeedUri =
+  /// `spotify:watch-feed:{artist|album|playlist}:<id>`, offset, limit.
+  /// Only entity feeds are accepted; `discovery-feed` (#tags) is rejected by
+  /// the server as the wrong type.
+  static const watchFeedEntity = PathfinderOperation(
+    'watchFeedEntity',
+    'd1a805f815ee0c20281330317d8c00c8fce9026686a86c38bc700ccaefb9ac5c',
+  );
+
+  /// Discovery feed (the "Discover something new" #tag vertical feed, from
+  /// open.spotify.com dwp-watch-feed-view-container).
+  static const watchFeedView = PathfinderOperation(
+    'watchFeedView',
+    'ce10864fccc53ca77c422143ee027bacf220f9d714e27ec592905334079ad743',
   );
 }
 
-/// 桌面版在 home / browse 类查询中声明的终端类型（xpui 中 IntegrationDesktop）。
+/// End-user integration type the desktop client declares in home / browse
+/// queries (IntegrationDesktop in xpui).
 const String kDesktopEndUserIntegration = 'INTEGRATION_DESKTOP';

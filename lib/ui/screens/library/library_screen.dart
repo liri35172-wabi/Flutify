@@ -1,28 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/theme/flutify_tokens.dart';
-import '../../../core/theme/md3e_shapes.dart';
 import '../../../core/utils/pinyin_sort.dart';
 import '../../../l10n/l10n.dart';
 import '../../../models/album.dart';
+import '../../../models/app_preferences.dart';
 import '../../../models/artist.dart';
 import '../../../models/playlist.dart';
 import '../../../providers/library_provider.dart';
+import '../../../providers/preferences_provider.dart';
+import '../../../theme/flutify_tokens.dart';
+import '../../../theme/md3e_shapes.dart';
 import '../../navigation/app_routes.dart';
 import '../../widgets/cover_image.dart';
 import '../../widgets/create_playlist_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/filter_pill.dart';
+import '../../widgets/menu/desktop_menu.dart';
 import '../../widgets/user_avatar.dart';
-
-import 'package:flutify_app/ui/widgets/control_tooltip.dart';
 
 enum _LibraryFilter { playlists, artists, albums }
 
-enum _LibrarySort { recent, alphabetical }
-
-/// 媒体库条目的统一视图模型（歌单 / 艺人 / 专辑）。
+/// Unified view model for library items (playlists / artists / albums).
 class _LibraryItem {
   final String id;
   final String title;
@@ -45,7 +44,8 @@ class _LibraryItem {
   });
 }
 
-/// Your Library：筛选、排序、列表/网格切换、库内搜索与新建歌单。
+/// Your Library: filters, sorting, list/grid toggle, in-library search, and
+/// creating playlists.
 class LibraryScreen extends StatefulWidget {
   final VoidCallback onOpenSettings;
 
@@ -57,7 +57,10 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen> {
   _LibraryFilter? _filter;
-  _LibrarySort _sort = _LibrarySort.recent;
+
+  /// Without a PreferencesProvider (some tests), sorting is only remembered
+  /// in memory.
+  LibrarySort _unsavedSort = LibrarySort.recent;
   bool _isGridView = false;
   bool _searching = false;
   final TextEditingController _queryController = TextEditingController();
@@ -80,11 +83,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
     AppRoutes.openPlaylist(context, library.createPlaylist(name));
   }
 
+  void _setSort(LibrarySort sort) {
+    final prefs = context.read<PreferencesProvider?>();
+    if (prefs == null) return setState(() => _unsavedSort = sort);
+    prefs.update(prefs.prefs.copyWith(librarySort: sort));
+  }
+
   List<_LibraryItem> _buildItems(
     List<SpotifyPlaylist> playlists,
     List<SpotifyArtist> artists,
     List<SpotifyAlbum> albums,
     int likedCount,
+    LibrarySort sort,
   ) {
     final library = context.read<LibraryProvider>();
     final l10n = context.l10n;
@@ -157,7 +167,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               )
               .toList();
 
-    if (_sort == _LibrarySort.alphabetical) {
+    if (sort == LibrarySort.alphabetical) {
       final pinned = result.where((i) => i.pinned);
       final rest = result.where((i) => !i.pinned).toList()
         ..sort((a, b) => compareByPinyin(a.title, b.title));
@@ -183,23 +193,32 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final likedCount = context.select<LibraryProvider, int>(
       (l) => l.likedTracks.length,
     );
-    final items = _buildItems(playlists, artists, albums, likedCount);
+    final sort =
+        context.select<PreferencesProvider?, LibrarySort?>(
+          (p) => p?.prefs.librarySort,
+        ) ??
+        _unsavedSort;
+    final items = _buildItems(playlists, artists, albums, likedCount, sort);
 
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            // 顶栏
+            // Top bar
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
               child: Row(
                 children: [
-                  MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    child: GestureDetector(
-                      onTap: widget.onOpenSettings,
-                      child: const UserAvatar(size: 36),
+                  Semantics(
+                    button: true,
+                    label: l10n.commonSettings,
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: GestureDetector(
+                        onTap: widget.onOpenSettings,
+                        child: const UserAvatar(size: 36),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -221,42 +240,32 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         : Text(
                             l10n.navLibrary,
                             style: theme.textTheme.headlineSmall?.copyWith(
-                              fontWeight: FontWeight.w900,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                   ),
-                  ControlTooltip(
-                    message: _searching
+                  IconButton(
+                    icon: Icon(
+                      _searching ? Icons.close_rounded : Icons.search_rounded,
+                    ),
+                    tooltip: _searching
                         ? l10n.libraryCloseSearch
                         : l10n.librarySearchHint,
-                    placement: ControlTooltipPlacement.below,
-                    hitboxSize: 40,
-                    child: IconButton(
-                      icon: Icon(
-                        _searching ? Icons.close_rounded : Icons.search_rounded,
-                      ),
-
-                      onPressed: () => setState(() {
-                        _searching = !_searching;
-                        if (!_searching) _queryController.clear();
-                      }),
-                    ),
+                    onPressed: () => setState(() {
+                      _searching = !_searching;
+                      if (!_searching) _queryController.clear();
+                    }),
                   ),
-                  ControlTooltip(
-                    message: l10n.libraryCreatePlaylist,
-                    placement: ControlTooltipPlacement.below,
-                    hitboxSize: 40,
-                    child: IconButton(
-                      icon: const Icon(Icons.add_rounded),
-
-                      onPressed: _createPlaylist,
-                    ),
+                  IconButton(
+                    icon: const Icon(Icons.add_rounded),
+                    tooltip: l10n.libraryCreatePlaylist,
+                    onPressed: _createPlaylist,
                   ),
                 ],
               ),
             ),
 
-            // 筛选药丸（再次点击取消筛选）
+            // Filter pills (tap again to clear the filter)
             SizedBox(
               height: 40,
               child: ListView(
@@ -266,15 +275,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   if (_filter != null)
                     Padding(
                       padding: const EdgeInsets.only(right: 8.0),
-                      child: ControlTooltip(
-                        message: l10n.libraryClearFilter,
-                        placement: ControlTooltipPlacement.below,
-                        hitboxSize: 40,
-                        child: IconButton.filledTonal(
-                          icon: const Icon(Icons.close_rounded, size: 18),
-
-                          onPressed: () => setState(() => _filter = null),
-                        ),
+                      child: IconButton.filledTonal(
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        tooltip: l10n.libraryClearFilter,
+                        onPressed: () => setState(() => _filter = null),
                       ),
                     ),
                   for (final f in _LibraryFilter.values)
@@ -296,21 +300,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ),
             ),
 
-            // 排序与视图切换
+            // Sorting and view toggle
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
               child: Row(
                 children: [
-                  PopupMenuButton<_LibrarySort>(
-                    initialValue: _sort,
-                    onSelected: (s) => setState(() => _sort = s),
+                  FlutifyPopupMenuButton<LibrarySort>(
+                    initialValue: sort,
+                    onSelected: _setSort,
                     itemBuilder: (_) => [
                       PopupMenuItem(
-                        value: _LibrarySort.recent,
+                        value: LibrarySort.recent,
                         child: Text(l10n.librarySortRecent),
                       ),
                       PopupMenuItem(
-                        value: _LibrarySort.alphabetical,
+                        value: LibrarySort.alphabetical,
                         child: Text(l10n.librarySortAlphabetical),
                       ),
                     ],
@@ -326,12 +330,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            _sort == _LibrarySort.recent
+                            sort == LibrarySort.recent
                                 ? l10n.librarySortRecent
                                 : l10n.librarySortAlphabetical,
                             style: TextStyle(
                               fontSize: 12,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w600,
                               color: colorScheme.onSurfaceVariant,
                             ),
                           ),
@@ -340,24 +344,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     ),
                   ),
                   const Spacer(),
-                  ControlTooltip(
-                    message: _isGridView
+                  IconButton(
+                    icon: Icon(
+                      _isGridView
+                          ? Icons.view_list_rounded
+                          : Icons.grid_view_rounded,
+                      size: 20,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                    tooltip: _isGridView
                         ? l10n.libraryListView
                         : l10n.libraryGridView,
-                    placement: ControlTooltipPlacement.below,
-                    hitboxSize: 40,
-                    child: IconButton(
-                      icon: Icon(
-                        _isGridView
-                            ? Icons.view_list_rounded
-                            : Icons.grid_view_rounded,
-                        size: 20,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-
-                      onPressed: () =>
-                          setState(() => _isGridView = !_isGridView),
-                    ),
+                    onPressed: () => setState(() => _isGridView = !_isGridView),
                   ),
                 ],
               ),
@@ -409,7 +407,7 @@ class _LibraryList extends StatelessWidget {
           leading: _ItemCover(item: item, size: 56),
           title: Text(
             item.title,
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -483,7 +481,7 @@ class _LibraryGrid extends StatelessWidget {
               Text(
                 item.title,
                 style: const TextStyle(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   fontSize: 13,
                 ),
                 maxLines: 1,
@@ -519,11 +517,7 @@ class _ItemCover extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF450AF5), Color(0xFF8E8EE5)],
-          ),
+          gradient: kLikedSongsGradient,
           borderRadius: context.tokens.radius(MD3EShapes.radiusSmall),
         ),
         child: const Icon(

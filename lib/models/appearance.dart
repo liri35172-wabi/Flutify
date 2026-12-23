@@ -1,21 +1,36 @@
 import 'package:flutter/material.dart';
 
-/// 圆角风格：影响卡片、封面、面板、按钮等所有圆角。
+/// Corner style: affects every rounded corner on cards, covers, panels,
+/// buttons, etc.
 enum CornerStyle {
-  /// 更圆润：圆角放大约 1.35 倍。
+  /// Rounder: corners scaled up about 1.35x.
   rounded(1.35),
 
-  /// 标准（默认）：MD3E 原始圆角。
+  /// Standard (default): the original MD3E corners.
   standard(1.0),
 
-  /// 方正：圆角缩小到约 0.4 倍，胶囊按钮也变为小圆角矩形。
+  /// Square: corners scaled down to about 0.4x; capsule buttons also become
+  /// slightly rounded rectangles.
   square(0.4);
 
   final double scale;
   const CornerStyle(this.scale);
 }
 
-/// 预设强调色。第一项为默认的 Spotify 绿。
+/// Glass material (settings "Material").
+enum GlassMaterial {
+  /// MD3E: Material 3 Expressive; the glass is a BackdropFilter blur + light
+  /// fill + hairline border (default).
+  /// The enum name stays `liquid`: it is written to the settings JSON, and
+  /// renaming it would make old backups unreadable.
+  liquid,
+
+  /// Soft-light glass (Beta): HyperOS 4's refractive glass and color-mixing
+  /// blur (packages/hyper_glass).
+  hyper,
+}
+
+/// Preset accent colors. The first is the default Spotify green.
 enum AccentPreset {
   spotify(Color(0xFF1ED760)),
   ocean(Color(0xFF3D8BFF)),
@@ -29,43 +44,55 @@ enum AccentPreset {
   const AccentPreset(this.color);
 }
 
-/// 用户的外观偏好（不可变，持久化为 JSON）。
+/// The user's appearance preferences (immutable, persisted as JSON).
 ///
-/// 数值型偏好都归一化到 0~1，由主题层换算为具体的模糊半径 / 透明度，
-/// 这样以后调整视觉参数不需要迁移已保存的设置。
+/// Numeric preferences are all normalized to 0~1 and converted by the theme
+/// layer into concrete blur radii / opacities, so visual parameters can be
+/// tuned later without migrating saved settings.
 @immutable
 class AppearanceSettings {
   final ThemeMode themeMode;
 
-  /// 强调色（预设色或自定义色）。
+  /// Accent color (preset or custom).
   final Color accent;
 
-  /// 为 true 时，强调色跟随当前播放曲目的封面主色（无播放时回退到 [accent]）。
+  /// When true, the accent follows the dominant color of the current track's
+  /// cover (falling back to [accent] when nothing is playing).
   final bool dynamicAccent;
 
-  /// 液态玻璃模糊强度 0~1。
+  final GlassMaterial glassMaterial;
+
+  /// Glass blur strength 0~1.
   final double glassBlur;
 
-  /// 液态玻璃不透明度 0~1（越大玻璃越「实」）。
+  /// Glass opacity 0~1 (higher makes the glass more "solid").
   final double glassOpacity;
 
-  /// 深色模式下使用纯黑背景（OLED 省电）。
+  /// Use a pure black background in dark mode (saves power on OLED).
   final bool pureBlack;
 
-  /// 字号缩放（与系统字号相乘）。
+  /// Font scale (multiplied with the system font scale).
   final double fontScale;
 
   final CornerStyle cornerStyle;
 
-  /// 减弱动效：关闭流动背景、滑动 / 悬停等装饰性动画（系统「减少动态效果」同样生效）。
+  /// Reduce motion: turns off the flowing background and decorative
+  /// swipe / hover animations (the system "reduce motion" also applies).
   final bool reduceMotion;
 
-  /// 省电模式：玻璃不再实时模糊下方画面（改为半透明磨砂底），歌词页流动背景静止。
-  /// 歌词滚动、模糊、当前句动效全部保留。
+  /// Power saving mode: glass no longer blurs what is below in real time
+  /// (uses a translucent frosted base instead), and the lyrics page's flowing
+  /// background stands still.
+  /// Lyrics scrolling, blur and current-line effects are all kept.
   final bool powerSaving;
 
-  /// 整窗帧率上限（fps）；0 = 跟随屏幕刷新率。动画仍按真实时间推进，只是出帧更少。
+  /// Window-wide frame rate cap (fps); 0 = follow the display refresh rate.
+  /// Animations still advance in real time, just with fewer frames.
   final int frameRateLimit;
+
+  /// Increase contrast: the album page uses the normal theme background
+  /// instead of the cover color. Unrelated to "follow cover color".
+  final bool increaseContrast;
 
   static const int minFrameRateLimit = 30;
   static const int maxFrameRateLimit = 240;
@@ -77,6 +104,7 @@ class AppearanceSettings {
     this.themeMode = ThemeMode.system,
     this.accent = const Color(0xFF1ED760),
     this.dynamicAccent = false,
+    this.glassMaterial = GlassMaterial.liquid,
     this.glassBlur = 0.6,
     this.glassOpacity = 0.3,
     this.pureBlack = false,
@@ -85,6 +113,7 @@ class AppearanceSettings {
     this.reduceMotion = false,
     this.powerSaving = false,
     this.frameRateLimit = 0,
+    this.increaseContrast = false,
   });
 
   static const AppearanceSettings defaults = AppearanceSettings();
@@ -93,6 +122,7 @@ class AppearanceSettings {
     ThemeMode? themeMode,
     Color? accent,
     bool? dynamicAccent,
+    GlassMaterial? glassMaterial,
     double? glassBlur,
     double? glassOpacity,
     bool? pureBlack,
@@ -101,11 +131,13 @@ class AppearanceSettings {
     bool? reduceMotion,
     bool? powerSaving,
     int? frameRateLimit,
+    bool? increaseContrast,
   }) {
     return AppearanceSettings(
       themeMode: themeMode ?? this.themeMode,
       accent: accent ?? this.accent,
       dynamicAccent: dynamicAccent ?? this.dynamicAccent,
+      glassMaterial: glassMaterial ?? this.glassMaterial,
       glassBlur: glassBlur ?? this.glassBlur,
       glassOpacity: glassOpacity ?? this.glassOpacity,
       pureBlack: pureBlack ?? this.pureBlack,
@@ -114,46 +146,74 @@ class AppearanceSettings {
       reduceMotion: reduceMotion ?? this.reduceMotion,
       powerSaving: powerSaving ?? this.powerSaving,
       frameRateLimit: frameRateLimit ?? this.frameRateLimit,
+      increaseContrast: increaseContrast ?? this.increaseContrast,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'themeMode': themeMode.name,
-        'accent': accent.toARGB32(),
-        'dynamicAccent': dynamicAccent,
-        'glassBlur': glassBlur,
-        'glassOpacity': glassOpacity,
-        'pureBlack': pureBlack,
-        'fontScale': fontScale,
-        'cornerStyle': cornerStyle.name,
-        'reduceMotion': reduceMotion,
-        'powerSaving': powerSaving,
-        'frameRateLimit': frameRateLimit,
-      };
+    'themeMode': themeMode.name,
+    'accent': accent.toARGB32(),
+    'dynamicAccent': dynamicAccent,
+    'glassMaterial': glassMaterial.name,
+    'glassBlur': glassBlur,
+    'glassOpacity': glassOpacity,
+    'pureBlack': pureBlack,
+    'fontScale': fontScale,
+    'cornerStyle': cornerStyle.name,
+    'reduceMotion': reduceMotion,
+    'powerSaving': powerSaving,
+    'frameRateLimit': frameRateLimit,
+    'increaseContrast': increaseContrast,
+  };
 
-  /// 宽松解析：缺失或非法的字段回退到默认值，旧版本保存的设置也能读。
+  /// Lenient parsing: missing or invalid fields fall back to defaults, so
+  /// settings saved by older versions can still be read.
   factory AppearanceSettings.fromJson(Map<String, dynamic> json) {
     const d = defaults;
     T pick<T extends Enum>(List<T> values, Object? name, T fallback) =>
         values.firstWhere((v) => v.name == name, orElse: () => fallback);
-    double unit(Object? v, double fallback) => v is num ? v.toDouble().clamp(0.0, 1.0) : fallback;
+    double unit(Object? v, double fallback) =>
+        v is num ? v.toDouble().clamp(0.0, 1.0) : fallback;
 
     return AppearanceSettings(
       themeMode: pick(ThemeMode.values, json['themeMode'], d.themeMode),
       accent: json['accent'] is int ? Color(json['accent'] as int) : d.accent,
-      dynamicAccent: json['dynamicAccent'] is bool ? json['dynamicAccent'] as bool : d.dynamicAccent,
+      dynamicAccent: json['dynamicAccent'] is bool
+          ? json['dynamicAccent'] as bool
+          : d.dynamicAccent,
+      glassMaterial: pick(
+        GlassMaterial.values,
+        json['glassMaterial'],
+        d.glassMaterial,
+      ),
       glassBlur: unit(json['glassBlur'], d.glassBlur),
       glassOpacity: unit(json['glassOpacity'], d.glassOpacity),
-      pureBlack: json['pureBlack'] is bool ? json['pureBlack'] as bool : d.pureBlack,
+      pureBlack: json['pureBlack'] is bool
+          ? json['pureBlack'] as bool
+          : d.pureBlack,
       fontScale: json['fontScale'] is num
-          ? (json['fontScale'] as num).toDouble().clamp(minFontScale, maxFontScale)
+          ? (json['fontScale'] as num).toDouble().clamp(
+              minFontScale,
+              maxFontScale,
+            )
           : d.fontScale,
       cornerStyle: pick(CornerStyle.values, json['cornerStyle'], d.cornerStyle),
-      reduceMotion: json['reduceMotion'] is bool ? json['reduceMotion'] as bool : d.reduceMotion,
-      powerSaving: json['powerSaving'] is bool ? json['powerSaving'] as bool : d.powerSaving,
-      // 0 = 跟随屏幕；其余夹到合法区间
-      frameRateLimit: json['frameRateLimit'] is int && json['frameRateLimit'] != 0
-          ? (json['frameRateLimit'] as int).clamp(minFrameRateLimit, maxFrameRateLimit)
+      reduceMotion: json['reduceMotion'] is bool
+          ? json['reduceMotion'] as bool
+          : d.reduceMotion,
+      powerSaving: json['powerSaving'] is bool
+          ? json['powerSaving'] as bool
+          : d.powerSaving,
+      increaseContrast: json['increaseContrast'] is bool
+          ? json['increaseContrast'] as bool
+          : d.increaseContrast,
+      // 0 = follow the display; otherwise clamp into the valid range
+      frameRateLimit:
+          json['frameRateLimit'] is int && json['frameRateLimit'] != 0
+          ? (json['frameRateLimit'] as int).clamp(
+              minFrameRateLimit,
+              maxFrameRateLimit,
+            )
           : d.frameRateLimit,
     );
   }
@@ -164,6 +224,7 @@ class AppearanceSettings {
       other.themeMode == themeMode &&
       other.accent == accent &&
       other.dynamicAccent == dynamicAccent &&
+      other.glassMaterial == glassMaterial &&
       other.glassBlur == glassBlur &&
       other.glassOpacity == glassOpacity &&
       other.pureBlack == pureBlack &&
@@ -171,20 +232,23 @@ class AppearanceSettings {
       other.cornerStyle == cornerStyle &&
       other.reduceMotion == reduceMotion &&
       other.powerSaving == powerSaving &&
-      other.frameRateLimit == frameRateLimit;
+      other.frameRateLimit == frameRateLimit &&
+      other.increaseContrast == increaseContrast;
 
   @override
   int get hashCode => Object.hash(
-        themeMode,
-        accent,
-        dynamicAccent,
-        glassBlur,
-        glassOpacity,
-        pureBlack,
-        fontScale,
-        cornerStyle,
-        reduceMotion,
-        powerSaving,
-        frameRateLimit,
-      );
+    themeMode,
+    accent,
+    dynamicAccent,
+    glassMaterial,
+    glassBlur,
+    glassOpacity,
+    pureBlack,
+    fontScale,
+    cornerStyle,
+    reduceMotion,
+    powerSaving,
+    frameRateLimit,
+    increaseContrast,
+  );
 }

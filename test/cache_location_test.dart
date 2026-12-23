@@ -1,14 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutify_app/models/lyrics.dart';
+import 'package:flutify_app/models/lyrics_query.dart';
 import 'package:flutify_app/services/cache/artwork_cache.dart';
 import 'package:flutify_app/services/cache/cache_location.dart';
 import 'package:flutify_app/services/lyrics/lyrics_disk_cache.dart';
+import 'package:flutify_app/services/lyrics/smart_lyrics_cache.dart';
 import 'package:flutify_app/services/storage_service.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -27,7 +29,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     storage = await StorageService.init();
     location = CacheLocation(
-      storage,
+      storage.cache,
       p.join(sandbox.path, 'support'),
       applicationRoot: p.join(sandbox.path, 'portable'),
     );
@@ -79,7 +81,7 @@ void main() {
         final legacy = p.join(alias, 'cache', 'libCachedImageData');
         await seed(p.join(support, 'audio'), 'old.mp4', [1, 2]);
         await seed(legacy, 'cover.png', [3, 4]);
-        await storage.setCacheLocationsJson(
+        await storage.cache.setCacheLocationsJson(
           jsonEncode({
             'artwork': {
               'preset': 'appData',
@@ -89,7 +91,7 @@ void main() {
         );
         location.dispose();
         location = CacheLocation(
-          storage,
+          storage.cache,
           support,
           legacyArtworkDirectory: legacy,
         );
@@ -180,7 +182,7 @@ void main() {
       );
       expect(await lyrics.exists(), true);
       final restored = CacheLocation(
-        storage,
+        storage.cache,
         location.defaultRoot,
         applicationRoot: location.applicationRoot,
       );
@@ -203,7 +205,7 @@ void main() {
       expect(result.deferred, 2);
       expect(await file.exists(), true);
       location.dispose();
-      location = CacheLocation(storage, location.defaultRoot);
+      location = CacheLocation(storage.cache, location.defaultRoot);
       await location.initialize();
       final resumed = await location.resumeMigrations();
       expect(resumed.failed, 0);
@@ -239,7 +241,7 @@ void main() {
       final image = await seed(legacy, 'cover.png', [1, 2, 3]);
       location.dispose();
       location = CacheLocation(
-        storage,
+        storage.cache,
         p.join(sandbox.path, 'support'),
         legacyArtworkDirectory: legacy,
       );
@@ -327,7 +329,10 @@ void main() {
           Uint8List.fromList([4, 5]),
         );
         // Populate the retired root independently, as after a previous partial move.
-        final otherLocation = CacheLocation(storage, location.defaultRoot);
+        final otherLocation = CacheLocation(
+          storage.cache,
+          location.defaultRoot,
+        );
         final other = ArtworkCache(otherLocation);
         await other.putFile(
           'https://example.test/three',
@@ -406,6 +411,167 @@ void main() {
       } finally {
         await cache.dispose();
       }
+    },
+  );
+
+  test(
+    'lyrics migration merges populated smart indexes, keeps max lastPlayedAtMs and resolves duplicate payloads',
+    () async {
+      var clock = DateTime.utc(2026, 11, 1);
+      final sourceDisk = LyricsDiskCache(
+        location.lyricsDirectory,
+        directoryProvider: () => location.lyricsDirectory,
+        lock: location.lock,
+      );
+      final smart = SmartLyricsCache(
+        location.lyricsDirectory,
+        directoryProvider: () => location.lyricsDirectory,
+        lock: location.lock,
+        now: () => clock,
+        sourceCaches: [sourceDisk],
+      );
+      location.prepareLyricsMigration = smart.flushUnlocked;
+
+      SpotifyLyrics makeLyrics(String text) => SpotifyLyrics(
+        syncType: 'LINE_SYNCED',
+        lines: [LyricLine(startTimeMs: 1000, words: text)],
+      );
+
+      final firstRoot = location.lyricsDirectory.path;
+      await smart.write(
+        const LyricsQuery(trackId: 't1', title: 'One'),
+        makeLyrics('v1'),
+        configSignature: 'sig',
+        sourceKeys: const ['amll|v1|t1'],
+      );
+      await sourceDisk.write('amll|v1|t1', '<tt>v1</tt>');
+
+      // Move to application root -> clean transfer, original directory deleted.
+      expect(
+        (await location.change(
+          CacheCategory.lyrics,
+          const CacheSelection(CachePreset.application),
+        )).failed,
+        0,
+      );
+      expect(await Directory(firstRoot).exists(), isFalse);
+      final secondRoot = location.lyricsDirectory.path;
+      expect(
+        (await smart.read(
+          't1',
+          expectedConfigSignature: 'sig',
+          ttlDays: 30,
+        ))?.lines.single.words,
+        'v1',
+      );
+
+      // Update t1 (newer payload on Day 5) and write t2 in the new root, then touch t1 on Day 12 (unflushed!).
+      clock = clock.add(const Duration(days: 5));
+      await smart.write(
+        const LyricsQuery(trackId: 't1', title: 'One'),
+        makeLyrics('v2-newer'),
+        configSignature: 'sig',
+        sourceKeys: const ['amll|v1|t1', 'qqmusic|v5|t1'],
+      );
+      await smart.write(
+        const LyricsQuery(trackId: 't2', title: 'Two'),
+        makeLyrics('two'),
+        configSignature: 'sig',
+      );
+      await sourceDisk.write('amll|v1|t1', '<tt>v2</tt>');
+      clock = clock.add(const Duration(days: 7));
+      final day12Ms = clock.millisecondsSinceEpoch;
+      smart.touch(
+        't1',
+      ); // Intentionally left pending to verify prepareLyricsMigration flushes it!
+
+      // Independently populate the retired appData root with an older t1, a differing .lrc, and a new t3.
+      final retiredClock = DateTime.utc(2026, 11, 2);
+      final retiredSourceDisk = LyricsDiskCache(Directory(firstRoot));
+      final retiredSmart = SmartLyricsCache(
+        Directory(firstRoot),
+        now: () => retiredClock,
+        sourceCaches: [retiredSourceDisk],
+      );
+      await retiredSmart.write(
+        const LyricsQuery(trackId: 't1', title: 'One'),
+        makeLyrics('v1-stale'),
+        configSignature: 'sig',
+        sourceKeys: const ['amll|v1|t1'],
+      );
+      await retiredSmart.write(
+        const LyricsQuery(trackId: 't3', title: 'Three'),
+        makeLyrics('three'),
+        configSignature: 'sig',
+      );
+      await retiredSourceDisk.write('amll|v1|t1', '<tt>stale</tt>');
+      // Ensure retired .lrc has an older mtime than secondRoot's .lrc.
+      for (final file in Directory(firstRoot).listSync().whereType<File>()) {
+        if (file.path.endsWith('.lrc')) {
+          file.setLastModifiedSync(retiredClock);
+        }
+      }
+
+      // Switch BACK to the populated appData root: must merge with 0 failures & remove secondRoot!
+      final back = await location.change(
+        CacheCategory.lyrics,
+        const CacheSelection(CachePreset.appData),
+      );
+      expect(back.failed, 0);
+      expect(location.lyricsDirectory.path, firstRoot);
+      expect(await Directory(secondRoot).exists(), isFalse);
+
+      await smart.initialize();
+      expect(smart.cachedTrackIds, {'t1', 't2', 't3'});
+      expect(smart.entrySync('t1')?.lastPlayedAtMs, day12Ms);
+      expect(
+        smart.entrySync('t1')?.sourceKeys,
+        containsAll(['amll|v1|t1', 'qqmusic|v5|t1']),
+      );
+      expect(
+        (await smart.read(
+          't1',
+          expectedConfigSignature: 'sig',
+          ttlDays: 30,
+        ))?.lines.single.words,
+        'v2-newer',
+      );
+      expect(
+        (await smart.read(
+          't2',
+          expectedConfigSignature: 'sig',
+          ttlDays: 30,
+        ))?.lines.single.words,
+        'two',
+      );
+      expect(
+        (await smart.read(
+          't3',
+          expectedConfigSignature: 'sig',
+          ttlDays: 30,
+        ))?.lines.single.words,
+        'three',
+      );
+      expect(await sourceDisk.read('amll|v1|t1'), '<tt>v2</tt>');
+
+      // Clear lyrics category cleanly and verify subsequent writes work.
+      expect((await location.clearCategory(CacheCategory.lyrics)).failed, 0);
+      smart.resetInMemoryAfterExternalClear();
+      expect(smart.countSync, 0);
+      await smart.write(
+        const LyricsQuery(trackId: 't4', title: 'Four'),
+        makeLyrics('four'),
+        configSignature: 'sig',
+      );
+      expect(
+        (await smart.read(
+          't4',
+          expectedConfigSignature: 'sig',
+          ttlDays: 30,
+        ))?.lines.single.words,
+        'four',
+      );
+      smart.cancelPendingFlush();
     },
   );
 }

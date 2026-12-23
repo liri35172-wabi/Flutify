@@ -15,8 +15,8 @@ import 'package:flutify_app/ui/screens/detail/artist_detail_screen.dart';
 import 'package:flutify_app/ui/screens/detail/widgets/collection_widgets.dart';
 import 'package:flutify_app/ui/screens/main_shell.dart';
 import 'package:flutify_app/ui/widgets/mini_player.dart';
-import 'package:flutify_app/ui/widgets/track_tile.dart';
 import 'package:flutify_app/ui/widgets/track_options_sheet.dart';
+import 'package:flutify_app/ui/widgets/track_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -88,7 +88,7 @@ Future<ArtistCatalogApi> pumpArtistApp(
   ArtworkPalette.enabled = false;
   SharedPreferences.setMockInitialValues({});
   final storage = await StorageService.init();
-  final api = ArtistCatalogApi(storage);
+  final api = ArtistCatalogApi(storage.auth);
   configure?.call(api);
   await tester.pumpWidget(
     FlutifyApp(
@@ -278,8 +278,21 @@ void main() {
           .read<PlaybackProvider>();
       expect(playback.currentTrack?.id, catalog.id);
       expect(playback.playbackContext.uri, artist.contextUri);
+      // ⋯ on a phone morphs into the Apple Music style context menu ...
       await tester.tap(
         find.descendant(of: tile, matching: find.byTooltip('更多选项')),
+      );
+      await settle(tester);
+      expect(
+        find.byKey(const ValueKey('apple-more-menu-shell')),
+        findsOneWidget,
+      );
+      await tester.tapAt(const Offset(4, 4));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('apple-more-menu-shell')), findsNothing);
+      // ... while a long press still opens the full options sheet.
+      await tester.longPress(
+        find.descendant(of: tile, matching: find.text('Beyond the top tracks')),
       );
       await settle(tester);
       expect(find.byType(TrackOptionsSheet), findsOneWidget);

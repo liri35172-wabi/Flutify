@@ -1,30 +1,40 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:hyper_glass/hyper_ui.dart' show Pressable;
 
-import '../../../../core/theme/flutify_tokens.dart';
-import '../../../../core/theme/md3e_shapes.dart';
 import '../../../../core/utils/artwork_palette.dart';
 import '../../../../l10n/l10n.dart';
 import '../../../../models/home_feed.dart';
+import '../../../../theme/flutify_tokens.dart';
+import '../../../../theme/md3e_shapes.dart';
 import '../../../widgets/cover_image.dart';
 import '../../../widgets/hover_builder.dart';
 import '../../../widgets/text_metrics.dart';
 import '../home_item_actions.dart';
 import 'home_item_card.dart';
 
-/// 顶部快捷入口（官方 HomeShortcutsGrid）：左侧方形封面 + 两行粗体标题。
+/// Top shortcuts (official HomeShortcutsGrid): square cover on the left +
+/// two-line bold title.
 ///
-/// - 桌面（内容区 ≥ [_wideWidth]）：条目数为 4 的倍数时 4 列，否则 3 列；
-///   内容区 ≥ [_largeWidth] 时封面 64，否则 48（与官方 small / large 两档一致）；
-///   悬停时提亮底色并在右侧浮出播放键；
-/// - 手机：2 列、封面 56。
-/// 行高取「封面边长」与「两行标题实测高度」的较大者，字号放大不溢出。
+/// - Desktop (content area >= [_wideWidth]): 4 columns when the item count
+///   is a multiple of 4, otherwise 3; cover 64 when the content area is >=
+///   [_largeWidth], otherwise 48 (matching the official small / large
+///   tiers); on hover the background lightens and a play button floats in
+///   on the right;
+/// - Phone: 2 columns, cover 56.
+/// Row height is the larger of "cover side" and "measured two-line title
+/// height", so larger fonts do not overflow; the cover grows with the row to
+/// the same side length and always hugs the left edge, with the card's
+/// corner radius clipping its top-left / bottom-left corners (on phones the
+/// two-line title is often taller than 56, and a cover kept at 56 would
+/// float in the middle of the card, exposing misaligned square corners).
 class HomeShortcutsGrid extends StatelessWidget {
   final List<HomeItem> items;
   final bool desktop;
 
-  /// 悬停条目时回调封面主色（离开时回调 null）；主页顶部渐变按它取色。
+  /// Called with the cover's dominant color while hovering an item (null on
+  /// exit); the home top gradient takes its color from it.
   final ValueChanged<Color?>? onHoverTint;
 
   const HomeShortcutsGrid({
@@ -40,7 +50,9 @@ class HomeShortcutsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final titleStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.25);
+    final titleStyle = Theme.of(
+      context,
+    ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600, height: 1.25);
     final twoLines = TextMetrics.lineHeight(context, titleStyle) * 2 + 8;
 
     return SliverPadding(
@@ -50,7 +62,10 @@ class HomeShortcutsGrid extends StatelessWidget {
           final width = constraints.crossAxisExtent;
           final wide = desktop && width >= _wideWidth;
           final columns = wide ? (items.length % 4 == 0 ? 4 : 3) : 2;
-          final cover = desktop ? (width >= _largeWidth ? 64.0 : 48.0) : 56.0;
+          final minCover = desktop
+              ? (width >= _largeWidth ? 64.0 : 48.0)
+              : 56.0;
+          final extent = math.max(minCover, twoLines);
           final tileWidth = (width - _spacing * (columns - 1)) / columns;
 
           return SliverGrid(
@@ -58,15 +73,19 @@ class HomeShortcutsGrid extends StatelessWidget {
               crossAxisCount: columns,
               mainAxisSpacing: _spacing,
               crossAxisSpacing: _spacing,
-              mainAxisExtent: math.max(cover, twoLines),
+              mainAxisExtent: extent,
             ),
             delegate: SliverChildBuilderDelegate(
               (context, index) => _ShortcutTile(
                 item: items[index],
-                cover: cover,
+                cover: extent,
                 titleStyle: titleStyle,
-                // 太窄时不放播放键，把空间留给标题
-                showPlay: desktop && tileWidth >= 200 && HomeItemActions.canPlay(items[index]),
+                // When too narrow, skip the play button and leave the space
+                // to the title
+                showPlay:
+                    desktop &&
+                    tileWidth >= 200 &&
+                    HomeItemActions.canPlay(items[index]),
                 onHoverTint: onHoverTint,
               ),
               childCount: items.length,
@@ -98,7 +117,9 @@ class _ShortcutTile extends StatefulWidget {
 }
 
 class _ShortcutTileState extends State<_ShortcutTile> {
-  /// 悬停代数：封面主色异步解析完时若已离开（或悬停了别的），丢弃结果。
+  /// Hover generation: if the pointer has left (or hovered another item) by
+  /// the time the cover color resolves asynchronously, the result is
+  /// discarded.
   int _hoverGen = 0;
 
   void _onHoverChanged(bool hovered) {
@@ -130,59 +151,88 @@ class _ShortcutTileState extends State<_ShortcutTile> {
     return HoverBuilder(
       cursor: SystemMouseCursors.click,
       onHoverChanged: _onHoverChanged,
-      builder: (context, hovered) => Material(
-        color: hovered ? colorScheme.surfaceContainerHighest : colorScheme.surfaceContainerHigh,
-        borderRadius: radius,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          mouseCursor: SystemMouseCursors.click,
-          onTap: () => HomeItemActions.open(context, item),
-          hoverColor: Colors.transparent,
-          child: Row(
-            children: [
-              // 封面贴左、上下居中；行高大于封面时（大字号）上下留白
-              SizedBox(
-                width: cover,
-                height: cover,
-                child: CoverImage(
-                  url: liked ? HomeItemCard.likedSongsCover : item.imageUrl,
-                  size: cover,
-                  circular: item.isCircular,
-                  placeholderIcon: item.isCircular ? Icons.person_rounded : Icons.music_note_rounded,
-                ),
+      builder: (context, hovered) {
+        final content = Row(
+          children: [
+            // The cover hugs the left at row height; the card's corner
+            // radius clips its two left corners
+            SizedBox(
+              width: cover,
+              height: cover,
+              child: CoverImage(
+                url: liked ? HomeItemCard.likedSongsCover : item.imageUrl,
+                size: cover,
+                circular: item.isCircular,
+                placeholderIcon: item.isCircular
+                    ? Icons.person_rounded
+                    : Icons.music_note_rounded,
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  HomeItemCard.titleOf(context.l10n, item),
-                  style: titleStyle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                HomeItemCard.titleOf(context.l10n, item),
+                style: titleStyle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
               ),
-              if (showPlay)
-                AnimatedOpacity(
-                  opacity: hovered ? 1 : 0,
-                  duration: context.motion(const Duration(milliseconds: 160)),
-                  child: IgnorePointer(
-                    ignoring: !hovered,
-                    child: Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: _PlayButton(onPressed: () => HomeItemActions.play(context, item)),
+            ),
+            if (showPlay)
+              AnimatedOpacity(
+                opacity: hovered ? 1 : 0,
+                duration: context.motion(const Duration(milliseconds: 160)),
+                child: IgnorePointer(
+                  ignoring: !hovered,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: _PlayButton(
+                      onPressed: () => HomeItemActions.play(context, item),
                     ),
                   ),
-                )
-              else
-                const SizedBox(width: 8),
-            ],
+                ),
+              )
+            else
+              const SizedBox(width: 8),
+          ],
+        );
+
+        if (tokens.hyperMaterial) {
+          return Pressable(
+            onTap: () => HomeItemActions.open(context, item),
+            child: AnimatedContainer(
+              duration: context.motion(const Duration(milliseconds: 200)),
+              decoration: BoxDecoration(
+                color: hovered
+                    ? colorScheme.surfaceContainerHighest
+                    : colorScheme.surfaceContainerHigh,
+                borderRadius: radius,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: content,
+            ),
+          );
+        }
+
+        return Material(
+          color: hovered
+              ? colorScheme.surfaceContainerHighest
+              : colorScheme.surfaceContainerHigh,
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            mouseCursor: SystemMouseCursors.click,
+            onTap: () => HomeItemActions.open(context, item),
+            hoverColor: Colors.transparent,
+            child: content,
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
-/// 快捷入口右侧的强调色圆形播放键（悬停出现）。
+/// Accent-colored round play button on the right of a shortcut (appears on
+/// hover).
 class _PlayButton extends StatelessWidget {
   final VoidCallback onPressed;
 
@@ -193,6 +243,34 @@ class _PlayButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final hyper = tokens.hyperMaterial;
+
+    final icon = SizedBox.square(
+      dimension: _size,
+      child: Icon(
+        Icons.play_arrow_rounded,
+        size: 22,
+        color: hyper
+            ? Theme.of(context).colorScheme.onPrimary
+            : tokens.onAccent,
+      ),
+    );
+
+    if (hyper) {
+      return Pressable(
+        onTap: onPressed,
+        child: Container(
+          width: _size,
+          height: _size,
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.primary,
+            shape: BoxShape.circle,
+          ),
+          child: icon,
+        ),
+      );
+    }
+
     return Material(
       color: tokens.accent,
       shape: tokens.squareCorners
@@ -203,10 +281,7 @@ class _PlayButton extends StatelessWidget {
         mouseCursor: SystemMouseCursors.click,
         onTap: onPressed,
         customBorder: const CircleBorder(),
-        child: SizedBox.square(
-          dimension: _size,
-          child: Icon(Icons.play_arrow_rounded, size: 22, color: tokens.onAccent),
-        ),
+        child: icon,
       ),
     );
   }

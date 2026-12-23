@@ -1,14 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:hyper_glass/hyper_ui.dart' show HySegmented;
+import 'package:material_3_expressive/material_3_expressive.dart';
 
-import '../../../core/theme/flutify_tokens.dart';
 import '../../../l10n/l10n.dart';
 import '../../../models/share_target.dart';
+import '../../../theme/flutify_tokens.dart';
+import '../app_button.dart';
 import 'copied_flash.dart';
 import 'embed_web_view.dart';
 
-/// 分享面板的「嵌入代码」区：尺寸 / 主题选项 → 真实嵌入播放器（WebView）→ iframe 代码 → 复制按钮。
+/// The share sheet's "embed code" section: size / theme options → the real
+/// embedded player (WebView) → iframe code → copy button.
 ///
-/// 选项变化时预览与代码同步更新；代码块可选中、可滚动，复制后按钮就地变为「已复制」。
+/// The preview and code update together when options change; the code block
+/// is selectable and scrollable, and after copying the button turns into
+/// `已复制` in place.
 class EmbedCodePanel extends StatefulWidget {
   final ShareTarget target;
 
@@ -22,7 +28,8 @@ class _EmbedCodePanelState extends State<EmbedCodePanel> with CopiedFlash {
   EmbedSize _size = EmbedSize.standard;
   bool _dark = false;
 
-  /// 代码块最大高度：约 5 行，更长时在块内滚动。
+  /// Max height of the code block: about 5 lines; longer code scrolls inside
+  /// the block.
   static const double _codeMaxHeight = 104;
 
   String get _code => widget.target.embedCode(size: _size, dark: _dark);
@@ -42,28 +49,41 @@ class _EmbedCodePanelState extends State<EmbedCodePanel> with CopiedFlash {
           subtitle: l10n.shareEmbedSubtitle,
         ),
         const SizedBox(height: 14),
-        // 选项：窄屏时自动换行，避免横向溢出
+        // Options: wrap on narrow screens to avoid horizontal overflow
         Wrap(
           spacing: 8,
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            SegmentedButton<EmbedSize>(
-              showSelectedIcon: false,
-              segments: [
-                ButtonSegment(
-                  value: EmbedSize.standard,
-                  label: Text(l10n.shareEmbedStandard),
+            if (tokens.hyperMaterial)
+              SizedBox(
+                width: 220,
+                child: HySegmented(
+                  items: [l10n.shareEmbedStandard, l10n.shareEmbedCompact],
+                  index: _size == EmbedSize.standard ? 0 : 1,
+                  onChanged: (i) => setState(
+                    () =>
+                        _size = i == 0 ? EmbedSize.standard : EmbedSize.compact,
+                  ),
                 ),
-                ButtonSegment(
-                  value: EmbedSize.compact,
-                  label: Text(l10n.shareEmbedCompact),
-                ),
-              ],
-              selected: {_size},
-              onSelectionChanged: (value) =>
-                  setState(() => _size = value.first),
-            ),
+              )
+            else
+              SegmentedButton<EmbedSize>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(
+                    value: EmbedSize.standard,
+                    label: Text(l10n.shareEmbedStandard),
+                  ),
+                  ButtonSegment(
+                    value: EmbedSize.compact,
+                    label: Text(l10n.shareEmbedCompact),
+                  ),
+                ],
+                selected: {_size},
+                onSelectionChanged: (value) =>
+                    setState(() => _size = value.first),
+              ),
             FilterChip(
               label: Text(l10n.shareEmbedDark),
               mouseCursor: SystemMouseCursors.click,
@@ -112,11 +132,10 @@ class _EmbedCodePanelState extends State<EmbedCodePanel> with CopiedFlash {
         const SizedBox(height: 12),
         Align(
           alignment: AlignmentDirectional.centerEnd,
-          child: FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: tokens.accent,
-              foregroundColor: tokens.onAccent,
-              shape: tokens.pillShape,
+          child: AppButton.icon(
+            decoration: M3EButtonDecoration(
+              backgroundColor: WidgetStatePropertyAll(tokens.accent),
+              foregroundColor: WidgetStatePropertyAll(tokens.onAccent),
             ),
             onPressed: () => copyAndFlash(_code),
             icon: AnimatedSwitcher(
@@ -137,7 +156,7 @@ class _EmbedCodePanelState extends State<EmbedCodePanel> with CopiedFlash {
   }
 }
 
-/// 区块标题：代码图标徽章 + 标题 + 说明。
+/// Section header: code icon badge + title + description.
 class _Heading extends StatelessWidget {
   final String title;
   final String subtitle;
@@ -167,7 +186,7 @@ class _Heading extends StatelessWidget {
               Text(
                 title,
                 style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               Text(

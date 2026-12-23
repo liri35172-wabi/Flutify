@@ -4,7 +4,9 @@ import 'dart:io';
 
 import 'package:flutify_app/models/lyrics.dart';
 import 'package:flutify_app/models/lyrics_query.dart';
+import 'package:flutify_app/models/lyrics_source.dart';
 import 'package:flutify_app/providers/spotify_provider.dart';
+import 'package:flutify_app/services/lyrics/amll_ttml_source.dart';
 import 'package:flutify_app/services/lyrics/lrclib_client.dart';
 import 'package:flutify_app/services/lyrics/lrclib_lyrics_source.dart';
 import 'package:flutify_app/services/lyrics/lyrics_disk_cache.dart';
@@ -13,6 +15,7 @@ import 'package:flutify_app/services/lyrics/netease_client.dart';
 import 'package:flutify_app/services/lyrics/netease_translation_source.dart';
 import 'package:flutify_app/services/lyrics/qq_music_client.dart';
 import 'package:flutify_app/services/lyrics/qq_translation_source.dart';
+import 'package:flutify_app/services/lyrics/smart_lyrics_cache.dart';
 import 'package:flutify_app/services/spotify_api_service.dart';
 import 'package:flutify_app/services/storage_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,7 +25,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fixtures/sample_catalog.dart';
 
-/// 用内存 HTTP 替身代替网络：搜索按关键字返回合成曲目，歌词按曲目 id 返回合成歌词。
+/// In-memory HTTP stand-in instead of the network: search returns synthetic
+/// tracks by keyword, and lyrics return synthetic lyrics by track id.
 void main() {
   late SpotifyProvider spotify;
   late StorageService storage;
@@ -75,12 +79,14 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     storage = await StorageService.init();
-    await storage.setAccessToken('test-token'); // 合成令牌：仅用于让服务走「已配置」分支
+    await storage.auth.setAccessToken(
+      'test-token',
+    ); // Synthetic token: only makes the service take the "configured" branch
     requests = [];
     lyricsStatus = 200;
     spotify = SpotifyProvider(
-      SpotifyApiService(storage, MockClient((req) async => handle(req))),
-      storage,
+      SpotifyApiService(storage.auth, MockClient((req) async => handle(req))),
+      storage.library,
     );
   });
 
@@ -104,7 +110,7 @@ void main() {
   });
 
   test('未登录（无令牌）时搜索返回空结果，不发请求', () async {
-    await storage.setAccessToken('');
+    await storage.auth.setAccessToken('');
 
     spotify.performSearch('anything');
     await Future<void>.delayed(const Duration(milliseconds: 450));
@@ -119,7 +125,7 @@ void main() {
     spotify.commitRecentSearch('weeknd');
 
     expect(spotify.recentSearches, ['weeknd', 'dua']);
-    expect(storage.recentSearches, ['weeknd', 'dua']);
+    expect(storage.library.recentSearches, ['weeknd', 'dua']);
   });
 
   test('lyrics are cached after the first fetch', () async {
@@ -179,7 +185,8 @@ void main() {
     var fallbackOn = true;
     var lrclibCalls = 0;
 
-    // 合成 LRCLIB：/api/get 返回一份同步歌词，其余接口返回空
+    // Synthetic LRCLIB: /api/get returns one synced lyrics set, other endpoints
+    // return empty
     http.Response lrclib(http.Request req) {
       lrclibCalls++;
       if (req.url.path.endsWith('/get')) {
@@ -201,12 +208,12 @@ void main() {
       fallbackOn = true;
       lrclibCalls = 0;
       final api = SpotifyApiService(
-        storage,
+        storage.auth,
         MockClient((req) async => handle(req)),
       );
       withFallback = SpotifyProvider(
         api,
-        storage,
+        storage.library,
         lyrics: LyricsResolver(
           api.getLyrics,
           fallback: LrclibLyricsSource(
@@ -264,7 +271,8 @@ void main() {
     var translationOn = false;
     final query = LyricsQuery.fromTrack(SampleCatalog.track1);
 
-    // 合成网易云：搜到 Track One，原文 / 译文时间轴与合成的官方歌词一致
+    // Synthetic NetEase: finds Track One, with original / translation timelines
+    // matching the synthetic official lyrics
     http.Response netease(http.Request req) {
       neteaseRequests.add(req.url);
       final body = req.url.path.contains('search')
@@ -305,12 +313,12 @@ void main() {
       neteaseRequests = [];
       translationOn = false;
       final api = SpotifyApiService(
-        storage,
+        storage.auth,
         MockClient((req) async => handle(req)),
       );
       bilingual = SpotifyProvider(
         api,
-        storage,
+        storage.library,
         lyrics: LyricsResolver(
           api.getLyrics,
           fallback: LrclibLyricsSource(
@@ -350,8 +358,8 @@ void main() {
         cache: translationCache,
       );
       final provider = SpotifyProvider(
-        SpotifyApiService(storage, MockClient((req) async => handle(req))),
-        storage,
+        SpotifyApiService(storage.auth, MockClient((req) async => handle(req))),
+        storage.library,
         lyrics: LyricsResolver(
           (_) async => const SpotifyLyrics(),
           qqTranslation: qq,
@@ -374,7 +382,8 @@ void main() {
       expect(neteaseRequests, isEmpty, reason: '关闭双语歌词时曲名 / 歌手不能发给网易云');
 
       translationOn = true;
-      // 不作废就仍命中关闭期间缓存的结果（没有译文）
+      // Without invalidation, the result cached while it was off (no translation)
+      // would still hit
       expect(await bilingual.fetchLyrics(query), same(off));
       expect(neteaseRequests, isEmpty);
 
@@ -392,7 +401,8 @@ void main() {
       await bilingual.fetchLyrics(query);
       expect(bilingual.cachedLyricsCount, 1);
 
-      // 只数这一次调用里的通知（构造时发出的主页加载可能稍后才通知）
+      // Count only notifications from this call (the home load issued at
+      // construction may notify a bit later)
       var notified = 0;
       void listener() => notified++;
       final generation = bilingual.lyricsGeneration;
@@ -404,7 +414,9 @@ void main() {
       expect(notified, 1);
       expect(bilingual.cachedLyrics(query.trackId), isNull);
       expect(bilingual.cachedLyricsCount, 0);
-      // 清本地缓存是异步删目录（clearLyricsCache）：等一会儿再确认两份本地缓存都还在
+      // Clearing the local cache deletes the directory asynchronously
+      // (clearLyricsCache): wait a bit, then confirm both local caches still
+      // exist
       await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(await lrclibCache.count(), 1);
       expect(await translationCache.count(), 1);
@@ -413,8 +425,8 @@ void main() {
     test('作废前发出、晚到的结果照常返回但不写缓存，也不影响作废后新发出的请求', () async {
       final pending = <Completer<SpotifyLyrics>>[];
       final slow = SpotifyProvider(
-        SpotifyApiService(storage, MockClient((req) async => handle(req))),
-        storage,
+        SpotifyApiService(storage.auth, MockClient((req) async => handle(req))),
+        storage.library,
         lyrics: LyricsResolver((_) {
           final official = Completer<SpotifyLyrics>();
           pending.add(official);
@@ -437,13 +449,132 @@ void main() {
       pending[0].complete(stale);
       expect(await before, same(stale));
       expect(slow.cachedLyrics(query.trackId), isNull);
-      // 旧请求结束时不能把新请求从进行中列表里移除：再取一次仍合并到新请求上
+      // When the old request finishes it must not remove the new one from the
+      // in-flight list: fetching again still merges into the new request
       expect(slow.fetchLyrics(query), same(after));
       expect(pending, hasLength(2));
 
       pending[1].complete(fresh);
       expect(await after, same(fresh));
       expect(slow.cachedLyrics(query.trackId), same(fresh));
+    });
+  });
+
+  group('SmartLyricsCache 持久化与自动过期', () {
+    late Directory dir;
+
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('flutify_provider_smart_');
+    });
+
+    tearDown(() {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+
+    test('重启后直接从磁盘恢复歌词（0 网络请求），缩短 TTL 立即清理闲置歌曲', () async {
+      var clock = DateTime.utc(2026, 11, 1);
+      var ttlDays = 30;
+      var colorCalls = 0;
+
+      SpotifyProvider makeProvider() {
+        final api = SpotifyApiService(
+          storage.auth,
+          MockClient((req) async {
+            if (req.url.path.contains('/color-lyrics/')) colorCalls++;
+            return handle(req);
+          }),
+        );
+        return SpotifyProvider(
+          api,
+          storage.library,
+          now: () => clock,
+          smartLyricsCache: SmartLyricsCache(dir, now: () => clock),
+          lyricsCacheTtlDays: () => ttlDays,
+        );
+      }
+
+      final q1 = LyricsQuery.fromTrack(SampleCatalog.track1);
+      final q2 = LyricsQuery.fromTrack(SampleCatalog.track2);
+
+      final p1 = makeProvider();
+      await p1.smartCacheReady;
+      await p1.fetchLyrics(q1);
+      await p1.fetchLyrics(q2);
+      expect(colorCalls, 2);
+      expect(p1.cachedLyricsCount, 2);
+      p1.dispose();
+
+      // Day 10: replay track1 only, updating its lastPlayedAt.
+      clock = clock.add(const Duration(days: 10));
+      final p2 = makeProvider();
+      await p2.smartCacheReady;
+      final replayed = await p2.fetchLyrics(q1);
+      expect(replayed.lines.map((l) => l.words), ['first line', 'second line']);
+      expect(colorCalls, 2, reason: '冷启动命中智能磁盘缓存，0 网络请求');
+
+      // Day 12: shorten TTL from 30d -> 7d: track2 (12d idle) is deleted, track1 (2d idle) stays.
+      clock = clock.add(const Duration(days: 2));
+      ttlDays = 7;
+      final sweep = await p2.sweepExpiredLyricsCache();
+      expect(sweep.evictedTrackIds, {q2.trackId});
+      expect(p2.cachedLyricsCount, 1);
+      p2.dispose();
+    });
+  });
+
+  group('逐行首帧等待逐字升级', () {
+    const ttml =
+        '<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" itunes:timing="Word" xmlns:itunes="http://music.apple.com/lyric-ttml-internal"><body><div>'
+        '<p begin="00:01.000" end="00:02.000"><span begin="00:01.000" end="00:01.500">first</span> <span begin="00:01.500" end="00:02.000">line</span><span ttm:role="x-translation">第一句</span></p>'
+        '<p begin="00:02.000" end="00:03.000"><span begin="00:02.000" end="00:03.000">second</span><span ttm:role="x-translation">第二句</span></p>'
+        '</div></body></tt>';
+    const query = LyricsQuery(trackId: 'graceTrack', title: 'Song');
+    const line = SpotifyLyrics(
+      lines: [LyricLine(startTimeMs: 1000, words: 'first line')],
+    );
+
+    SpotifyProvider makeProvider(Future<http.Response> Function() amll) {
+      final provider = SpotifyProvider(
+        SpotifyApiService(storage.auth, MockClient((req) async => handle(req))),
+        storage.library,
+        lyricsPreliminaryGrace: const Duration(milliseconds: 200),
+        lyrics: LyricsResolver(
+          (_) async => line,
+          amllTtml: AmllTtmlLyricsSource(MockClient((_) => amll())),
+          preferRichLyrics: () => true,
+          sourceOrder: () => const [
+            LyricsSource.spotify,
+            LyricsSource.amllTtml,
+          ],
+        ),
+      );
+      addTearDown(provider.dispose);
+      return provider;
+    }
+
+    test('逐字富歌词在等待时间内到达：直接显示带译文的富歌词，不先出逐行', () async {
+      final provider = makeProvider(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        return http.Response.bytes(utf8.encode(ttml), 200);
+      });
+      final first = await provider.fetchLyrics(query);
+      expect(first.provider, LyricsProvider.amllTtml);
+      expect(first.isSyllableSynced, isTrue);
+      expect(first.lines.first.translation, '第一句');
+    });
+
+    test('逐字富歌词迟迟不到：超过等待时间先显示逐行，到达后再升级', () async {
+      final gate = Completer<http.Response>();
+      final provider = makeProvider(() => gate.future);
+      final generation = provider.lyricsGenerationFor(query.trackId);
+      expect(await provider.fetchLyrics(query), same(line));
+      gate.complete(http.Response.bytes(utf8.encode(ttml), 200));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(provider.lyricsGenerationFor(query.trackId), generation + 1);
+      expect(
+        provider.cachedLyrics(query.trackId)?.provider,
+        LyricsProvider.amllTtml,
+      );
     });
   });
 }

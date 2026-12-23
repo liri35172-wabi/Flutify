@@ -1,46 +1,47 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../../core/theme/flutify_tokens.dart';
+import '../../../core/utils/frame_stats.dart';
 import '../../../l10n/l10n.dart';
 import '../../../models/share_target.dart';
+import '../../../theme/flutify_tokens.dart';
 import '../../shell/shell_breakpoints.dart';
+import '../app_modal.dart';
 import '../cover_image.dart';
 import 'embed_code_panel.dart';
 import 'share_action_tile.dart';
 
-import 'package:flutify_app/ui/widgets/control_tooltip.dart';
-
-/// 分享面板：曲目 / 专辑 / 歌单 / 艺人共用。
+/// Share sheet, shared by tracks / albums / playlists / artists.
 ///
-/// - 桌面端：居中对话框（最宽 [maxWidth]）；
-/// - 移动端：底部面板，可拖动关闭。
-/// 内容为：头部（封面 + 标题 + 类型）→ 快捷操作（复制链接 / 复制 URI / 网页打开）→ 嵌入代码。
-/// 所有反馈都在面板内就地完成，不再弹 SnackBar。
+/// - Desktop: a centered dialog (at most [maxWidth] wide);
+/// - Mobile: a bottom sheet that can be dragged to dismiss.
+/// Contents: header (cover + title + type) → quick actions (copy link / copy
+/// URI / open on web) → embed code.
+/// All feedback happens in place inside the sheet; no more SnackBars.
 class ShareSheet extends StatelessWidget {
   final ShareTarget target;
 
-  /// 桌面对话框中显示右上角关闭按钮。
+  /// Shows a close button in the top-right corner of the desktop dialog.
   final bool showClose;
 
   const ShareSheet({super.key, required this.target, this.showClose = false});
 
-  /// 对话框最大宽度。
+  /// Max dialog width.
   static const double maxWidth = 520;
 
   static Future<void> show(BuildContext context, ShareTarget target) {
+    FrameStats.watch('分享面板');
     if (ShellBreakpoints.isDesktop(MediaQuery.sizeOf(context).width)) {
       final tokens = context.tokens;
-      return showDialog<void>(
+      return showAppDialog<void>(
         context: context,
         useRootNavigator: true,
-        builder: (dialogContext) => Dialog(
+        builder: (dialogContext) => AppDialog(
           backgroundColor: Theme.of(
             dialogContext,
           ).colorScheme.surfaceContainerHigh,
-          shape: RoundedRectangleBorder(borderRadius: tokens.radius(28)),
+          borderRadius: tokens.radius(28),
           insetPadding: const EdgeInsets.all(24),
-          clipBehavior: Clip.antiAlias,
           child: SizedBox(
             width: maxWidth,
             child: ShareSheet(target: target, showClose: true),
@@ -48,7 +49,7 @@ class ShareSheet extends StatelessWidget {
         ),
       );
     }
-    return showModalBottomSheet<void>(
+    return showAppBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
@@ -58,7 +59,8 @@ class ShareSheet extends StatelessWidget {
     );
   }
 
-  /// 用系统浏览器打开网页链接；失败时返回链接文本，由卡片退回为复制。
+  /// Opens the web link in the system browser; on failure returns the link
+  /// text so the card falls back to copying it.
   Future<String?> _openWeb() async {
     final ok = await launchUrl(
       Uri.parse(target.webUrl),
@@ -70,7 +72,8 @@ class ShareSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    // 底部面板顶部已有拖动条，桌面对话框需要自己的上边距
+    // The bottom sheet already has a drag handle at the top; the desktop
+    // dialog needs its own top padding
     final top = showClose ? 24.0 : 0.0;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.9;
 
@@ -123,7 +126,8 @@ class ShareSheet extends StatelessWidget {
   }
 }
 
-/// 头部：封面（艺人为圆形）+ 标题 + 「类型 · 副标题」，桌面端右侧关闭按钮。
+/// Header: cover (round for artists) + title + "type · subtitle", with a
+/// close button on the right on desktop.
 class _ShareHeader extends StatelessWidget {
   final ShareTarget target;
   final bool showClose;
@@ -171,7 +175,7 @@ class _ShareHeader extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               const SizedBox(height: 2),
@@ -187,14 +191,10 @@ class _ShareHeader extends StatelessWidget {
           ),
         ),
         if (showClose)
-          ControlTooltip(
-            message: MaterialLocalizations.of(context).closeButtonTooltip,
-            placement: ControlTooltipPlacement.below,
-            hitboxSize: 40,
-            child: IconButton(
-              onPressed: () => Navigator.of(context).pop(),
-              icon: const Icon(Icons.close_rounded),
-            ),
+          IconButton(
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close_rounded),
           ),
       ],
     );

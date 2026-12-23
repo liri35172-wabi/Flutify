@@ -1,79 +1,117 @@
-# 构建并发布 Android / Windows / macOS 安装包。
-# - 推送 v* 标签：三端构建完成后发布到 GitHub Releases（标签含 beta / alpha / rc 时标为预发布）；
-# - 手动运行默认只构建；勾选 publish_release 并填写 release_tag 后，全部构建成功才发布。
-# - 推送到 main：只构建，产物在本次运行的 Artifacts 里。
-# - macOS 测试包随 Release 发布，未做 Developer ID 签名和 Apple 公证。
+# Builds and publishes the Android / Windows / macOS / Linux installers. Every
+# build is tagged and released; the only difference is the channel:
+# - self-test: pushes to main by people with repo write / admin access publish
+#   automatically, for developer self-testing (prerelease). Builds triggered by
+#   PRs or external contributors only compile and never publish.
+# - beta: run manually, choose channel=beta, enter the self-test tag to
+#   promote, and tick "personally verified" to build and publish (prerelease).
+# - release: stable. Runs daily at 10:00 Beijing time and publishes
+#   automatically only if the latest beta has been out for 24 hours with no
+#   new issues opened since; it can also be run manually to promote a given
+#   beta tag to stable.
+# The third tag segment is the "effective version number": a self-test build
+# uses this workflow's run number (incremented on every build); a promoted
+# build keeps the number of its source (beta = its self-test, stable = its
+# beta), so it never ranks above newer self-test builds:
+#   v0.18.135-selftest / v0.18.135-beta / v0.18.135. See
+#   tool/release_config.cjs for the rules.
+# The macOS package is not Developer ID signed or notarized by Apple.
 name: Build
 
 on:
   push:
     branches: [main]
-    tags: ['v*']
-    # 只改文档时不构建（标签推送不受影响）
+    # Skip the build when only docs change
     paths-ignore: ['**.md', 'docs/**', 'LICENSE']
+  pull_request:
+    branches: [main]
+  schedule:
+    # 02:00 UTC daily = 10:00 Beijing time daily
+    - cron: '0 2 * * *'
   workflow_dispatch:
     inputs:
-      publish_release:
-        description: 'Publish after all platform builds pass'
-        type: boolean
-        default: false
-      release_tag:
-        description: 'Release tag (required when publishing, e.g. v0.04-beta)'
+      channel:
+        description: 'Channel to publish'
+        type: choice
+        options: [self-test, beta, release]
+        default: self-test
+      source_tag:
+        description: 'Tag to promote: a self-test tag for beta, a beta tag for release'
         type: string
         default: ''
-      playback_diagnostics:
-        description: 'Enable local playback diagnostics; build Android only and never publish a release'
+      confirmed_tested:
+        description: 'I have personally tested source_tag and confirm it works (required for beta / release)'
         type: boolean
         default: false
 
 concurrency:
-  group: build-${{ github.event_name }}-${{ github.ref }}-${{ inputs.release_tag || '' }}
-  cancel-in-progress: false
+  group: build-${{ github.event_name }}-${{ github.ref }}-${{ inputs.channel || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/main') }}
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   FLUTTER_VERSION: '3.44.0'
-  # macOS 固定 3.44.9：该版本包含 Xcode 27 的 lipo 多架构校验修复
-  # （flutter/flutter#188625）；Windows / Android 暂时保持 3.44.0。
+  # macOS is pinned to 3.44.9: that release has the lipo multi-arch check fix
+  # for Xcode 27 (flutter/flutter#188625); Windows / Android stay on 3.44.0
+  # for now.
   FLUTTER_VERSION_MACOS: '3.44.9'
 
 jobs:
   prepare:
     name: Validate build and release target
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
     outputs:
+      build: ${{ steps.config.outputs.build }}
       publish: ${{ steps.config.outputs.publish }}
+      run_tests: ${{ steps.config.outputs.run_tests }}
+      use_release_signing: ${{ steps.config.outputs.use_release_signing }}
+      channel: ${{ steps.config.outputs.channel }}
       tag: ${{ steps.config.outputs.tag }}
       label: ${{ steps.config.outputs.label }}
+      sha: ${{ steps.config.outputs.sha }}
+      source: ${{ steps.config.outputs.source }}
+      prerelease: ${{ steps.config.outputs.prerelease }}
+      latest: ${{ steps.config.outputs.latest }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - run: node --test tool/test_release_config.cjs
-      - run: node --test tool/test_macos_workflow.cjs
-      - run: node --test tool/test_eme_playback.cjs
-      - run: node --test tool/test_android_artifacts.cjs
+          persist-credentials: false
+      - if: github.event_name != 'pull_request'
+        run: node --test tool/test_*.cjs
       - id: config
         env:
-          PUBLISH_RELEASE: ${{ inputs.publish_release }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ inputs.channel }}
+          SOURCE_TAG: ${{ inputs.source_tag }}
+          CONFIRMED: ${{ inputs.confirmed_tested }}
+          GITHUB_ACTOR: ${{ github.actor }}
         run: node tool/release_config.cjs
 
   android:
     name: Android APK
     needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     env:
       BUILD_LABEL: ${{ needs.prepare.outputs.label }}
+      ORG_GRADLE_PROJECT_org.gradle.caching: 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
 
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - uses: subosito/flutter-action@v2
         with:
@@ -81,15 +119,48 @@ jobs:
           channel: stable
           cache: true
 
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: android-rust
+          workspaces: |
+            rust/flutify_core -> build/rust_lib_flutify/build
+
+      # sccache uses a local directory packed into a single archive cache, to
+      # avoid the thousands of fragment caches SCCACHE_GHA_ENABLED creates
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sccache
+          key: android-sccache-${{ hashFiles('rust/flutify_core/Cargo.lock', 'rust/flutify_core/src/**') }}
+          restore-keys: |
+            android-sccache-
+
+      - name: Set up sccache
+        id: sccache
+        continue-on-error: true
+        uses: mozilla-actions/sccache-action@v0.0.9
+
+      - name: Use sccache for Rust & CMake
+        if: steps.sccache.outcome == 'success'
+        shell: bash
+        run: |
+          echo "SCCACHE_DIR=$RUNNER_TEMP/sccache" >> "$GITHUB_ENV"
+          echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
+          echo "CMAKE_C_COMPILER_LAUNCHER=sccache" >> "$GITHUB_ENV"
+          echo "CMAKE_CXX_COMPILER_LAUNCHER=sccache" >> "$GITHUB_ENV"
+
       - run: flutter pub get
 
-      - name: Test playback recovery and authorization
+      # flutter test runs the same suite on the same runner type as the Linux
+      # x64 job, so only the tool script tests are kept here
+      - name: Test tool scripts
+        if: needs.prepare.outputs.run_tests == 'true'
         run: |
-          flutter test
           node --test tool/test_consent_auto_approve.cjs
           python3 -m unittest discover -s tool -p test_verify_android_apks.py
 
-      # flutter_inappwebview_android 1.1.3 仍引用 proguard-android.txt，AGP 9 起直接报错；换成等价的 optimize 版
+      # flutter_inappwebview_android 1.1.3 still references
+      # proguard-android.txt, which is a hard error from AGP 9 on; swap in the
+      # equivalent optimize version
       - name: Patch flutter_inappwebview_android for AGP 9
         run: |
           root=$(grep -o '"rootUri": *"file://[^"]*flutter_inappwebview_android-[^"]*"' .dart_tool/package_config.json \
@@ -98,46 +169,57 @@ jobs:
           grep -n "proguard" "$root/android/build.gradle"
 
       - name: Restore fixed beta signing key
+        if: needs.prepare.outputs.use_release_signing == 'true'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_SIGNING_CERT_SHA256: ${{ secrets.ANDROID_SIGNING_CERT_SHA256 }}
         run: |
           test -n "$ANDROID_KEYSTORE_BASE64" || { echo 'Missing Android signing secrets'; exit 1; }
           umask 077
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/flutify-beta.jks"
-          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/flutify-beta.jks" >> "$GITHUB_ENV"
-          # Flutter 给 ABI 拆分包增加 1000/2000/3000/4000。批次间隔 10000，
-          # 使新通用包也能覆盖上一批的拆分包；重跑同一批时递增 attempt。
-          echo "ANDROID_BUILD_NUMBER=$(( (100 + GITHUB_RUN_NUMBER) * 10000 + GITHUB_RUN_ATTEMPT ))" >> "$GITHUB_ENV"
-          echo "FLUTIFY_BUILD_ID=Build #${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT} ${GITHUB_SHA:0:7}" >> "$GITHUB_ENV"
+          {
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/flutify-beta.jks"
+            echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
+            echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS"
+            echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
+            echo "ANDROID_SIGNING_CERT_SHA256=$ANDROID_SIGNING_CERT_SHA256"
+            # Flutter adds 1000/2000/3000/4000 to ABI split packages. Batches
+            # are 10000 apart so the new universal package can also supersede
+            # the previous batch's split packages; re-runs of the same batch
+            # bump the attempt.
+            echo "ANDROID_BUILD_NUMBER=$(( (100 + GITHUB_RUN_NUMBER) * 10000 + GITHUB_RUN_ATTEMPT ))"
+          } >> "$GITHUB_ENV"
 
+      - name: Create temporary self-test signing key
+        if: needs.prepare.outputs.use_release_signing != 'true'
+        run: |
+          bash tool/create_self_test_android_key.sh
+          echo "ANDROID_BUILD_NUMBER=1" >> "$GITHUB_ENV"
+
+      # versionName is the release tag without the leading v (e.g.
+      # 0.19.394-selftest), no longer pubspec's 0.0.22: third-party stores
+      # that detect updates from GitHub Releases compare it with the tag
+      # (issue #116)
       - name: Build APK（按 ABI 拆分 + 通用包）
         env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          FLUTIFY_PLAYBACK_DIAGNOSTICS: ${{ inputs.playback_diagnostics || false }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
         run: |
-          flutter build apk --release --split-per-abi \
-            --build-number="$ANDROID_BUILD_NUMBER" \
-            --dart-define=FLUTIFY_BUILD_NUMBER="$ANDROID_BUILD_NUMBER" \
-            --dart-define=FLUTIFY_BUILD_ID="$FLUTIFY_BUILD_ID" \
-            --dart-define=FLUTIFY_RELEASE_TAG=${{ needs.prepare.outputs.tag }} \
-            --dart-define=FLUTIFY_PLAYBACK_DIAGNOSTICS="$FLUTIFY_PLAYBACK_DIAGNOSTICS"
-          flutter build apk --release \
-            --build-number="$ANDROID_BUILD_NUMBER" \
-            --dart-define=FLUTIFY_BUILD_NUMBER="$ANDROID_BUILD_NUMBER" \
-            --dart-define=FLUTIFY_BUILD_ID="$FLUTIFY_BUILD_ID" \
-            --dart-define=FLUTIFY_RELEASE_TAG=${{ needs.prepare.outputs.tag }} \
-            --dart-define=FLUTIFY_PLAYBACK_DIAGNOSTICS="$FLUTIFY_PLAYBACK_DIAGNOSTICS"
+          ANDROID_BUILD_NAME=$(python3 -c 'import sys; sys.path.insert(0, "tool"); from verify_android_apks import version_name_for_tag; print(version_name_for_tag(sys.argv[1]))' "$RELEASE_TAG")
+          echo "Android versionName=$ANDROID_BUILD_NAME versionCode=$ANDROID_BUILD_NUMBER"
+          flutter build apk --release --split-per-abi --build-name="$ANDROID_BUILD_NAME" --build-number="$ANDROID_BUILD_NUMBER" --dart-define=FLUTIFY_RELEASE_TAG="$RELEASE_TAG"
+          flutter build apk --release --build-name="$ANDROID_BUILD_NAME" --build-number="$ANDROID_BUILD_NUMBER" --dart-define=FLUTIFY_RELEASE_TAG="$RELEASE_TAG"
 
-      - name: Verify APK signatures, version codes, and media icons
+      - name: Verify APK signatures, version codes, version names, and media icons
         env:
-          ANDROID_SIGNING_CERT_SHA256: ${{ secrets.ANDROID_SIGNING_CERT_SHA256 }}
-        run: python3 tool/verify_android_apks.py build/app/outputs/flutter-apk "$ANDROID_BUILD_NUMBER"
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: python3 tool/verify_android_apks.py build/app/outputs/flutter-apk "$ANDROID_BUILD_NUMBER" "$RELEASE_TAG"
 
       - name: Remove temporary signing key
         if: always()
-        run: rm -f "$RUNNER_TEMP/flutify-beta.jks"
+        run: rm -f "$RUNNER_TEMP/flutify-beta.jks" "$RUNNER_TEMP/flutify-self-test.p12"
 
       - name: Rename
         run: |
@@ -150,32 +232,13 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: android-armeabi-v7a
-          path: build/app/outputs/flutter-apk/Flutify-${{ env.BUILD_LABEL }}-android-armeabi-v7a.apk
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: android-arm64-v8a
-          path: build/app/outputs/flutter-apk/Flutify-${{ env.BUILD_LABEL }}-android-arm64-v8a.apk
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: android-x86_64
-          path: build/app/outputs/flutter-apk/Flutify-${{ env.BUILD_LABEL }}-android-x86_64.apk
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: android-universal
-          path: build/app/outputs/flutter-apk/Flutify-${{ env.BUILD_LABEL }}-android-universal.apk
-          if-no-files-found: error
+          name: android
+          path: build/app/outputs/flutter-apk/Flutify-*.apk
 
   windows:
     name: Windows ${{ matrix.arch }}
-    if: ${{ !inputs.playback_diagnostics }}
     needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     env:
       BUILD_LABEL: ${{ needs.prepare.outputs.label }}
     strategy:
@@ -189,6 +252,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
 
       - uses: subosito/flutter-action@v2
         if: matrix.arch == 'x64'
@@ -198,16 +264,29 @@ jobs:
           cache: true
           architecture: ${{ matrix.arch }}
 
-      # 3.44.0 发布清单没有 Windows ARM64 SDK 压缩包；官方源码启动脚本支持
-      # 在 ARM64 宿主下载原生 Dart。不能给 flutter-action 传 arm64 后期待它找到压缩包。
+      # The 3.44.0 release manifest has no Windows ARM64 SDK archive; the
+      # official source bootstrap script supports downloading a native Dart on
+      # an ARM64 host. Passing arm64 to flutter-action and expecting it to find
+      # an archive does not work.
+      - name: Cache native Flutter SDK on Windows ARM64
+        if: matrix.arch == 'arm64'
+        id: flutter-arm64-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/flutter-arm64
+          key: flutter-windows-stable-${{ env.FLUTTER_VERSION }}-arm64-559ffa3f75e7402d65a8def9c28389a9b2e6fe42
+
       - name: Bootstrap native Flutter SDK on Windows ARM64
         if: matrix.arch == 'arm64'
         shell: pwsh
         run: |
           if ($env:PROCESSOR_ARCHITECTURE -ne 'ARM64') { throw 'Expected native ARM64 runner shell' }
           $sdk = Join-Path $env:RUNNER_TEMP 'flutter-arm64'
-          git clone --depth 1 --branch $env:FLUTTER_VERSION https://github.com/flutter/flutter.git $sdk
-          if ($LASTEXITCODE -ne 0) { throw 'Flutter clone failed' }
+          if (!(Test-Path -LiteralPath "$sdk/bin/flutter.bat")) {
+            if (Test-Path -LiteralPath $sdk) { Remove-Item -LiteralPath $sdk -Recurse -Force }
+            git clone --depth 1 --branch $env:FLUTTER_VERSION https://github.com/flutter/flutter.git $sdk
+            if ($LASTEXITCODE -ne 0) { throw 'Flutter clone failed' }
+          }
           $revision = git -C $sdk rev-parse HEAD
           if ($revision -ne '559ffa3f75e7402d65a8def9c28389a9b2e6fe42') { throw 'Unexpected Flutter 3.44.0 revision' }
           & "$sdk/bin/flutter.bat" --version
@@ -216,14 +295,63 @@ jobs:
           if ($dartVersion -notmatch 'windows_arm64') { throw "Expected ARM64 Dart: $dartVersion" }
           "$sdk/bin" >> $env:GITHUB_PATH
 
+      # For x64, subosito/flutter-action already caches Pub; only arm64 needs
+      # its own cache
+      - uses: actions/cache@v4
+        if: matrix.arch == 'arm64'
+        with:
+          path: ~/AppData/Local/Pub/Cache
+          key: windows-${{ matrix.arch }}-pub-${{ hashFiles('pubspec.lock') }}
+          restore-keys: |
+            windows-${{ matrix.arch }}-pub-
+
+      # Cache native prebuilt Windows dependencies (the extracted libmpv
+      # directory and the portable Inno Setup compiler)
+      - name: Cache Windows libmpv & Inno Setup
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/windows/${{ matrix.arch }}/mpv-dev-*.7z
+            build/windows/${{ matrix.arch }}/libmpv-*
+            ${{ runner.temp }}/inno-6.7.3
+          key: windows-${{ matrix.arch }}-native-deps-${{ hashFiles('packages/media_kit_libs_windows_audio/windows/CMakeLists.txt') }}-inno-6.7.3
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: windows-${{ matrix.arch }}-rust
+          workspaces: |
+            rust/flutify_core -> build/windows/${{ matrix.arch }}/plugins/rust_lib_flutify/cargokit_build
+
+      # sccache caches both MSVC C/C++ (runner + all plugins) and Rust build
+      # output, packed into a single archive
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sccache
+          key: windows-${{ matrix.arch }}-sccache-${{ hashFiles('windows/**', 'packages/**/windows/**', 'rust/flutify_core/Cargo.lock', 'rust/flutify_core/src/**') }}
+          restore-keys: |
+            windows-${{ matrix.arch }}-sccache-
+
+      - name: Set up sccache
+        id: sccache
+        continue-on-error: true
+        uses: mozilla-actions/sccache-action@v0.0.9
+
+      - name: Use sccache for Rust & MSVC CMake
+        if: steps.sccache.outcome == 'success'
+        shell: pwsh
+        run: |
+          "SCCACHE_DIR=$(Join-Path $env:RUNNER_TEMP 'sccache')" >> $env:GITHUB_ENV
+          "RUSTC_WRAPPER=sccache" >> $env:GITHUB_ENV
+          "CMAKE_C_COMPILER_LAUNCHER=sccache" >> $env:GITHUB_ENV
+          "CMAKE_CXX_COMPILER_LAUNCHER=sccache" >> $env:GITHUB_ENV
+
       - run: flutter pub get
 
       - name: Test Windows PowerShell 5.1 update handoff
+        if: needs.prepare.outputs.run_tests == 'true'
         run: python tool/test_windows_update.py -v
 
-      # x64 beta experiments with native CDM and falls back to WebView on load failure.
-      # ARM64 keeps WebView; the CDM helper is currently x64 only.
-      - run: flutter build windows --release --dart-define=FLUTIFY_NATIVE_WIDEVINE=${{ matrix.arch == 'x64' }} --dart-define=FLUTIFY_RELEASE_TAG=${{ needs.prepare.outputs.tag }}
+      - run: flutter build windows --release --dart-define=FLUTIFY_RELEASE_TAG=${{ needs.prepare.outputs.tag }}
 
       - name: Verify native binary architecture
         run: python tool/verify_windows_arch.py build/windows/${{ matrix.arch }}/runner/Release ${{ matrix.arch }}
@@ -235,15 +363,17 @@ jobs:
       - name: Install Inno Setup compiler
         shell: pwsh
         run: |
-          $installer = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.3.exe'
           $compilerDir = Join-Path $env:RUNNER_TEMP 'inno-6.7.3'
-          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe' -OutFile $installer
-          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne '9C73C3BAE7ED48D44112A0F48E66742C00090BDB5BEF71D9D3C056C66E97B732') { throw 'Inno Setup checksum mismatch' }
-          # The x86 compiler runs on both Windows x64 and ARM64. Portable mode
-          # avoids depending on Chocolatey or the runner's preinstalled version.
-          $install = Start-Process -FilePath $installer -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', '/PORTABLE=1', "/DIR=`"$compilerDir`"") -WindowStyle Hidden -Wait -PassThru
-          if ($install.ExitCode -ne 0) { throw "Inno Setup extraction failed: $($install.ExitCode)" }
           $compiler = Join-Path $compilerDir 'ISCC.exe'
+          if (!(Test-Path -LiteralPath $compiler)) {
+            $installer = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.3.exe'
+            Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe' -OutFile $installer
+            if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne '9C73C3BAE7ED48D44112A0F48E66742C00090BDB5BEF71D9D3C056C66E97B732') { throw 'Inno Setup checksum mismatch' }
+            # The x86 compiler runs on both Windows x64 and ARM64. Portable mode
+            # avoids depending on Chocolatey or the runner's preinstalled version.
+            $install = Start-Process -FilePath $installer -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', '/PORTABLE=1', "/DIR=`"$compilerDir`"") -WindowStyle Hidden -Wait -PassThru
+            if ($install.ExitCode -ne 0) { throw "Inno Setup extraction failed: $($install.ExitCode)" }
+          }
           if (!(Test-Path -LiteralPath $compiler)) { throw 'Inno Setup compiler missing' }
           "INNO_COMPILER=$compiler" >> $env:GITHUB_ENV
 
@@ -261,13 +391,16 @@ jobs:
 
   macos:
     name: macOS
-    if: ${{ !inputs.playback_diagnostics }}
     needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     env:
       BUILD_LABEL: ${{ needs.prepare.outputs.label }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
 
       - uses: subosito/flutter-action@v2
         with:
@@ -275,13 +408,58 @@ jobs:
           channel: stable
           cache: true
 
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            macos/Pods
+          key: macos-pods-${{ hashFiles('macos/Podfile.lock') }}
+          restore-keys: |
+            macos-pods-
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: macos-rust
+          workspaces: |
+            rust/flutify_core -> build/macos/Build/Intermediates.noindex/Pods.build/Release/rust_lib_flutify.build
+
+      - uses: hendrikmuhs/ccache-action@v1
+        with:
+          key: macos-ccache
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sccache
+          key: macos-sccache-${{ hashFiles('macos/Podfile.lock', 'rust/flutify_core/Cargo.lock', 'rust/flutify_core/src/**') }}
+          restore-keys: |
+            macos-sccache-
+
+      - name: Set up sccache
+        id: sccache
+        continue-on-error: true
+        uses: mozilla-actions/sccache-action@v0.0.9
+
+      - name: Use sccache & ccache for macOS
+        if: steps.sccache.outcome == 'success'
+        shell: bash
+        run: |
+          echo "SCCACHE_DIR=$RUNNER_TEMP/sccache" >> "$GITHUB_ENV"
+          echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
+          if [ -d "/opt/homebrew/opt/ccache/libexec" ]; then
+            echo "/opt/homebrew/opt/ccache/libexec" >> "$GITHUB_PATH"
+          fi
+
       - run: flutter pub get
 
-      - run: flutter test
+      - name: Check native button hit regions and Flutter content access
+        if: needs.prepare.outputs.run_tests == 'true'
+        run: |
+          swiftc macos/Runner/TrafficLightAligner.swift tool/test_macos_titlebar.swift -o "$RUNNER_TEMP/titlebar-test"
+          "$RUNNER_TEMP/titlebar-test"
 
       - run: flutter build macos --release --dart-define=FLUTIFY_RELEASE_TAG=${{ needs.prepare.outputs.tag }}
 
-      # macOS 测试包：未做 Developer ID 签名和 Apple 公证
+      # macOS test package: not Developer ID signed or notarized by Apple
       - name: Zip
         run: |
           name="Flutify-${BUILD_LABEL}-macos.zip"
@@ -293,15 +471,52 @@ jobs:
           name: macos
           path: ${{ env.ZIP_NAME }}
 
+  macos-tests:
+    # The full test suite takes about 13 minutes on the macOS runner and used
+    # to run serially with macOS packaging on the critical path; it is split
+    # into two shards that run in parallel with packaging.
+    # When tests are not run the job still succeeds (only the steps are
+    # skipped), so Publish is not skipped along with a skipped dependency.
+    name: macOS tests (${{ matrix.shard }}/2)
+    needs: prepare
+    if: needs.prepare.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        if: needs.prepare.outputs.run_tests == 'true'
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@v2
+        if: needs.prepare.outputs.run_tests == 'true'
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION_MACOS }}
+          channel: stable
+          cache: true
+
+      - if: needs.prepare.outputs.run_tests == 'true'
+        run: flutter pub get
+
+      - if: needs.prepare.outputs.run_tests == 'true'
+        run: flutter test --total-shards 2 --shard-index $(( ${{ matrix.shard }} - 1 ))
+
   linux:
     name: Linux x64
-    if: ${{ !inputs.playback_diagnostics }}
     needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     env:
       BUILD_LABEL: ${{ needs.prepare.outputs.label }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
 
       - uses: subosito/flutter-action@v2
         with:
@@ -309,14 +524,58 @@ jobs:
           channel: stable
           cache: true
 
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: linux-rust
+          workspaces: |
+            rust/flutify_core -> build/linux/x64/release/plugins/rust_lib_flutify/cargokit_build
+
+      # Cache the mimalloc static objects media_kit_libs_linux downloads and
+      # builds, plus the local sccache archive
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/linux/x64/release/mimalloc*
+            ${{ runner.temp }}/sccache
+          key: linux-native-sccache-${{ hashFiles('linux/**', 'rust/flutify_core/Cargo.lock', 'rust/flutify_core/src/**') }}
+          restore-keys: |
+            linux-native-sccache-
+
+      - name: Set up sccache
+        id: sccache
+        continue-on-error: true
+        uses: mozilla-actions/sccache-action@v0.0.9
+
+      - name: Use sccache for Rust
+        if: steps.sccache.outcome == 'success'
+        shell: bash
+        run: |
+          echo "SCCACHE_DIR=$RUNNER_TEMP/sccache" >> "$GITHUB_ENV"
+          echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
+
+      - uses: hendrikmuhs/ccache-action@v1
+        with:
+          key: ${{ runner.os }}-ccache
+
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libgtk-3-dev liblzma-dev libblkid-dev
+          sudo apt-get install -y --no-install-recommends ninja-build libgtk-3-dev liblzma-dev libblkid-dev ccache
+          echo "/usr/lib/ccache" >> "$GITHUB_PATH"
 
       - run: flutter pub get
 
-      - run: flutter test
+      # Code standards (docs/CODE_STANDARDS.md): lib and test must be
+      # formatted and free of analyzer issues, infos included.
+      # Not gated on run_tests: PR builds do not run flutter test, so these
+      # quick checks are what catches compile-time errors and style drift.
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed lib test
+      - name: Analyze
+        run: flutter analyze lib test
+
+      - if: needs.prepare.outputs.run_tests == 'true'
+        run: flutter test
 
       - run: flutter build linux --release --dart-define=FLUTIFY_RELEASE_TAG=${{ needs.prepare.outputs.tag }}
 
@@ -334,15 +593,23 @@ jobs:
 
   release:
     name: Publish release
-    if: needs.prepare.outputs.publish == 'true' && !inputs.playback_diagnostics
-    needs: [prepare, android, windows, macos, linux]
+    if: needs.prepare.outputs.publish == 'true'
+    needs: [prepare, android, windows, macos, macos-tests, linux]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+          # Self-test notes list the commits since the previous self-test tag,
+          # which needs the full history and tags
+          fetch-depth: 0
 
       - uses: actions/download-artifact@v4
         with:
-          pattern: '{android-*,windows-*,macos,linux}'
+          pattern: '{android,windows-*,macos,linux}'
           path: dist
           merge-multiple: true
 
@@ -360,21 +627,433 @@ jobs:
       - name: Prepare release notes
         env:
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+          SOURCE_TAG: ${{ needs.prepare.outputs.source }}
+          SHA: ${{ needs.prepare.outputs.sha }}
         run: |
-          notes="docs/releases/${RELEASE_TAG}.md"
+          out="$RUNNER_TEMP/release-notes.md"
+          case "$CHANNEL" in
+            self-test) printf '%s\n\n' '> **self-test 自测版**：开发者自测用，未经验证，不得用于实际使用。' > "$out" ;;
+            beta) printf '%s\n\n' "> **beta 测试版**：由 ${SOURCE_TAG} 经人工确认后提升。" > "$out" ;;
+            *) printf '%s\n\n' "> **正式版**：由 ${SOURCE_TAG} 提升。" > "$out" ;;
+          esac
+          # Important notes shared by all three channels (picked by base
+          # version: v0.18.222-selftest -> docs/releases/v0.18-notice.md), put
+          # first
+          notice="docs/releases/$(printf '%s' "$RELEASE_TAG" | sed -E 's/^(v[0-9]+\.[0-9]+).*/\1/')-notice.md"
+          if [ -f "$notice" ]; then
+            cat "$notice" >> "$out"
+            printf '\n' >> "$out"
+          fi
+          # Self-test: list the actual commits since the previous self-test tag
+          # (which must be an ancestor of this commit) instead of using the
+          # notes file shared by the whole version series
+          if [ "$CHANNEL" = self-test ]; then
+            short=$(git rev-parse --short "$SHA")
+            prev=$(git tag --list 'v*-selftest' --merged "$SHA" --sort=-v:refname | grep -vxF "$RELEASE_TAG" | head -n 1 || true)
+            {
+              printf '## 本次改动\n\n'
+              if [ -n "$prev" ]; then
+                count=$(git rev-list --count --no-merges "$prev..$SHA")
+                printf '基于提交 `%s`，相对上一个自测版 %s 共 %s 个提交：\n\n' "$short" "$prev" "$count"
+                if [ "$count" -gt 0 ]; then
+                  git log --no-merges --format='- %s（%h）' "$prev..$SHA"
+                else
+                  printf '%s\n' '- 没有新提交（与上一个自测版代码相同，仅重新构建）。'
+                fi
+              else
+                printf '基于提交 `%s`，找不到更早的自测版标签，列出最近 20 个提交：\n\n' "$short"
+                git log --no-merges -n 20 --format='- %s（%h）' "$SHA"
+              fi
+              printf '\n%s\n' '构建产物：Windows x64 / ARM64 安装版和便携版，Android 三种 ABI 与通用 APK，macOS 未签名测试 ZIP，Linux x64 .deb 与 tar.gz；校验和见 SHA256SUMS.txt。构建通过不代表已完成实机验证。'
+            } >> "$out"
+            exit 0
+          fi
+          # Notes file is picked by base version:
+          # v0.18.151-beta -> docs/releases/v0.18.md
+          notes="docs/releases/$(printf '%s' "$RELEASE_TAG" | sed -E 's/^(v[0-9]+\.[0-9]+).*/\1/').md"
           if [ -f "$notes" ]; then
-            cp "$notes" "$RUNNER_TEMP/release-notes.md"
+            cat "$notes" >> "$out"
           else
-            printf '%s\n' 'Windows x64 / ARM64 提供安装版和便携版；Android 提供三种 ABI 与通用 APK；macOS 提供未做 Developer ID 签名和 Apple 公证的测试 ZIP；Linux x64 提供实验性 .deb 与发行版中立的 tar.gz。全部平台构建及产物校验通过后发布，校验和见 SHA256SUMS.txt。' '构建通过不代表所有设备兼容性问题已完成实机验证，已知问题见 README。' > "$RUNNER_TEMP/release-notes.md"
+            printf '%s\n' 'Windows x64 / ARM64 提供安装版和便携版；Android 提供三种 ABI 与通用 APK；macOS 提供未做 Developer ID 签名和 Apple 公证的测试 ZIP；Linux x64 提供实验性 .deb 与发行版中立的 tar.gz。全部平台构建及产物校验通过后发布，校验和见 SHA256SUMS.txt。' '构建通过不代表所有设备兼容性问题已完成实机验证，已知问题见 README。' >> "$out"
           fi
 
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare.outputs.tag }}
-          target_commitish: ${{ github.sha }}
+          target_commitish: ${{ needs.prepare.outputs.sha }}
           name: Flutify ${{ needs.prepare.outputs.tag }}
-          prerelease: ${{ contains(needs.prepare.outputs.tag, 'beta') || contains(needs.prepare.outputs.tag, 'alpha') || contains(needs.prepare.outputs.tag, 'rc') }}
+          prerelease: ${{ needs.prepare.outputs.prerelease }}
+          make_latest: ${{ needs.prepare.outputs.latest }}
           body_path: ${{ runner.temp }}/release-notes.md
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: dist/*
+
+  e2e-windows:
+    name: E2E · Windows x64 Mock & Perf
+    needs: [prepare, release]
+    if: needs.prepare.outputs.build == 'true' && needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.run_tests == 'true' && needs.prepare.outputs.channel == 'self-test'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      BUILD_LABEL: ${{ needs.prepare.outputs.label }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install matplotlib
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+          path: downloaded_win
+      - name: Unpack and run Windows Mock E2E & capture 0.3s screenshots
+        shell: pwsh
+        run: |
+          $zip = Join-Path $PWD "downloaded_win/Flutify-$($env:BUILD_LABEL)-windows-x64.zip"
+          if (!(Test-Path -LiteralPath $zip)) { throw "Missing artifact archive: $zip" }
+          $appDir = Join-Path $env:RUNNER_TEMP 'flutify-win-e2e'
+          if (Test-Path -LiteralPath $appDir) { Remove-Item -LiteralPath $appDir -Recurse -Force }
+          Expand-Archive -Path $zip -DestinationPath $appDir -Force
+          $exe = Join-Path $appDir 'Flutify.exe'
+          if (!(Test-Path -LiteralPath $exe)) { throw "Missing $exe" }
+          $outDir = Join-Path $PWD 'e2e_out/windows'
+          New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+          $proc = Start-Process -FilePath $exe -ArgumentList @('--mock', "--self-test-e2e=$outDir") -PassThru
+          $null = $proc.Handle
+          if (-not $proc.WaitForExit(240000)) {
+            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            throw 'Windows E2E timed out after 240s'
+          }
+          $proc.Refresh()
+          Write-Host "Flutify.exe exited with code $($proc.ExitCode)"
+          if (!(Test-Path (Join-Path $outDir 'metrics.json'))) { throw 'Missing metrics.json after Windows E2E run' }
+      - name: Render performance curve and Markdown summary
+        if: always() && hashFiles('e2e_out/windows/metrics.json') != ''
+        run: python tool/render_e2e_report.py e2e_out/windows
+      - name: Package Windows E2E screenshots and report zip
+        if: always() && hashFiles('e2e_out/windows/metrics.json') != ''
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          Compress-Archive -Path 'e2e_out/windows/*' -DestinationPath 'dist/flutify-e2e-windows-x64.zip' -Force
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('e2e_out/windows/metrics.json') != ''
+        with:
+          name: e2e-windows-x64
+          path: |
+            dist/flutify-e2e-windows-x64.zip
+            e2e_out/windows/performance_curve.png
+            e2e_out/windows/summary.md
+            e2e_out/windows/report.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Enforce all Windows E2E checks passed
+        run: python tool/render_e2e_report.py e2e_out/windows --fail-on-error
+
+  # Really install / uninstall the installer (on a throwaway CI machine) so the
+  # uninstall script never leaves leftovers or deletes the wrong files on user
+  # machines.
+  # The Windows job runs in parallel with the macOS / Linux jobs right after
+  # the package is built (and is faster than them), so it is off the critical
+  # path and does not block publishing.
+  installer-windows:
+    name: Installer · Windows ${{ matrix.arch }} install / uninstall
+    needs: [prepare, windows]
+    if: needs.prepare.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-${{ matrix.arch }}
+          path: installer_artifacts
+      - name: Install, launch, uninstall and verify cleanup
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem installer_artifacts -Filter '*-setup.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'Missing setup.exe artifact' }
+          ./tool/test_windows_installer.ps1 -Setup $setup.FullName -Arch '${{ matrix.arch }}'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installer-test-logs-${{ matrix.arch }}
+          path: ${{ runner.temp }}/flutify-install-test-logs
+          if-no-files-found: ignore
+          retention-days: 7
+
+  e2e-linux:
+    name: E2E · Linux x64 Mock & Perf
+    needs: [prepare, release]
+    if: needs.prepare.outputs.build == 'true' && needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.run_tests == 'true' && needs.prepare.outputs.channel == 'self-test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      BUILD_LABEL: ${{ needs.prepare.outputs.label }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install matplotlib
+      - name: Install Linux runtime & Xvfb dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-0 libglib2.0-0 liblzma5 libblkid1 xvfb xauth libgl1-mesa-dri mesa-utils dbus-x11 zip
+          sudo apt-get install -y libmpv2 || sudo apt-get install -y libmpv1
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: downloaded_linux
+      - name: Unpack and run Linux Mock E2E under Xvfb & capture 0.3s screenshots
+        run: |
+          tarball="downloaded_linux/Flutify-${BUILD_LABEL}-linux-x64.tar.gz"
+          test -s "$tarball"
+          app_root="$RUNNER_TEMP/flutify-linux-e2e"
+          rm -rf "$app_root"
+          mkdir -p "$app_root" e2e_out/linux
+          tar -xzf "$tarball" -C "$app_root"
+          bin="$(find "$app_root" -maxdepth 2 -type f -name flutify | head -n 1)"
+          test -x "$bin"
+          LIBGL_ALWAYS_SOFTWARE=1 dbus-run-session -- \
+            xvfb-run -a -s "-screen 0 1280x800x24" \
+            timeout 240s "$bin" --mock --self-test-e2e="$(pwd)/e2e_out/linux" || true
+          test -f e2e_out/linux/metrics.json
+      - name: Render performance curve and Markdown summary
+        if: always() && hashFiles('e2e_out/linux/metrics.json') != ''
+        run: python3 tool/render_e2e_report.py e2e_out/linux
+      - name: Package Linux E2E screenshots and report zip
+        if: always() && hashFiles('e2e_out/linux/metrics.json') != ''
+        run: |
+          mkdir -p dist
+          (cd e2e_out/linux && zip -r ../../dist/flutify-e2e-linux-x64.zip .)
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('e2e_out/linux/metrics.json') != ''
+        with:
+          name: e2e-linux-x64
+          path: |
+            dist/flutify-e2e-linux-x64.zip
+            e2e_out/linux/performance_curve.png
+            e2e_out/linux/summary.md
+            e2e_out/linux/report.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Enforce all Linux E2E checks passed
+        run: python3 tool/render_e2e_report.py e2e_out/linux --fail-on-error
+
+  e2e-macos:
+    name: E2E · macOS Mock & Perf
+    needs: [prepare, release]
+    if: needs.prepare.outputs.build == 'true' && needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.run_tests == 'true' && needs.prepare.outputs.channel == 'self-test'
+    runs-on: macos-latest
+    timeout-minutes: 25
+    env:
+      BUILD_LABEL: ${{ needs.prepare.outputs.label }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip3 install matplotlib
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos
+          path: downloaded_macos
+      - name: Unpack and run macOS Mock E2E & capture 0.3s screenshots
+        run: |
+          zip_path="downloaded_macos/Flutify-${BUILD_LABEL}-macos.zip"
+          test -s "$zip_path"
+          app_root="$RUNNER_TEMP/flutify-macos-e2e"
+          rm -rf "$app_root"
+          mkdir -p "$app_root" e2e_out/macos
+          ditto -x -k "$zip_path" "$app_root"
+          xattr -dr com.apple.quarantine "$app_root/Flutify.app" || true
+
+          # App Sandbox redirects writes outside the container to Library/Containers;
+          # use a container-local temp path so E2E metrics/screenshots persist reliably.
+          sandbox_tmp="$HOME/Library/Containers/com.flutify.music.flutifyApp/Data/tmp"
+          sandbox_e2e="$sandbox_tmp/flutify_e2e_ci"
+          rm -rf "$sandbox_e2e" "$sandbox_tmp/flutify_e2e"
+          mkdir -p "$sandbox_e2e"
+
+          set +e
+          TMPDIR="$sandbox_tmp" "$app_root/Flutify.app/Contents/MacOS/Flutify" \
+            --mock --self-test-e2e="$sandbox_e2e" &
+          APP_PID=$!
+          WAITED=0
+          while kill -0 "$APP_PID" 2>/dev/null && [ "$WAITED" -lt 240 ]; do
+            sleep 2
+            WAITED=$((WAITED + 2))
+          done
+          if kill -0 "$APP_PID" 2>/dev/null; then
+            kill -TERM "$APP_PID" || true
+            echo "macOS E2E timed out after 240s"
+          fi
+          wait "$APP_PID"
+          APP_EXIT=$?
+          echo "macOS Flutify exit=$APP_EXIT (elapsed~${WAITED}s)"
+          set -e
+
+          if [ -f "$sandbox_e2e/metrics.json" ]; then
+            cp -R "$sandbox_e2e"/. e2e_out/macos/
+          elif [ -f "$sandbox_tmp/flutify_e2e/metrics.json" ]; then
+            cp -R "$sandbox_tmp/flutify_e2e"/. e2e_out/macos/
+          fi
+
+          if [ ! -f e2e_out/macos/metrics.json ]; then
+            echo "::warning::Missing e2e_out/macos/metrics.json; dumping container/crash diagnostics"
+            ls -la "$sandbox_tmp" "$sandbox_e2e" 2>/dev/null || true
+            tail -n 120 "$sandbox_tmp/flutify.log" 2>/dev/null || true
+            ls -la "$HOME/Library/Logs/DiagnosticReports" 2>/dev/null || true
+            latest_crash="$(ls -t "$HOME/Library/Logs/DiagnosticReports"/*Flutify* 2>/dev/null | head -n1 || true)"
+            if [ -n "$latest_crash" ]; then
+              head -n 120 "$latest_crash" || true
+            fi
+          fi
+          test -f e2e_out/macos/metrics.json
+      - name: Render performance curve and Markdown summary
+        if: always() && hashFiles('e2e_out/macos/metrics.json') != ''
+        run: python3 tool/render_e2e_report.py e2e_out/macos
+      - name: Package macOS E2E screenshots and report zip
+        if: always() && hashFiles('e2e_out/macos/metrics.json') != ''
+        run: |
+          mkdir -p dist
+          (cd e2e_out/macos && zip -r ../../dist/flutify-e2e-macos.zip .)
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('e2e_out/macos/metrics.json') != ''
+        with:
+          name: e2e-macos
+          path: |
+            dist/flutify-e2e-macos.zip
+            e2e_out/macos/performance_curve.png
+            e2e_out/macos/summary.md
+            e2e_out/macos/report.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Enforce all macOS E2E checks passed
+        run: python3 tool/render_e2e_report.py e2e_out/macos --fail-on-error
+
+  e2e-android:
+    name: E2E · Android Settings Upgrade & Perf (InstaBox Reused Box)
+    needs: [prepare, release]
+    if: needs.prepare.outputs.build == 'true' && needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.run_tests == 'true' && needs.prepare.outputs.channel == 'self-test'
+    concurrency:
+      group: instabox-android-e2e
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      INSTABOX_API_KEY: ${{ secrets.INSTABOX_API_KEY }}
+      INSTABOX_NAME: ${{ vars.INSTABOX_ANDROID_BOX || 'flutify-e2e-android' }}
+      TARGET_TAG: ${{ needs.prepare.outputs.tag }}
+      TARGET_LABEL: ${{ needs.prepare.outputs.label }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install matplotlib
+      - name: Verify INSTABOX_API_KEY secret
+        run: |
+          if [ -z "${INSTABOX_API_KEY:-}" ]; then
+            echo "::error::Missing INSTABOX_API_KEY secret required for persistent InstaBox Android container."
+            exit 1
+          fi
+      - name: Install InstaBox CLI and run unit checks
+        run: |
+          npm install -g instabox
+          python3 -m unittest discover -s tool -p 'test_instabox_*.py' -v
+      - uses: actions/download-artifact@v4
+        with:
+          name: android
+          path: downloaded_android
+      - name: Upgrade Flutify via Settings on reused InstaBox Android box & run Mock E2E
+        run: |
+          target_apk="downloaded_android/Flutify-${TARGET_LABEL}-android-x86_64.apk"
+          test -s "$target_apk"
+          python3 tool/instabox_android_e2e.py run \
+            --box "$INSTABOX_NAME" \
+            --target-apk "$target_apk" \
+            --target-tag "$TARGET_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --out-dir e2e_out/android \
+            --no-suspend
+      - name: Clean InstaBox temp environment & suspend box (keep Flutify installed)
+        if: always() && env.INSTABOX_API_KEY != ''
+        run: python3 tool/instabox_android_e2e.py cleanup --box "$INSTABOX_NAME" || true
+      - name: Render performance curve and Markdown summary
+        if: always() && hashFiles('e2e_out/android/metrics.json') != ''
+        run: python3 tool/render_e2e_report.py e2e_out/android
+      - name: Package Android E2E screenshots and report zip
+        if: always() && hashFiles('e2e_out/android/metrics.json') != ''
+        run: |
+          mkdir -p dist
+          (cd e2e_out/android && zip -r ../../dist/flutify-e2e-android.zip .)
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('e2e_out/android/metrics.json') != ''
+        with:
+          name: e2e-android
+          path: |
+            dist/flutify-e2e-android.zip
+            e2e_out/android/performance_curve.png
+            e2e_out/android/summary.md
+            e2e_out/android/report.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Enforce all Android E2E checks passed
+        run: python3 tool/render_e2e_report.py e2e_out/android --fail-on-error
+
+  e2e-summary:
+    name: E2E · Combined Self-Test Report
+    needs: [prepare, e2e-windows, e2e-linux, e2e-macos, e2e-android]
+    if: always() && needs.prepare.outputs.build == 'true' && needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.run_tests == 'true' && needs.prepare.outputs.channel == 'self-test'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: e2e-*
+          path: downloaded_e2e
+      - name: Publish cross-platform E2E summary
+        run: |
+          {
+            echo "# Flutify Cross-Platform Self-Test E2E Summary (${{ needs.prepare.outputs.tag }})"
+            echo ""
+            for md in $(find downloaded_e2e -name summary.md | sort); do
+              cat "$md"
+              echo ""
+              echo "---"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"

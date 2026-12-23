@@ -4,10 +4,14 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import '../cache/cache_location.dart';
 
-/// LRCLIB 补全歌词的本地缓存：`<目录>/<sha1(键)>.lrc`，同一首歌不再重复联网选词。
+/// Local cache for lyrics filled in from LRCLIB: `<dir>/<sha1(key)>.lrc`, so
+/// the same song doesn't go online to pick lyrics again.
 ///
-/// 只缓存选中的歌词原文（已对齐简繁）；「没找到」不落盘，下次启动会再试。
-/// 普通读写失败静默；显式清理返回实际释放量和失败数。
+/// Only the selected original lyrics are cached (already aligned to
+/// Simplified/Traditional); "not found" isn't persisted and is retried on the
+/// next launch.
+/// Ordinary read/write failures are silent; an explicit cleanup returns the
+/// actual space freed and the failure count.
 class LyricsDiskCache {
   final Directory _directory;
   final Directory Function()? directoryProvider;
@@ -33,8 +37,9 @@ class LyricsDiskCache {
 
   Future<void> write(String key, String lrc, {int? expectedGeneration}) =>
       lock.run(() async {
-        if (expectedGeneration != null && expectedGeneration != generation)
+        if (expectedGeneration != null && expectedGeneration != generation) {
           return;
+        }
         try {
           await directory.create(recursive: true);
           await _file(key).writeAsString(lrc, flush: true);
@@ -49,7 +54,28 @@ class LyricsDiskCache {
     } catch (_) {}
   });
 
-  /// 已缓存的歌词份数。
+  /// Evicts expired cache files by key in bulk (doesn't increment
+  /// [generation], so concurrent writes for other tracks aren't interrupted).
+  Future<int> evictKeys(Iterable<String> keys) =>
+      lock.run(() => evictKeysUnlocked(keys));
+
+  /// Internal eviction entry for when the caller already holds the same
+  /// [lock], to avoid a nested deadlock on the non-reentrant [CacheLock].
+  Future<int> evictKeysUnlocked(Iterable<String> keys) async {
+    var deleted = 0;
+    for (final key in keys) {
+      try {
+        final file = _file(key);
+        if (await file.exists()) {
+          await file.delete();
+          deleted++;
+        }
+      } catch (_) {}
+    }
+    return deleted;
+  }
+
+  /// Number of cached lyrics.
   Future<int> count() async {
     try {
       if (!await directory.exists()) return 0;

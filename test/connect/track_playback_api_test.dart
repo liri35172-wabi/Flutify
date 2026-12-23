@@ -2,8 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutify_app/models/audio_playback_info.dart';
-import 'package:flutify_app/services/connect/receiver/track_playback_api.dart';
+import 'package:flutify_app/services/auth/auth_constants.dart';
 import 'package:flutify_app/services/connect/receiver/connect_receiver.dart';
+import 'package:flutify_app/services/connect/receiver/track_playback_api.dart';
 import 'package:flutify_app/services/storage_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -33,8 +34,9 @@ void main() {
           deviceId: 'test',
           webToken: () async => 'web',
           client: MockClient((r) async {
-            if (r.url.host == 'clienttoken.spotify.com')
+            if (r.url.host == 'clienttoken.spotify.com') {
               return token('token-${++tokens}');
+            }
             commands++;
             return http.Response('rejected', status);
           }),
@@ -180,8 +182,9 @@ void main() {
         deviceId: 'test',
         webToken: () async => 'test',
         client: MockClient((r) async {
-          if (r.url.host == 'clienttoken.spotify.com')
+          if (r.url.host == 'clienttoken.spotify.com') {
             return http.Response('{"granted_token":{"token":"test"}}', 200);
+          }
           bodies.add(jsonDecode(r.body) as Map<String, dynamic>);
           return http.Response.bytes(
             utf8.encode('{"name":"中文・日本語 🎵"}'),
@@ -204,17 +207,80 @@ void main() {
     },
   );
 
+  group('receiver platform', () {
+    test(
+      'Android registers as a desktop web player so other devices list it',
+      () {
+        expect(SpotifyAuthConstants.connectReceiverOsFor('android'), 'windows');
+        for (final os in ['windows', 'macos', 'linux']) {
+          expect(SpotifyAuthConstants.connectReceiverOsFor(os), os);
+        }
+      },
+    );
+
+    for (final os in ['android', 'windows', 'macos', 'linux']) {
+      test(
+        '$os: client-token, headers and registration use one desktop identity',
+        () async {
+          final declared = SpotifyAuthConstants.connectReceiverOsFor(os);
+          final requests = <http.Request>[];
+          final api = TrackPlaybackApi(
+            deviceId: 'abc',
+            webToken: () async => 'web',
+            operatingSystem: declared,
+            client: MockClient((r) async {
+              requests.add(r);
+              if (r.url.host == 'clienttoken.spotify.com') {
+                return token('ct');
+              }
+              return http.Response(jsonEncode({'initial_seq_num': 7}), 200);
+            }),
+          );
+          await api.register(
+            connectionId: 'conn',
+            name: 'Phone',
+            volume: 65535,
+          );
+
+          final tokenRequest = requests.firstWhere(
+            (r) => r.url.host == 'clienttoken.spotify.com',
+          );
+          final sdk =
+              (jsonDecode(tokenRequest.body)['client_data']['js_sdk_data']
+                  as Map);
+          expect(sdk['device_type'], 'computer');
+          expect(sdk['os'], isNot('android'));
+          expect(tokenRequest.headers['User-Agent'], isNot(contains('Mobile')));
+
+          final register = requests.firstWhere(
+            (r) => r.url.path == '/track-playback/v1/devices',
+          );
+          final device = jsonDecode(register.body)['device'] as Map;
+          expect(device['device_type'], 'computer');
+          expect(device['platform_identifier'], endsWith(';desktop'));
+          expect(device['platform_identifier'], isNot(contains('android')));
+          expect(device['name'], 'Phone');
+          expect(register.headers['User-Agent'], isNot(contains('Android')));
+          expect(
+            register.headers['User-Agent'],
+            SpotifyAuthConstants.webUserAgentForPlatform(declared),
+          );
+        },
+      );
+    }
+  });
+
   test(
     'receiver installation ID persists across restarts and logout',
     () async {
       SharedPreferences.setMockInitialValues({});
       final first = await StorageService.init();
-      final id = first.receiverDeviceId;
+      final id = first.auth.receiverDeviceId;
       expect(id, matches(RegExp(r'^[a-f0-9]{40}$')));
-      await first.clearLogin();
-      expect((await StorageService.init()).receiverDeviceId, id);
+      await first.auth.clearLogin();
+      expect((await StorageService.init()).auth.receiverDeviceId, id);
       SharedPreferences.setMockInitialValues({});
-      expect((await StorageService.init()).receiverDeviceId, isNot(id));
+      expect((await StorageService.init()).auth.receiverDeviceId, isNot(id));
     },
   );
 }

@@ -1,6 +1,10 @@
 #include "taskbar_lyrics_painter.h"
 
+#include <algorithm>
 #include <cmath>
+#include <memory>
+#include <utility>
+#include <vector>
 
 using Gdiplus::Color;
 using Gdiplus::Font;
@@ -14,19 +18,33 @@ using Gdiplus::SolidBrush;
 
 namespace {
 
-// 点 → 像素（画布按 96 DPI 计，缩放已含在 scale 里）。
+// Points → pixels (the canvas is at 96 DPI; scaling is already in scale).
 constexpr double kPointToPixel = 96.0 / 72.0;
 
-// 长句最多缩到 72%，再放不下就折行。
+// Long lines shrink to at most 72%; if they still don't fit, they wrap.
 constexpr float kMinScale = 0.72f;
 
-// 歌词字号（点，乘以任务栏缩放）：当前句 / 下一句。
+// Lyrics font size (points, times the taskbar scale): current line / next
+// line.
 constexpr double kBigPt = 10.5;
 constexpr double kSmallPt = 7.7;
-constexpr double kOverlayBigPt = 18.0;
-constexpr double kOverlaySmallPt = 12.6;
-constexpr int kOverlaySecondaryAlpha = 160;
-constexpr double kOverlayShadowOpacity = 0.24;
+
+// Word-by-word sweep: opacity of the unsung part of the current line (0 ~ 255;
+// the sung part keeps the line's normal brightness).
+// Matches the next line's brightness (140 in DrawFilmLine), so nothing jumps
+// when the line slides up from the next-line slot on a line change.
+constexpr int kUnsungAlpha = 140;
+
+// Height of the per-word lift and feather width of the sweep edge (logical
+// pixels, times the taskbar scale and lyrics font scale).
+// The taskbar text is small, so the lift is a bit smaller than on the in-app
+// player screen (2dp) but proportionally more visible; the feather is about
+// one character wide.
+constexpr double kLiftDip = 1.5;
+constexpr double kFeatherDip = 12.0;
+
+// One GDI+ MeasureCharacterRanges call measures at most 32 ranges.
+constexpr int kMaxMeasureRanges = 32;
 
 std::wstring FontPath(const wchar_t* file) {
   wchar_t exe[MAX_PATH];
@@ -36,7 +54,7 @@ std::wstring FontPath(const wchar_t* file) {
   return dir + L"data\\flutter_assets\\assets\\fonts\\MiSans\\" + file;
 }
 
-// 从字体文件加载唯一的字体族；失败返回空。
+// Loads the single font family from a font file; returns null on failure.
 std::unique_ptr<FontFamily> LoadFamily(Gdiplus::PrivateFontCollection* collection, const wchar_t* file) {
   if (collection->AddFontFile(FontPath(file).c_str()) != Gdiplus::Ok || collection->GetFamilyCount() < 1) {
     return nullptr;
@@ -68,11 +86,21 @@ GraphicsPath* RoundRect(GraphicsPath* path, const RectF& r, float radius) {
   return path;
 }
 
-// 长句折两行：优先在正中附近的空格处断开，没有空格（中日文）就从正中断。
-void SplitTwo(const std::wstring& source, std::wstring* a, std::wstring* b) {
+// Right-to-left text (Hebrew / Arabic): the word-by-word sweep moves right to
+// left.
+bool IsRtl(const std::wstring& text) {
+  return Contains(text, 0x0590, 0x08FF) || Contains(text, 0xFB1D, 0xFDFF) || Contains(text, 0xFE70, 0xFEFF);
+}
+
+// Long lines wrap onto two lines: break preferably at a space near the middle,
+// or right in the middle when there are no spaces (Chinese / Japanese).
+// [a_offset] / [b_offset]: where the two halves start in [source] (the
+// word-by-word sweep uses them to split words between the two rows).
+void SplitTwo(const std::wstring& source, std::wstring* a, std::wstring* b, size_t* a_offset, size_t* b_offset) {
   const size_t first = source.find_first_not_of(L' ');
   const size_t last = source.find_last_not_of(L' ');
   const std::wstring s = first == std::wstring::npos ? L"" : source.substr(first, last - first + 1);
+  const size_t base = first == std::wstring::npos ? 0 : first;
   const size_t mid = s.size() / 2;
   size_t best = std::wstring::npos;
   for (size_t off = 0; off < s.size() / 2; off++) {
@@ -88,7 +116,13 @@ void SplitTwo(const std::wstring& source, std::wstring* a, std::wstring* b) {
   if (best == std::wstring::npos) best = mid;
   *a = s.substr(0, best);
   *b = s.substr(best);
-  while (!b->empty() && b->front() == L' ') b->erase(b->begin());
+  size_t skipped = 0;
+  while (!b->empty() && b->front() == L' ') {
+    b->erase(b->begin());
+    skipped++;
+  }
+  *a_offset = base;
+  *b_offset = base + best + skipped;
 }
 
 }  // namespace
@@ -106,10 +140,13 @@ TaskbarLyricsPainter::TaskbarLyricsPainter() {
   text_format_->SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
 }
 
-// 字体对象须先于字体族、字体族须先于字体集合释放
+// Fonts must be released before font families, and font families before the
+// font collection
 TaskbarLyricsPainter::~TaskbarLyricsPainter() {
-  // 测宽缓存以 Font* 地址为键，与字体缓存同进同退
+  // The width cache is keyed by Font* address, so it lives and dies with the
+  // font cache
   widths_.clear();
+  ranges_.clear();
   fonts_.clear();
   system_families_.clear();
   bold_family_.reset();
@@ -126,7 +163,8 @@ const FontFamily* TaskbarLyricsPainter::SystemFamily(const wchar_t* name) {
 }
 
 const FontFamily* TaskbarLyricsPainter::FamilyFor(const std::wstring& text, bool bold) {
-  // GDI+ 对私有字体不做缺字回退：MiSans 没有的文字直接换成覆盖它的系统字体
+  // GDI+ does no glyph fallback for private fonts: text MiSans lacks switches
+  // straight to a system font that covers it
   const wchar_t* fallback = nullptr;
   if (Contains(text, 0xAC00, 0xD7AF) || Contains(text, 0x1100, 0x11FF) || Contains(text, 0x3130, 0x318F)) {
     fallback = L"Malgun Gothic";
@@ -146,19 +184,23 @@ const FontFamily* TaskbarLyricsPainter::FamilyFor(const std::wstring& text, bool
 
 Font* TaskbarLyricsPainter::FontFor(const std::wstring& text, double points, bool bold) {
   const FontFamily* family = FamilyFor(text, bold);
-  // 字号按 0.25pt 取整作为缓存键，动画期间字号连续变化也不会无限增长
+  // The font size, rounded to 0.25pt, is the cache key, so the cache does not
+  // grow without bound while the size changes continuously during animation
   const int quarter = static_cast<int>(std::lround(points * 4));
   const auto key = std::make_tuple(family, quarter, bold);
   auto it = fonts_.find(key);
   if (it != fonts_.end()) return it->second.get();
-  // 私有 MiSans 的 Demibold 本身就是粗体字重；系统字体用 Bold 样式
+  // The private MiSans Demibold is already a bold weight; system fonts use the
+  // Bold style
   const bool own = family == bold_family_.get() || family == regular_family_.get();
   const int style = bold && !own ? Gdiplus::FontStyleBold : Gdiplus::FontStyleRegular;
   auto font = std::make_unique<Font>(family, static_cast<Gdiplus::REAL>(quarter / 4.0 * kPointToPixel), style,
                                      Gdiplus::UnitPixel);
   Font* result = font.get();
-  // 这里不做淘汰：调用方可能还持有本轮先取到的 Font*（如双语分支的 ofont），清空会悬空。
-  // 淘汰统一放在每轮绘制入口的 TrimCaches()
+  // No eviction here: the caller may still hold a Font* fetched earlier this
+  // round (such as ofont in the bilingual branch), and clearing would leave it
+  // dangling.
+  // Eviction happens only in TrimCaches() at the start of each paint round
   fonts_[key] = std::move(font);
   return result;
 }
@@ -176,29 +218,22 @@ float TaskbarLyricsPainter::MeasureWidth(Graphics* g, const std::wstring& text, 
 
 void TaskbarLyricsPainter::DrawText(const Canvas& canvas, const std::wstring& text, Font* font, const RectF& rect,
                                     int alpha) {
-  alpha = canvas.high_contrast ? 255 : alpha * canvas.opacity / 100;
+  alpha = alpha * canvas.opacity / 100;
   if (text.empty() || alpha <= 2) return;
-  const BYTE visible_alpha = static_cast<BYTE>((std::min)(alpha, 255));
-  if (canvas.floating_overlay && !canvas.high_contrast) {
-    // A single low-opacity, one-pixel shadow adds separation without filling glyph counters.
-    // It uses only the chosen lyric color; the floating overlay never samples other windows.
-    const int luminance = canvas.color.GetR() * 299 + canvas.color.GetG() * 587 + canvas.color.GetB() * 114;
-    const BYTE shade = luminance >= 128000 ? 0 : 255;
-    SolidBrush shadow(Color(static_cast<BYTE>(visible_alpha * kOverlayShadowOpacity), shade, shade, shade));
-    const float offset = static_cast<float>(canvas.scale);
-    RectF shadow_rect(rect.X + offset, rect.Y + offset, rect.Width, rect.Height);
-    canvas.graphics->DrawString(text.c_str(), static_cast<INT>(text.size()), font, shadow_rect,
-                                 text_format_.get(), &shadow);
-  }
-  SolidBrush brush(Color(visible_alpha, canvas.color.GetR(), canvas.color.GetG(), canvas.color.GetB()));
+  SolidBrush brush(Color(static_cast<BYTE>((std::min)(alpha, 255)), canvas.color.GetR(), canvas.color.GetG(),
+                         canvas.color.GetB()));
   canvas.graphics->DrawString(text.c_str(), static_cast<INT>(text.size()), font, rect, text_format_.get(), &brush);
 }
 
-// 每轮绘制开始、尚未取得任何 Font* 时调用：字体与测宽缓存一起淘汰。
-// 测宽缓存以 Font* 地址为键，字体释放后地址可能被新字体复用，必须同时清空，否则会命中过期宽度。
+// Called at the start of each paint round, before any Font* is taken: evicts
+// the font and width caches together.
+// The width cache is keyed by Font* address, and a freed font's address may be
+// reused by a new font, so both must be cleared together or stale widths would
+// be hit.
 void TaskbarLyricsPainter::TrimCaches() {
-  if (fonts_.size() > 96 || widths_.size() > 512) {
+  if (fonts_.size() > 96 || widths_.size() > 512 || ranges_.size() > 64) {
     widths_.clear();
+    ranges_.clear();
     fonts_.clear();
   }
 }
@@ -211,90 +246,26 @@ bool TaskbarLyricsPainter::NeedsWrap(const Canvas& canvas, const std::wstring& c
 bool TaskbarLyricsPainter::WrapNeeded(const Canvas& canvas, const std::wstring& current) {
   const float pad = static_cast<float>(8 * canvas.scale);
   const float avail = canvas.width - pad * 2;
-  const double base_pt = canvas.floating_overlay ? kOverlayBigPt : kBigPt;
-  Font* big = FontFor(current, base_pt * canvas.scale * canvas.font_scale, true);
+  Font* big = FontFor(current, kBigPt * canvas.scale * canvas.font_scale, true);
   return MeasureWidth(canvas.graphics, current, big) * kMinScale > avail && current.size() > 4;
 }
 
 void TaskbarLyricsPainter::PaintLyrics(const Canvas& canvas, const std::wstring& previous,
                                        const std::wstring& current, const std::wstring& next,
-                                       const std::wstring& current_translation,
-                                       const std::wstring& previous_translation,
-                                       const std::wstring& next_translation, bool bilingual_overlay,
-                                       float progress) {
+                                       const std::wstring& current_translation, float progress,
+                                       const Karaoke& karaoke) {
   TrimCaches();
-  const double big_pt = (canvas.floating_overlay ? kOverlayBigPt : kBigPt) *
-                        canvas.scale * canvas.font_scale;
-  const double small_pt = (canvas.floating_overlay ? kOverlaySmallPt : kSmallPt) *
-                          canvas.scale * canvas.font_scale;
+  const bool sweep = karaoke.words && !karaoke.words->empty();
+  const double big_pt = kBigPt * canvas.scale * canvas.font_scale;
+  const double small_pt = kSmallPt * canvas.scale * canvas.font_scale;
   const float pad = static_cast<float>(8 * canvas.scale);
   const float avail = canvas.width - pad * 2;
 
-  if (canvas.floating_overlay && bilingual_overlay) {
-      // Animate the primary and translation rows in their own clipped lanes. Each row
-      // uses the same timeline but its own outgoing/incoming strings, so skipped lyric
-      // timestamps cannot leave an unrelated prior line behind.
-      double original_pt = big_pt * 0.95;
-      double translation_pt = small_pt;
-      const double floor_pt = small_pt * 0.78;
-      Font* ofont = nullptr;
-      Font* tfont = nullptr;
-      const std::wstring& primary_font_text = current.empty() ? previous : current;
-      const std::wstring& translation_font_text = current_translation.empty()
-                                                      ? previous_translation
-                                                      : current_translation;
-      for (;;) {
-        ofont = FontFor(primary_font_text, original_pt, true);
-        tfont = FontFor(translation_font_text, translation_pt, false);
-        const float current_width = MeasureWidth(canvas.graphics, current, ofont);
-        const float outgoing_width = previous.empty() ? 0 :
-            MeasureWidth(canvas.graphics, previous, FontFor(previous, original_pt, true));
-        const float current_translation_width = current_translation.empty() ? 0 :
-            MeasureWidth(canvas.graphics, current_translation, tfont);
-        const float outgoing_translation_width = previous_translation.empty() ? 0 :
-            MeasureWidth(canvas.graphics, previous_translation,
-                         FontFor(previous_translation, translation_pt, false));
-        const bool fits = (std::max)(current_width, outgoing_width) <= avail &&
-                          (std::max)(current_translation_width, outgoing_translation_width) <= avail;
-        if (fits || original_pt <= floor_pt) break;
-        original_pt -= 0.5;
-        translation_pt = (std::max)(floor_pt, translation_pt - 0.25);
-      }
-      const float row_gap = static_cast<float>(2 * canvas.scale);
-      const float usable_h = canvas.height - row_gap;
-      const float primary_h = usable_h * 0.64f;
-      const float translation_h = usable_h - primary_h;
-      const float block_top = row_gap / 2.0f;
-      const float p = (std::clamp)(progress, 0.0f, 1.0f);
-      const float travel_primary = primary_h;
-      const float travel_translation = translation_h;
-      const auto draw_row = [&](const std::wstring& outgoing, const std::wstring& incoming,
-                                Font* font, float top, float lane_h, float travel, int incoming_alpha) {
-        Graphics* g = canvas.graphics;
-        const Gdiplus::GraphicsState state = g->Save();
-        g->SetClip(RectF(0.0f, top, static_cast<float>(canvas.width), lane_h));
-        const bool row_changes = !outgoing.empty() && outgoing != incoming;
-        if (p < 1.0f && row_changes) {
-          const float y = top - travel * p;
-          DrawText(canvas, outgoing, font, RectF(pad, y, avail, lane_h),
-                   static_cast<int>(incoming_alpha * (1.0f - p)));
-        }
-        if (!incoming.empty()) {
-          const float row_alpha = row_changes ? incoming_alpha * p : incoming_alpha;
-          const float y = row_changes ? top + travel * (1.0f - p) : top;
-          DrawText(canvas, incoming, font, RectF(pad, y, avail, lane_h), static_cast<int>(row_alpha));
-        }
-        g->Restore(state);
-      };
-      draw_row(previous, current, ofont, block_top, primary_h, travel_primary, 255);
-      const int translation_alpha = canvas.floating_overlay ? kOverlaySecondaryAlpha : 215;
-      draw_row(previous_translation, current_translation, tfont,
-               block_top + primary_h + row_gap, translation_h, travel_translation, translation_alpha);
-      return;
-  }
-
   if (!current_translation.empty()) {
-    // 任务栏双语：沿用原有均分布局。
+    // Bilingual: original on top (large / bright), translation below (small /
+    // dim), filling the full height, no scroll-up;
+    // both lines shrink step by step together, and if they still don't fit they
+    // are clipped with an ellipsis (DrawText's TrimmingEllipsis)
     const float top_h = canvas.height * 0.62f;
     double original_pt = big_pt * 0.95;
     double translation_pt = small_pt;
@@ -310,16 +281,22 @@ void TaskbarLyricsPainter::PaintLyrics(const Canvas& canvas, const std::wstring&
       original_pt -= 0.5;
       translation_pt = (std::max)(floor_pt, translation_pt - 0.25);
     }
-    DrawText(canvas, current, ofont, RectF(pad, 0, avail, top_h), 255);
-    const int translation_alpha = canvas.floating_overlay ? kOverlaySecondaryAlpha : 185;
-    DrawText(canvas, current_translation, tfont, RectF(pad, top_h, avail, canvas.height - top_h), translation_alpha);
+    if (sweep) {
+      DrawKaraoke(canvas, {{current, 0, ofont, ofont, RectF(pad, 0, avail, top_h), 1.0f}}, karaoke, 255,
+                  kUnsungAlpha);
+    } else {
+      DrawText(canvas, current, ofont, RectF(pad, 0, avail, top_h), 255);
+    }
+    DrawText(canvas, current_translation, tfont, RectF(pad, top_h, avail, canvas.height - top_h), 185);
     return;
   }
 
   if (WrapNeeded(canvas, current)) {
-    // 折两行：均分成两半铺满整高，无上滚；字号逐级缩小到两半都放得下
+    // Wrapped onto two lines: split evenly into two halves filling the full
+    // height, no scroll-up; the font shrinks step by step until both halves fit
     std::wstring a, b;
-    SplitTwo(current, &a, &b);
+    size_t a_offset = 0, b_offset = 0;
+    SplitTwo(current, &a, &b, &a_offset, &b_offset);
     double fit = big_pt;
     Font* font = FontFor(current, fit, true);
     while (fit > small_pt &&
@@ -328,27 +305,37 @@ void TaskbarLyricsPainter::PaintLyrics(const Canvas& canvas, const std::wstring&
       font = FontFor(current, fit, true);
     }
     const float half = canvas.height / 2.0f;
+    if (sweep) {
+      DrawKaraoke(canvas,
+                  {{a, static_cast<int>(a_offset), font, font, RectF(pad, 0, avail, half), 1.0f},
+                   {b, static_cast<int>(b_offset), font, font, RectF(pad, half, avail, canvas.height - half), 1.0f}},
+                  karaoke, 255, kUnsungAlpha);
+      return;
+    }
     DrawText(canvas, a, font, RectF(pad, 0, avail, half), 255);
     DrawText(canvas, b, font, RectF(pad, half, avail, canvas.height - half), 255);
     return;
   }
 
-  // 当前句尽量缩放到放得下，而不是省略
+  // Shrink the current line to fit where possible, rather than truncating it
   const float width = MeasureWidth(canvas.graphics, current, FontFor(current, big_pt, true));
   const double scale = width > avail && width > 1 ? (std::max)(static_cast<double>(kMinScale), static_cast<double>(avail / width)) : 1.0;
-  // 三行胶片：上一句 / 当前句 / 下一句，整体向上平移一个槽位
-  const float slot = canvas.height * (canvas.floating_overlay ? 0.46f : 0.60f);
+  // Three-line film strip: previous / current / next line, shifted up one slot
+  // as a whole
+  const float slot = canvas.height * 0.60f;
   const float offset = slot * progress;
   DrawFilmLine(canvas, previous, 0 - offset, slot, big_pt, small_pt, 1.0);
-  DrawFilmLine(canvas, current, slot - offset, slot, big_pt, small_pt, scale);
+  DrawFilmLine(canvas, current, slot - offset, slot, big_pt, small_pt, scale, sweep ? &karaoke : nullptr);
   DrawFilmLine(canvas, next, 2 * slot - offset, slot, big_pt, small_pt, 1.0);
 }
 
-// 按纵向位置决定字号与透明度：靠上 = 当前句（大 / 亮），靠下 = 下一句（小 / 暗）。
+// Font size and opacity depend on vertical position: higher = current line
+// (large / bright), lower = next line (small / dim).
 void TaskbarLyricsPainter::DrawFilmLine(const Canvas& canvas, const std::wstring& text, float top, float slot,
-                                        double big_pt, double small_pt, double width_scale) {
+                                        double big_pt, double small_pt, double width_scale,
+                                        const Karaoke* karaoke) {
   if (text.empty()) return;
-  const float t = top / slot;  // 0 = 当前槽，1 = 下一句槽
+  const float t = top / slot;  // 0 = current slot, 1 = next-line slot
   int alpha;
   double pt;
   if (t <= 0) {
@@ -363,19 +350,283 @@ void TaskbarLyricsPainter::DrawFilmLine(const Canvas& canvas, const std::wstring
   }
   if (alpha <= 3) return;
   alpha = (std::clamp)(alpha, 0, 255);
-  Font* font = FontFor(text, pt * (t <= 0.001f ? width_scale : 1.0), true);
+  const double draw_pt = pt * (t <= 0.001f ? width_scale : 1.0);
+  Font* font = FontFor(text, draw_pt, true);
   const float pad = static_cast<float>(8 * canvas.scale);
+  const RectF rect(pad, top, canvas.width - pad * 2, slot);
+  if (karaoke) {
+    // Word positions are laid out at the font size of the resting current slot
+    // (measured once per line change); while the line slides up the size changes,
+    // so positions are scaled by the size ratio instead of re-laid out every
+    // frame. The unsung part is never brighter than the next line, so brightness
+    // stays continuous as it slides up from the next-line slot
+    const double rest_pt = big_pt * width_scale;
+    Font* rest = FontFor(text, rest_pt, true);
+    const float x_scale = rest == font || rest_pt <= 0 ? 1.0f : static_cast<float>(draw_pt / rest_pt);
+    DrawKaraoke(canvas, {{text, 0, rest, font, rect, x_scale}}, *karaoke, alpha, (std::min)(alpha, kUnsungAlpha));
+    return;
+  }
   Graphics* g = canvas.graphics;
   g->SetClip(RectF(0, 0, static_cast<float>(canvas.width), static_cast<float>(canvas.height)));
-  DrawText(canvas, text, font, RectF(pad, top, canvas.width - pad * 2, slot), alpha);
+  DrawText(canvas, text, font, rect, alpha);
   g->ResetClip();
+}
+
+const std::vector<std::pair<float, float>>& TaskbarLyricsPainter::MeasureRanges(
+    Graphics* g, const std::wstring& text, Font* font, const RectF& layout,
+    const std::vector<std::pair<int, int>>& ranges) {
+  std::wstring key = std::to_wstring(reinterpret_cast<uintptr_t>(font)) + L"|" +
+                     std::to_wstring(std::lround(layout.Width)) + L"|" +
+                     std::to_wstring(std::lround(layout.Height)) + L"|";
+  for (const auto& range : ranges) {
+    key += std::to_wstring(range.first) + L"," + std::to_wstring(range.second) + L";";
+  }
+  key += L"|" + text;
+  auto it = ranges_.find(key);
+  if (it != ranges_.end()) return it->second;
+
+  std::vector<std::pair<float, float>> bounds(ranges.size(), std::make_pair(0.0f, 0.0f));
+  // Same layout parameters as DrawText (no wrapping, ellipsis clipping), so the
+  // measured positions match what is actually drawn
+  Gdiplus::StringFormat format(text_format_.get());
+  const RectF box(0, 0, layout.Width, layout.Height);
+  for (size_t at = 0; at < ranges.size(); at += static_cast<size_t>(kMaxMeasureRanges)) {
+    const INT count = static_cast<INT>((std::min)(ranges.size() - at, static_cast<size_t>(kMaxMeasureRanges)));
+    Gdiplus::CharacterRange chars[kMaxMeasureRanges];
+    for (INT k = 0; k < count; k++) {
+      const auto& range = ranges[at + static_cast<size_t>(k)];
+      chars[k] = Gdiplus::CharacterRange(range.first, range.second - range.first);
+    }
+    if (format.SetMeasurableCharacterRanges(count, chars) != Gdiplus::Ok) continue;
+    Gdiplus::Region regions[kMaxMeasureRanges];
+    if (g->MeasureCharacterRanges(text.c_str(), static_cast<INT>(text.size()), font, box, &format, count, regions) !=
+        Gdiplus::Ok) {
+      continue;
+    }
+    for (INT k = 0; k < count; k++) {
+      RectF bound;
+      if (regions[k].GetBounds(&bound, g) == Gdiplus::Ok && bound.Width > 0) {
+        bounds[at + static_cast<size_t>(k)] = std::make_pair(bound.X, bound.X + bound.Width);
+      }
+    }
+  }
+  return ranges_[key] = std::move(bounds);
+}
+
+// Word-by-word sweep + lift: each row is cut horizontally into segments, each
+// drawn once with non-overlapping clip regions, so nothing is drawn twice and
+// thickened at the seams:
+// - sung words (and the spaces / punctuation between adjacent sung words):
+//   [sung_alpha], drawn at their own lift height;
+// - the word being sung: a horizontal gradient easing from sung to unsung
+//   brightness (feathered sweep edge, same as in the app);
+// - words not yet sung but already starting to lift (the lift starts slightly
+//   before the sweep): [unsung_alpha], drawn at their lift height;
+// - everything else: [unsung_alpha], in place.
+// Segments with the same lift height are merged into one clip region and
+// drawn in one go (finished words all rest at the top), so a frame usually
+// takes only a few DrawString calls.
+// Each row always measures the positions of all words in the whole line
+// (independent of progress, so the cache key doesn't change with progress);
+// each frame only recomputes the clip regions.
+void TaskbarLyricsPainter::DrawKaraoke(const Canvas& canvas, const std::vector<KaraokeRow>& rows,
+                                       const Karaoke& karaoke, int sung_alpha, int unsung_alpha) {
+  Graphics* g = canvas.graphics;
+  const auto& words = *karaoke.words;
+  const int current_word = (std::min)(karaoke.index, static_cast<int>(words.size()) - 1);
+  const float fraction = (std::clamp)(karaoke.fraction, 0.0f, 1.0f);
+  const float max_lift = static_cast<float>(kLiftDip * canvas.scale * canvas.font_scale);
+  const float feather = static_cast<float>(kFeatherDip * canvas.scale * canvas.font_scale);
+  auto lift_of = [&](int word) -> float {
+    if (!karaoke.lifts || word < 0 || word >= static_cast<int>(karaoke.lifts->size())) return 0.0f;
+    return (std::clamp)((*karaoke.lifts)[static_cast<size_t>(word)], 0.0f, 1.0f);
+  };
+
+  // The pieces of each word in each row (when wrapping, a Chinese / Japanese
+  // word may be split across two rows), ordered by word, then by row
+  struct Piece {
+    size_t row;
+    int word;
+    float left;
+    float right;
+  };
+  std::vector<Piece> pieces;
+  for (size_t r = 0; r < rows.size(); r++) {
+    const KaraokeRow& row = rows[r];
+    const int row_end = row.offset + static_cast<int>(row.text.size());
+    std::vector<std::pair<int, int>> ranges;
+    std::vector<int> owners;
+    for (size_t w = 0; w < words.size(); w++) {
+      const int begin = (std::max)(words[w].begin, row.offset);
+      const int end = (std::min)(words[w].end, row_end);
+      if (end <= begin) continue;
+      ranges.emplace_back(begin - row.offset, end - row.offset);
+      owners.push_back(static_cast<int>(w));
+    }
+    if (ranges.empty()) continue;
+    const auto& bounds = MeasureRanges(g, row.text, row.measure_font, row.rect, ranges);
+    for (size_t k = 0; k < ranges.size(); k++) {
+      if (bounds[k].second <= bounds[k].first) continue;  // clipped by the ellipsis
+      pieces.push_back({r, owners[k], bounds[k].first * row.x_scale, bounds[k].second * row.x_scale});
+    }
+  }
+  std::stable_sort(pieces.begin(), pieces.end(), [](const Piece& a, const Piece& b) { return a.word < b.word; });
+
+  // The word being sung: the gradient center sweeps from half a feather width
+  // before the word's start to half a feather width past its end; at progress 0
+  // the whole word is unsung, at 1 it is all sung
+  float partial_width = 0;
+  for (const Piece& piece : pieces) {
+    if (piece.word == current_word) partial_width += piece.right - piece.left;
+  }
+  const float sweep_edge = (partial_width + feather) * fraction - feather / 2;
+
+  // Segments in the same row with the same brightness and lift height
+  // (quantized to 1/64) are merged into one clip region
+  struct Group {
+    size_t row;
+    bool sung;
+    int lift_key;
+    std::unique_ptr<Gdiplus::Region> region;
+  };
+  struct Sweep {
+    size_t row;
+    float left;
+    float right;
+    float edge;
+    float lift;
+  };
+  std::vector<Group> groups;
+  std::vector<Sweep> sweeps;
+  std::vector<std::unique_ptr<Gdiplus::Region>> handled(rows.size());
+  for (auto& region : handled) {
+    region = std::make_unique<Gdiplus::Region>();
+    region->MakeEmpty();
+  }
+  const float canvas_h = static_cast<float>(canvas.height);
+  auto add_span = [&](size_t row, bool sung, float lift, float left, float right) {
+    if (right <= left) return;
+    const int key = static_cast<int>(std::lround(lift * 64));
+    const RectF span(rows[row].rect.X + left, 0, right - left, canvas_h);
+    handled[row]->Union(span);
+    for (Group& group : groups) {
+      if (group.row == row && group.sung == sung && group.lift_key == key) {
+        group.region->Union(span);
+        return;
+      }
+    }
+    auto region = std::make_unique<Gdiplus::Region>(span);
+    groups.push_back({row, sung, key, std::move(region)});
+  };
+
+  float consumed = 0;  // width of the pieces of the word being sung already passed (in word order)
+  std::vector<const Piece*> previous_lit(rows.size(), nullptr);
+  for (const Piece& piece : pieces) {
+    const float lift = lift_of(piece.word);
+    const bool rtl = IsRtl(rows[piece.row].text);
+    bool lit = false;
+    if (piece.word < current_word || (piece.word == current_word && fraction >= 1)) {
+      add_span(piece.row, true, lift, piece.left, piece.right);
+      lit = true;
+    } else if (piece.word == current_word) {
+      const float width = piece.right - piece.left;
+      const float local = sweep_edge - consumed;  // gradient center relative to the start of the word in this piece
+      consumed += width;
+      const float edge = rtl ? piece.right - local : piece.left + local;
+      sweeps.push_back({piece.row, piece.left, piece.right, edge, lift});
+      handled[piece.row]->Union(RectF(rows[piece.row].rect.X + piece.left, 0, width, canvas_h));
+      lit = local > 0;
+    } else if (lift > 0) {
+      add_span(piece.row, false, lift, piece.left, piece.right);
+    }
+    if (!lit) continue;
+    // The spaces / punctuation between two adjacent sung words in the same row
+    // light up too (same as the in-app sweep: the gap is crossed when the sweep
+    // reaches the next word's start), following the previous word's height
+    if (const Piece* before = previous_lit[piece.row]) {
+      const float gap_left = (std::min)(before->right, piece.right);
+      const float gap_right = (std::max)(before->left, piece.left);
+      add_span(piece.row, true, lift_of(before->word), gap_left, gap_right);
+    }
+    previous_lit[piece.row] = &piece;
+  }
+
+  const RectF full(0, 0, static_cast<float>(canvas.width), canvas_h);
+  for (size_t r = 0; r < rows.size(); r++) {
+    const KaraokeRow& row = rows[r];
+    for (const Group& group : groups) {
+      if (group.row != r) continue;
+      RectF rect = row.rect;
+      rect.Y -= max_lift * static_cast<float>(group.lift_key) / 64.0f;
+      g->SetClip(group.region.get(), Gdiplus::CombineModeReplace);
+      DrawText(canvas, row.text, row.draw_font, rect, group.sung ? sung_alpha : unsung_alpha);
+    }
+    for (const Sweep& sweep : sweeps) {
+      if (sweep.row != r) continue;
+      RectF rect = row.rect;
+      rect.Y -= max_lift * sweep.lift;
+      const float left = row.rect.X + sweep.left;
+      const float right = row.rect.X + sweep.right;
+      g->SetClip(RectF(left, 0, right - left, canvas_h), Gdiplus::CombineModeReplace);
+      DrawSweepText(canvas, row.text, row.draw_font, rect, left, right, row.rect.X + sweep.edge, feather,
+                    IsRtl(row.text), sung_alpha, unsung_alpha);
+    }
+    // Everything else (words neither sung nor lifted yet, unlit spaces between
+    // words): in place, at unsung brightness
+    g->SetClip(full, Gdiplus::CombineModeReplace);
+    g->ExcludeClip(handled[r].get());
+    DrawText(canvas, row.text, row.draw_font, row.rect, unsung_alpha);
+    g->ResetClip();
+  }
+}
+
+void TaskbarLyricsPainter::DrawSweepText(const Canvas& canvas, const std::wstring& text, Font* font,
+                                         const RectF& rect, float left, float right, float edge, float feather,
+                                         bool rtl, int sung_alpha, int unsung_alpha) {
+  if (text.empty()) return;
+  const int sung = (std::min)(sung_alpha * canvas.opacity / 100, 255);
+  const int unsung = (std::min)(unsung_alpha * canvas.opacity / 100, 255);
+  if (sung <= 2 && unsung <= 2) return;
+  const float half = (std::max)(feather / 2, 0.5f);
+  if (edge - half >= right || edge + half <= left) {
+    // The whole gradient lies outside this piece: one brightness throughout, no
+    // gradient brush needed
+    // Left-to-right text: sung is left of the gradient center; for right-to-left
+    // text, sung is on the right
+    const bool all_sung = rtl ? edge + half <= left : edge - half >= right;
+    DrawText(canvas, text, font, rect, all_sung ? sung_alpha : unsung_alpha);
+    return;
+  }
+  // GDI+ linear gradients tile outside the brush bounds, so the brush covers the
+  // whole piece (plus one feather width on each side) and interpolated colors
+  // transition across [edge - half, edge + half]; everywhere else is a solid
+  // color
+  const float x0 = (std::min)(left, edge - half) - 1;
+  const float x1 = (std::max)(right, edge + half) + 1;
+  const float span = x1 - x0;
+  float a = (edge - half - x0) / span;
+  float b = (edge + half - x0) / span;
+  a = (std::clamp)(a, 0.001f, 0.998f);
+  b = (std::clamp)(b, a + 0.001f, 0.999f);
+  const BYTE red = canvas.color.GetR(), green = canvas.color.GetG(), blue = canvas.color.GetB();
+  const Color lit(static_cast<BYTE>(sung), red, green, blue);
+  const Color dim(static_cast<BYTE>(unsung), red, green, blue);
+  // Left to right: the sung part of left-to-right text is on the left; for
+  // right-to-left text it is on the right
+  const Color& start = rtl ? dim : lit;
+  const Color& end = rtl ? lit : dim;
+  Gdiplus::LinearGradientBrush brush(PointF(x0, 0), PointF(x1, 0), start, end);
+  const Color colors[4] = {start, start, end, end};
+  const Gdiplus::REAL positions[4] = {0.0f, a, b, 1.0f};
+  brush.SetInterpolationColors(colors, positions, 4);
+  canvas.graphics->DrawString(text.c_str(), static_cast<INT>(text.size()), font, rect, text_format_.get(), &brush);
 }
 
 TaskbarLyricsPainter::ControlLayout TaskbarLyricsPainter::PaintControl(const Canvas& canvas,
                                                                        const std::wstring& title,
                                                                        const std::wstring& artist,
                                                                        Gdiplus::Bitmap* art, bool playing,
-                                                                       Button hovered) {
+                                                                       Button hovered, bool mute_button, bool muted) {
   TrimCaches();
   const double sc = canvas.scale;
   const int h = canvas.height;
@@ -390,14 +641,15 @@ TaskbarLyricsPainter::ControlLayout TaskbarLyricsPainter::PaintControl(const Can
   Font* title_font = FontFor(title, 9.8 * sc, true);
   Font* artist_font = FontFor(artist, 7.6 * sc, false);
 
-  // 左对齐紧凑排布：文字取自然宽度（不超过 230），按钮紧跟其后，右侧留空透明
+  // Compact left-aligned layout: text at its natural width (at most 230),
+  // buttons right after it, and the rest on the right left transparent
   const float natural =
       (std::max)(MeasureWidth(g, title, title_font), MeasureWidth(g, artist, artist_font));
   int text_width = static_cast<int>((std::min)(natural + 2.0, 230 * sc));
   const int content_max = canvas.width - (pad + art_size + gap) - (gap + buttons_width + pad);
   if (text_width > content_max) text_width = (std::max)(static_cast<int>(40 * sc), content_max);
 
-  // 封面（圆角，跟随整体不透明度）
+  // Cover (rounded corners, follows the overall opacity)
   const int ax = pad;
   const int ay = (h - art_size) / 2;
   {
@@ -428,7 +680,7 @@ TaskbarLyricsPainter::ControlLayout TaskbarLyricsPainter::PaintControl(const Can
     g->ResetClip();
   }
 
-  // 两行文字：歌名（亮）/ 歌手（暗）
+  // Two lines of text: track title (bright) / artist (dim)
   const int tx = ax + art_size + gap;
   const int line1 = static_cast<int>(h * 0.54);
   DrawText(canvas, title, title_font,
@@ -448,17 +700,19 @@ TaskbarLyricsPainter::ControlLayout TaskbarLyricsPainter::PaintControl(const Can
   layout.play = Rect(bx + btn + btn_gap, by, btn, btn);
   layout.next = Rect(bx + (btn + btn_gap) * 2, by, btn, btn);
   DrawButton(canvas, Button::kPrevious, layout.previous, playing, hovered == Button::kPrevious);
-  DrawButton(canvas, Button::kPlay, layout.play, playing, hovered == Button::kPlay);
+  DrawButton(canvas, Button::kPlay, layout.play, playing, hovered == Button::kPlay, mute_button, muted);
   DrawButton(canvas, Button::kNext, layout.next, playing, hovered == Button::kNext);
   return layout;
 }
 
-// 矢量按钮图标（圆角三角 / 竖条），悬停时垫一个淡色圆。
+// Vector button icons (rounded triangle / bars / muted speaker), with a faint
+// circle behind on hover.
 void TaskbarLyricsPainter::DrawButton(const Canvas& canvas, Button kind, const Rect& rect, bool playing,
-                                      bool hovered) {
+                                      bool hovered, bool mute_button, bool muted) {
   Graphics* g = canvas.graphics;
   const BYTE r = canvas.color.GetR(), gg = canvas.color.GetG(), b = canvas.color.GetB();
-  // 按钮保留可用下限，整体很淡时也点得到
+  // Buttons keep a usable minimum opacity, so they can still be clicked when
+  // everything is very faint
   const int opacity = (std::max)(60, canvas.opacity);
   if (hovered) {
     SolidBrush halo(Color(static_cast<BYTE>(38 * opacity / 100), r, gg, b));
@@ -468,12 +722,13 @@ void TaskbarLyricsPainter::DrawButton(const Canvas& canvas, Button kind, const R
   Gdiplus::Pen round(&brush, rect.Width * 0.06f);
   round.SetLineJoin(Gdiplus::LineJoinRound);
 
-  const float s = rect.Width * 0.40f;  // 图标边长
+  const float s = rect.Width * 0.40f;  // icon side length
   const float cx = rect.X + rect.Width / 2.0f;
   const float cy = rect.Y + rect.Height / 2.0f;
   const float x0 = cx - s / 2, y0 = cy - s / 2;
 
-  // 实心三角（[right] 朝右，否则朝左），描一圈圆角笔让尖角变圆
+  // Solid triangle (pointing right if [right], otherwise left), stroked with a
+  // round pen to round off the corners
   auto triangle = [&](float left, float width, bool right) {
     PointF pts[3];
     if (right) {
@@ -496,11 +751,35 @@ void TaskbarLyricsPainter::DrawButton(const Canvas& canvas, Button kind, const R
 
   switch (kind) {
     case Button::kPlay:
-      if (playing) {
+      if (mute_button) {
+        // Speaker body (rectangle on the left + trapezoid cone)
+        PointF speaker[6] = {
+            PointF(x0 + s * 0.04f, cy - s * 0.16f),
+            PointF(x0 + s * 0.24f, cy - s * 0.16f),
+            PointF(x0 + s * 0.50f, y0 + s * 0.10f),
+            PointF(x0 + s * 0.50f, y0 + s * 0.90f),
+            PointF(x0 + s * 0.24f, cy + s * 0.16f),
+            PointF(x0 + s * 0.04f, cy + s * 0.16f),
+        };
+        g->FillPolygon(&brush, speaker, 6);
+        g->DrawPolygon(&round, speaker, 6);
+        Gdiplus::Pen stroke(&brush, (std::max)(1.3f, rect.Width * 0.075f));
+        stroke.SetStartCap(Gdiplus::LineCapRound);
+        stroke.SetEndCap(Gdiplus::LineCapRound);
+        if (muted) {
+          // Mute cross
+          g->DrawLine(&stroke, x0 + s * 0.66f, cy - s * 0.18f, x0 + s * 0.96f, cy + s * 0.18f);
+          g->DrawLine(&stroke, x0 + s * 0.96f, cy - s * 0.18f, x0 + s * 0.66f, cy + s * 0.18f);
+        } else {
+          // Sound wave arcs (two)
+          g->DrawArc(&stroke, x0 + s * 0.44f, cy - s * 0.22f, s * 0.34f, s * 0.44f, -55.0f, 110.0f);
+          g->DrawArc(&stroke, x0 + s * 0.48f, cy - s * 0.36f, s * 0.50f, s * 0.72f, -55.0f, 110.0f);
+        }
+      } else if (playing) {
         bar(cx - s * 0.36f, s * 0.26f);
         bar(cx + s * 0.10f, s * 0.26f);
       } else {
-        triangle(x0 + s * 0.12f, s * 0.86f, true);  // 光学居中：三角重心偏左，整体右移一点
+        triangle(x0 + s * 0.12f, s * 0.86f, true);  // optical centering: the triangle's centroid sits left, so shift it right a bit
       }
       break;
     case Button::kNext:

@@ -3,12 +3,14 @@ import 'package:provider/provider.dart';
 
 import '../../l10n/l10n.dart';
 import '../../models/artist.dart';
+import '../../models/editable_playlist.dart';
 import '../../models/share_target.dart';
 import '../../models/track.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/playback_provider.dart';
 import '../../providers/sleep_timer_provider.dart';
 import '../navigation/app_routes.dart';
+import 'app_modal.dart';
 import 'cover_image.dart';
 import 'create_playlist_dialog.dart';
 import 'share/share_sheet.dart';
@@ -16,18 +18,24 @@ import 'sleep_timer/sleep_timer_menu.dart';
 import 'toast/app_toast.dart';
 import 'track_actions/song_radio.dart';
 import 'track_actions/track_credits_view.dart';
+import 'track_menu.dart';
 
-/// 曲目「更多」操作面板（Spotify 长按 / ⋮ 菜单）。
+/// Track "more" action sheet (Spotify long-press / ⋮ menu).
 class TrackOptionsSheet extends StatelessWidget {
   final SpotifyTrack track;
 
-  /// 打开面板前的页面 context，用于关闭面板后展示提示与导航。
+  /// The page context from before the sheet opened, used to show toasts and
+  /// navigate after the sheet closes.
   final BuildContext hostContext;
 
-  const TrackOptionsSheet({super.key, required this.track, required this.hostContext});
+  const TrackOptionsSheet({
+    super.key,
+    required this.track,
+    required this.hostContext,
+  });
 
   static Future<void> show(BuildContext context, SpotifyTrack track) {
-    return showModalBottomSheet(
+    return showAppBottomSheet(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
@@ -44,8 +52,11 @@ class TrackOptionsSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final library = context.read<LibraryProvider>();
     final l10n = context.l10n;
-    final isLiked = context.select<LibraryProvider, bool>((l) => l.isLiked(track.id));
+    final isLiked = context.select<LibraryProvider, bool>(
+      (l) => l.isLiked(track.id),
+    );
     final album = track.album;
+    final showNavigation = !TrackMenuScope.hidesNavigation(hostContext);
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -53,14 +64,27 @@ class TrackOptionsSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: CoverImage(url: track.coverUrl, size: 48, borderRadius: BorderRadius.circular(6)),
-              title: Text(track.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text(track.artistNames, maxLines: 1, overflow: TextOverflow.ellipsis),
+              leading: CoverImage(
+                url: track.coverUrl,
+                size: 48,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              title: Text(
+                track.name,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                track.artistNames,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
             const Divider(height: 1),
             ListTile(
               leading: Icon(
-                isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                isLiked
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
                 color: isLiked ? Theme.of(context).colorScheme.primary : null,
               ),
               title: Text(isLiked ? l10n.likeRemove : l10n.likeAdd),
@@ -107,13 +131,13 @@ class TrackOptionsSheet extends StatelessWidget {
                 if (hostContext.mounted) SongRadio.open(hostContext, track);
               },
             ),
-            if (album != null && album.id.isNotEmpty)
+            if (showNavigation && album != null && album.id.isNotEmpty)
               ListTile(
                 leading: const Icon(Icons.album_rounded),
                 title: Text(l10n.trackGoToAlbum),
                 onTap: () => AppRoutes.openAlbum(hostContext, album),
               ),
-            if (track.artists.isNotEmpty)
+            if (showNavigation && track.artists.isNotEmpty)
               ListTile(
                 leading: const Icon(Icons.person_rounded),
                 title: Text(l10n.trackGoToArtist(track.artists.length)),
@@ -124,7 +148,9 @@ class TrackOptionsSheet extends StatelessWidget {
               title: Text(l10n.trackViewCredits),
               onTap: () {
                 Navigator.pop(context);
-                if (hostContext.mounted) TrackCreditsView.show(hostContext, track);
+                if (hostContext.mounted) {
+                  TrackCreditsView.show(hostContext, track);
+                }
               },
             ),
             if (_share.isShareable)
@@ -144,7 +170,8 @@ class TrackOptionsSheet extends StatelessWidget {
 
   ShareTarget get _share => ShareTarget.track(track);
 
-  /// 曲目里的 artist 是 simplified 对象（无头像）；艺人详情页会按 id 再补全完整信息。
+  /// The track's artist is a simplified object (no avatar); the artist
+  /// detail page fills in the full info by id.
   SpotifyArtist _resolveArtist(SpotifyArtist a) => a;
 
   void _goToArtist(BuildContext sheetContext) {
@@ -153,7 +180,7 @@ class TrackOptionsSheet extends StatelessWidget {
       return;
     }
     Navigator.pop(sheetContext);
-    showModalBottomSheet(
+    showAppBottomSheet(
       context: hostContext,
       useRootNavigator: true,
       builder: (ctx) => SafeArea(
@@ -178,7 +205,10 @@ class TrackOptionsSheet extends StatelessWidget {
   }
 
   void _showAddToPlaylist(BuildContext host) {
-    showModalBottomSheet(
+    // Show the sheet first; account playlists are appended below the local
+    // ones once loaded
+    final account = host.read<LibraryProvider>().editablePlaylistsFor(track);
+    showAppBottomSheet(
       context: host,
       useRootNavigator: true,
       isScrollControlled: true,
@@ -188,7 +218,9 @@ class TrackOptionsSheet extends StatelessWidget {
         final own = library.ownPlaylists.map((p) => p.id).toList();
         return SafeArea(
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.7,
+            ),
             child: ListView(
               shrinkWrap: true,
               children: [
@@ -196,7 +228,10 @@ class TrackOptionsSheet extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
                   child: Text(
                     l10n.trackAddToPlaylist,
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 ListTile(
@@ -209,39 +244,125 @@ class TrackOptionsSheet extends StatelessWidget {
                     ),
                     child: const Icon(Icons.add_rounded),
                   ),
-                  title: Text(l10n.trackNewPlaylist, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  title: Text(
+                    l10n.trackNewPlaylist,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
                   onTap: () async {
                     final name = await CreatePlaylistDialog.show(ctx);
                     if (name == null) return;
                     final created = library.createPlaylist(name);
                     library.addTrackToPlaylist(created.id, track);
                     if (ctx.mounted) Navigator.pop(ctx);
-                    _toast(l10n.toastAddedTo(created.name), Icons.playlist_add_check_rounded);
+                    _toast(
+                      l10n.toastAddedTo(created.name),
+                      Icons.playlist_add_check_rounded,
+                    );
                   },
                 ),
                 for (final id in own)
                   Builder(
                     builder: (_) {
                       final playlist = library.findPlaylist(id)!;
-                      final contains = playlist.tracks.any((t) => t.id == track.id);
+                      final contains = playlist.tracks.any(
+                        (t) => t.id == track.id,
+                      );
                       return ListTile(
-                        leading: CoverImage(url: playlist.coverUrl, size: 48, borderRadius: BorderRadius.circular(6)),
-                        title: Text(playlist.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                        subtitle: Text(l10n.songCount(playlist.tracks.length)),
+                        leading: CoverImage(
+                          url: playlist.coverUrl,
+                          size: 48,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        title: Text(
+                          playlist.name,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        // Library playlists may not have fetched their tracks
+                        // yet (tracks is empty), so the total comes from the
+                        // rootlist's totalTracks
+                        subtitle: Text(
+                          l10n.songCount(
+                            playlist.totalTracks > playlist.tracks.length
+                                ? playlist.totalTracks
+                                : playlist.tracks.length,
+                          ),
+                        ),
                         trailing: contains
-                            ? Icon(Icons.check_circle_rounded, color: Theme.of(ctx).colorScheme.primary)
+                            ? Icon(
+                                Icons.check_circle_rounded,
+                                color: Theme.of(ctx).colorScheme.primary,
+                              )
                             : null,
                         onTap: () {
                           final added = library.addTrackToPlaylist(id, track);
                           Navigator.pop(ctx);
                           _toast(
-                            added ? l10n.toastAddedTo(playlist.name) : l10n.toastAlreadyIn(playlist.name),
-                            added ? Icons.playlist_add_check_rounded : Icons.playlist_play_rounded,
+                            added
+                                ? l10n.toastAddedTo(playlist.name)
+                                : l10n.toastAlreadyIn(playlist.name),
+                            added
+                                ? Icons.playlist_add_check_rounded
+                                : Icons.playlist_play_rounded,
                           );
                         },
                       );
                     },
                   ),
+                FutureBuilder<List<EditablePlaylist>>(
+                  future: account,
+                  builder: (_, snapshot) {
+                    final playlists = snapshot.data;
+                    if (playlists == null) {
+                      return snapshot.connectionState == ConnectionState.done
+                          ? const SizedBox.shrink()
+                          : const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 16),
+                              child: Center(
+                                child: SizedBox.square(
+                                  dimension: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              ),
+                            );
+                    }
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final playlist in playlists)
+                          ListTile(
+                            leading: CoverImage(
+                              url: playlist.coverUrl,
+                              size: 48,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            title: Text(
+                              playlist.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            trailing: playlist.containsTrack
+                                ? Icon(
+                                    Icons.check_circle_rounded,
+                                    color: Theme.of(ctx).colorScheme.primary,
+                                  )
+                                : null,
+                            onTap: () {
+                              Navigator.pop(ctx);
+                              TrackMenu.addToAccountPlaylist(
+                                hostContext,
+                                library,
+                                playlist,
+                                track,
+                              );
+                            },
+                          ),
+                      ],
+                    );
+                  },
+                ),
               ],
             ),
           ),

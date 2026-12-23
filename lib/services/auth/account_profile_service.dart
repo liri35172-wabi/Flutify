@@ -3,26 +3,97 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../core/constants/spotify_endpoints.dart';
+import '../pathfinder/pathfinder_client.dart';
+import '../pathfinder/pathfinder_operations.dart';
 import 'client_profile.dart';
 
-/// 登录后拉取账号展示信息（昵称 + 头像）。
+/// Fetches account display info (display name + avatar) after sign-in.
 ///
-/// - 首选内部资料接口 `user-profile-view/v3/profile/{username}`（[fetchProfileView]）；
-/// - 失败时回退到公开 Web API `GET /v1/me`（[fetchMe]，桌面版 client_id 常被限流，只作兜底）。
+/// - Prefers the internal profile API
+///   `user-profile-view/v3/profile/{username}` ([fetchProfileView]).
+/// - On failure, falls back to the public Web API `GET /v1/me` ([fetchMe]);
+///   the desktop client_id is often rate-limited, so it is only a fallback.
 class AccountProfileService {
   final http.Client _client;
 
   AccountProfileService(this._client);
 
-  /// 内部资料接口（桌面版会话使用）。
+  /// Web player Pathfinder `profileAttributes`: fetches the username, display
+  /// name and avatar in one request. Does not depend on the TCP AP and is not
+  /// affected by the public `/v1/me` 429 rate limit. Returns null on failure.
+  Future<AccountProfile?> fetchProfileAttributes({
+    required String accessToken,
+    required String clientToken,
+    SpotifyClientProfile profile = SpotifyClientProfile.web,
+  }) async {
+    try {
+      final res = await _client.post(
+        Uri.parse(PathfinderClient.endpoint),
+        headers: {
+          'Authorization': 'Bearer $accessToken',
+          if (clientToken.isNotEmpty) 'client-token': clientToken,
+          'Content-Type': 'application/json;charset=UTF-8',
+          'Accept': 'application/json',
+          'User-Agent': profile.userAgent,
+          ...profile.headers,
+        },
+        body: jsonEncode({
+          'variables': const <String, Object?>{},
+          'operationName': PathfinderOperation.profileAttributes.name,
+          'extensions': {
+            'persistedQuery': {
+              'version': 1,
+              'sha256Hash': PathfinderOperation.profileAttributes.sha256Hash,
+            },
+          },
+        }),
+      );
+      if (res.statusCode != 200) return null;
+      final json =
+          jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      final data = json['data'];
+      final me = data is Map<String, dynamic> ? data['me'] : null;
+      final p = me is Map<String, dynamic> ? me['profile'] : null;
+      if (p is! Map<String, dynamic>) return null;
+      final username = (p['username'] as String? ?? '').trim();
+      final name = (p['name'] as String? ?? '').trim();
+      final avatar = p['avatar'];
+      final sources = avatar is Map<String, dynamic>
+          ? (avatar['sources'] as List?)
+                ?.whereType<Map<String, dynamic>>()
+                .toList()
+          : null;
+      if (sources != null && sources.length > 1) {
+        sources.sort(
+          (a, b) =>
+              ((b['width'] as num?) ?? 0).compareTo((a['width'] as num?) ?? 0),
+        );
+      }
+      final avatarUrl = sources == null || sources.isEmpty
+          ? ''
+          : sources.first['url'] as String? ?? '';
+      if (username.isEmpty && name.isEmpty) return null;
+      return AccountProfile(
+        id: username,
+        displayName: name.isNotEmpty ? name : username,
+        avatarUrl: avatarUrl,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Internal profile API (used by desktop sessions).
   ///
-  /// 桌面版 client_id 为众多客户端共用，公开 Web API 常年处于 429 限流，内部接口不受影响。
-  /// 注意：路径里必须是真实用户名——`profile/me` 会被当作用户名为 "me" 的另一个账号。
+  /// The desktop client_id is shared by many clients, so the public Web API
+  /// is rate-limited with 429 all the time; the internal API is unaffected.
+  /// Note: the path must contain the real username; `profile/me` is treated
+  /// as a different account whose username is "me".
   Future<AccountProfile?> fetchProfileView({
     required String username,
     required String accessToken,
     required String clientToken,
-    SpotifyClientProfile profile = SpotifyClientProfile.desktop,
+    SpotifyClientProfile profile = SpotifyClientProfile.web,
   }) async {
     if (username.isEmpty) return null;
     try {
@@ -53,10 +124,11 @@ class AccountProfileService {
     }
   }
 
-  /// 公开 `/v1/me`：响应的 id 即用户名，可在 AP 不可达时补全用户名。失败返回 null。
+  /// Public `/v1/me`: the id in the response is the username, which can fill
+  /// in the username when the AP is unreachable. Returns null on failure.
   Future<AccountProfile?> fetchMe(
     String accessToken, {
-    SpotifyClientProfile profile = SpotifyClientProfile.desktop,
+    SpotifyClientProfile profile = SpotifyClientProfile.web,
   }) async {
     try {
       final res = await _client.get(
@@ -96,9 +168,9 @@ class AccountProfileService {
   }
 }
 
-/// 账号展示信息。
+/// Account display info.
 class AccountProfile {
-  /// 用户 ID（仅 /v1/me 返回，可作为 username）。
+  /// User ID (only returned by /v1/me; can serve as the username).
   final String id;
   final String email;
   final String displayName;

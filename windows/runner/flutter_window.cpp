@@ -37,6 +37,13 @@ bool FlutterWindow::OnCreate() {
   media_controls_ = std::make_unique<MediaControls>(GetHandle(), messenger);
   snap_layout_ = std::make_unique<SnapLayout>(GetHandle(), flutter_controller_->view()->GetNativeWindow(), messenger);
   taskbar_lyrics_ = std::make_unique<TaskbarLyrics>(GetHandle(), messenger);
+  motion_video_ = std::make_unique<MotionVideoPlugin>(
+      flutter_controller_->engine()->GetRegistrarForPlugin("MotionVideoPlugin"),
+      messenger);
+  audio_rhythm_ = std::make_unique<AudioRhythm>(messenger);
+  protocol_ = std::make_unique<protocol_handler::ProtocolChannel>(
+      messenger, std::move(initial_link_));
+  protocol_handler::MarkMainWindow(GetHandle());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -51,8 +58,11 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
-  // 先于引擎释放：它们持有引擎的 MethodChannel
+  // Released before the engine: they hold the engine's MethodChannel
+  motion_video_ = nullptr;
+  audio_rhythm_ = nullptr;
   taskbar_lyrics_ = nullptr;
+  protocol_ = nullptr;
   trust_store_ = nullptr;
   system_proxy_ = nullptr;
   snap_layout_ = nullptr;
@@ -68,7 +78,8 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
-  // 分屏布局的命中测试须先于插件（window_manager）处理
+  // Hit testing for snap layouts must be handled before the plugins
+  // (window_manager)
   if (snap_layout_) {
     if (auto result = snap_layout_->HandleTopLevel(hwnd, message, wparam, lparam)) {
       return *result;
@@ -79,6 +90,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
   if (taskbar_lyrics_ && taskbar_lyrics_->HandleMessage(message, wparam, lparam)) {
     return 0;
+  }
+  // A link forwarded from a second instance (may be empty: the program was just
+  // opened again)
+  if (auto link = protocol_handler::ReadForwardedLink(message, lparam)) {
+    protocol_handler::ActivateWindow(hwnd);
+    if (protocol_) protocol_->DeliverLink(*link);
+    return TRUE;
   }
 
   // Give Flutter, including plugins, an opportunity to handle window messages.

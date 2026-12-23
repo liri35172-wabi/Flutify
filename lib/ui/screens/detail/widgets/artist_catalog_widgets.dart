@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/flutify_tokens.dart';
 import '../../../../models/album.dart';
+import '../../../../theme/flutify_tokens.dart';
 import '../../../navigation/app_routes.dart';
 import '../../../widgets/cover_image.dart';
 import '../../../widgets/text_metrics.dart';
@@ -35,7 +35,7 @@ class ArtistCatalogSectionHeading extends StatelessWidget {
             title,
             style: Theme.of(
               context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
           ),
         ),
       ),

@@ -1,10 +1,12 @@
 import 'package:flutify_app/models/album.dart';
 import 'package:flutify_app/models/artist.dart';
+import 'package:flutify_app/models/editable_playlist.dart';
 import 'package:flutify_app/models/playlist.dart';
 import 'package:flutify_app/models/track.dart';
 import 'package:flutify_app/services/library/library_source.dart';
 
-/// 内存版 [LibrarySource]：模拟账号媒体库，记录写入调用，并可注入读取 / 写入失败。
+/// In-memory [LibrarySource]: simulates the account library, records write
+/// calls, and can inject read / write failures.
 class FakeLibrarySource implements LibrarySource {
   @override
   bool isSignedIn;
@@ -17,17 +19,18 @@ class FakeLibrarySource implements LibrarySource {
   List<SpotifyAlbum> albums;
   List<SpotifyArtist> artists;
 
-  /// 设置后，对应类别的读取抛该异常。
+  /// When set, reads of the corresponding category throw this exception.
   Object? likedError;
   Object? playlistsError;
 
-  /// 设置后，写操作抛该异常。
+  /// When set, write operations throw this exception.
   Object? writeError;
 
-  /// 写入记录：`like:<id>` / `unlike:<id>` / `follow:<id>` 等（动作:曲目 / 专辑 / 艺人 id）。
+  /// Write log: `like:<id>` / `unlike:<id>` / `follow:<id>` etc. (action:track
+  /// / album / artist id).
   final List<String> writes = [];
 
-  /// fetchLikedTracks 被调用的次数。
+  /// Number of times fetchLikedTracks has been called.
   int likedFetches = 0;
 
   FakeLibrarySource({
@@ -74,5 +77,53 @@ class FakeLibrarySource implements LibrarySource {
   Future<void> setArtistFollowed(SpotifyArtist artist, bool followed) async {
     if (writeError != null) throw writeError!;
     writes.add('${followed ? 'follow' : 'unfollow'}:${artist.id}');
+  }
+
+  /// Editable playlists in the account; reads throw once [editableError] is
+  /// set.
+  List<EditablePlaylist> editable = const [];
+  Object? editableError;
+
+  @override
+  Future<List<EditablePlaylist>> fetchEditablePlaylists(
+    SpotifyTrack track,
+  ) async {
+    if (editableError != null) throw editableError!;
+    return editable;
+  }
+
+  @override
+  Future<void> addTrackToPlaylist(
+    String playlistUri,
+    SpotifyTrack track,
+  ) async {
+    if (writeError != null) throw writeError!;
+    writes.add('add:$playlistUri:${track.id}');
+  }
+
+  /// When set, [setPlaylistSaved] throws this exception (takes precedence over
+  /// [writeError]).
+  Object? playlistSaveError;
+
+  @override
+  Future<void> setPlaylistSaved(SpotifyPlaylist playlist, bool saved) async {
+    if (playlistSaveError != null) throw playlistSaveError!;
+    if (writeError != null) throw writeError!;
+    writes.add('${saved ? 'savePlaylist' : 'unsavePlaylist'}:${playlist.id}');
+  }
+
+  int _created = 0;
+
+  /// When set, [createPlaylist] throws this exception (takes precedence over
+  /// [writeError]).
+  Object? createError;
+
+  @override
+  Future<String> createPlaylist(String name, List<SpotifyTrack> tracks) async {
+    if (createError != null) throw createError!;
+    if (writeError != null) throw writeError!;
+    final id = 'created${++_created}';
+    writes.add('create:$name:${tracks.map((t) => t.id).join(',')}');
+    return 'spotify:playlist:$id';
   }
 }

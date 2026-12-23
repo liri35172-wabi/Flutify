@@ -7,12 +7,16 @@ import '../audio/audio_engine.dart';
 import '../media_controls/playback_diagnostics.dart';
 import 'eme_player.dart' show EmePlayerState;
 
-/// Android 原生 DRM 播放器：MethodChannel/EventChannel 封装 Kotlin 侧 ExoPlayer(Media3)+Widevine。
+/// Android native DRM player: wraps the Kotlin-side ExoPlayer (Media3) +
+/// Widevine over MethodChannel/EventChannel.
 ///
-/// 为什么存在：部分 Android WebView 的 EME 在 createMediaKeys 阶段永不 settle（真机实测），
-/// WebView 链路不可用；原生 ExoPlayer 用设备 MediaDrm，不受 WebView 限制。
-/// 原生侧只吃「回环 HLS 清单 URL + license 反代 URL」两个地址，
-/// 下载/鉴权/清单本地化全部留在 Dart 复用；API 与 [EmePlayer] 同形。
+/// Why it exists: on some Android WebViews, EME never settles at the
+/// createMediaKeys stage (seen on real devices), so the WebView path is
+/// unusable; the native ExoPlayer uses the device's MediaDrm and isn't
+/// limited by the WebView.
+/// The native side only takes two addresses, "loopback HLS playlist URL +
+/// license proxy URL"; downloading, auth and playlist localization all stay
+/// in Dart for reuse. The API has the same shape as [EmePlayer].
 class NativeDrmPlayer {
   static const MethodChannel _method = MethodChannel('flutify/native_drm');
   static const EventChannel _events = EventChannel('flutify/native_drm/events');
@@ -30,7 +34,8 @@ class NativeDrmPlayer {
   Duration get position => _position;
   Duration get duration => _duration;
 
-  /// 最近一次原生播放错误（随 [stateStream] 的 error 事件更新）。
+  /// The most recent native playback error (updated with the error events on
+  /// [stateStream]).
   EmePlaybackException? lastError;
 
   StreamSubscription<dynamic>? _eventSub;
@@ -55,8 +60,9 @@ class NativeDrmPlayer {
     }
   }
 
-  /// 播一首：本地回环 HLS 清单 + license/provision 反代地址
-  ///（切歌时原生侧复用实例重新 setMediaItem）。
+  /// Plays a track: the local loopback HLS playlist + the license/provision
+  /// proxy addresses (on track changes the native side reuses the instance
+  /// and calls setMediaItem again).
   Future<void> play({
     required String hlsUrl,
     required String licenseUrl,
@@ -66,14 +72,29 @@ class NativeDrmPlayer {
   }) async {
     lastError = null;
     debugPrint('[ndrm] play: $hlsUrl');
-    await _safe('play', {
-      'hlsUrl': hlsUrl,
-      'licenseUrl': licenseUrl,
-      'provisionUrl': provisionUrl,
-      'autoplay': autoplay,
-      'positionMs': initialPosition.inMilliseconds,
-    });
+    try {
+      await _safe('play', {
+        'hlsUrl': hlsUrl,
+        'licenseUrl': licenseUrl,
+        'provisionUrl': provisionUrl,
+        'autoplay': autoplay,
+        'positionMs': initialPosition.inMilliseconds,
+      });
+    } on PlatformException catch (e) {
+      if (e.code != widevineMissingCode) rethrow;
+      // The device has no Widevine CDM (some car head units): decryption is
+      // impossible, retrying won't help (issue #133).
+      throw lastError = EmePlaybackException(
+        '${e.code}: ${e.message}',
+        isWidevineMissing: true,
+        cause: e,
+      );
+    }
   }
+
+  /// Error code of a native play call refused because the device has no
+  /// Widevine CDM (matches NativeDrmPlugin.WIDEVINE_MISSING).
+  static const String widevineMissingCode = 'ndrm_widevine_missing';
 
   Future<void> pause() => _safe('pause');
   Future<void> resume() => _safe('resume');
@@ -109,25 +130,45 @@ class NativeDrmPlayer {
         }
         _positionController.add(_position);
       case 'state':
-        // 系统音频焦点、拔耳机也能触发暂停，不能只依赖 Dart 的 pause 命令。
+        // System audio focus or unplugging headphones can also trigger a
+        // pause, so we can't rely only on Dart's pause command.
         switch (raw['state']) {
           case 'buffering':
             _stateController.add(EmePlayerState.buffering);
           case 'ready':
             if (raw['playing'] == true) {
               _stateController.add(EmePlayerState.playing);
+            } else if (raw['suppressed'] == true) {
+              // A transient audio focus loss holds playback back while it is
+              // still meant to play: report it as buffering so the session
+              // stays active and the Android media service keeps the
+              // foreground (it could not enter it again from the
+              // background once focus returns).
+              _stateController.add(EmePlayerState.buffering);
             } else {
               _stateController.add(EmePlayerState.paused);
             }
           case 'ended':
             _stateController.add(EmePlayerState.ended);
         }
+      case 'log':
+        // Native DRM / decoder / audio output diagnostics (no keys or
+        // tokens), kept in the shared diagnostic log.
+        final message = raw['message'];
+        if (message is String && message.isNotEmpty) {
+          debugPrint('[ndrm] $message');
+        }
       case 'error':
         final msg = '${raw['code']}: ${raw['message']}';
         debugPrint('[ndrm] 播放错误: $msg');
         // Native errors also cover media and provisioning. Authentication is
         // classified by the Dart relay, not by digits in this generic message.
-        lastError = EmePlaybackException(msg);
+        lastError = EmePlaybackException(
+          msg,
+          // No audio track could be selected because the DRM scheme isn't
+          // supported: same as a missing CDM for the user.
+          isWidevineMissing: raw['widevineMissing'] == true,
+        );
         _stateController.add(EmePlayerState.error);
     }
   }

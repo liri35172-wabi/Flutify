@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:typed_data';
+import 'dart:math' as math;
 
 import 'package:flutify_app/core/utils/artwork_palette.dart';
 import 'package:flutify_app/main.dart';
@@ -12,8 +12,6 @@ import 'package:flutify_app/providers/library_provider.dart';
 import 'package:flutify_app/providers/playback_provider.dart';
 import 'package:flutify_app/services/eme/eme_player.dart';
 import 'package:flutify_app/services/storage_service.dart';
-import 'package:flutify_app/services/taskbar_lyrics/taskbar_lyrics_channel.dart';
-import 'package:flutify_app/services/taskbar_lyrics/taskbar_lyrics_controls.dart';
 import 'package:flutify_app/ui/navigation/app_routes.dart';
 import 'package:flutify_app/ui/screens/detail/album_detail_screen.dart';
 import 'package:flutify_app/ui/screens/detail/artist_detail_screen.dart';
@@ -21,13 +19,12 @@ import 'package:flutify_app/ui/screens/main_shell.dart';
 import 'package:flutify_app/ui/screens/player/android_player_scene.dart';
 import 'package:flutify_app/ui/screens/player/device_picker_sheet.dart';
 import 'package:flutify_app/ui/screens/player/full_player_sheet.dart';
-import 'package:flutify_app/ui/screens/player/lyrics/floating_lyrics_quick_toggle.dart';
-import 'package:flutify_app/ui/screens/player/lyrics/current_lyrics_preview.dart';
 import 'package:flutify_app/ui/screens/player/player_destinations_sheet.dart';
-import 'package:flutify_app/ui/widgets/marquee_text.dart';
+import 'package:flutify_app/ui/screens/player/player_expansion.dart';
 import 'package:flutify_app/ui/widgets/cover_image.dart';
-import 'package:flutify_app/ui/widgets/player_controls.dart';
+import 'package:flutify_app/ui/widgets/marquee_text.dart';
 import 'package:flutify_app/ui/widgets/playback_scrubber.dart';
+import 'package:flutify_app/ui/widgets/player_controls.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -60,75 +57,6 @@ Future<void> _frames(WidgetTester tester, [int count = 8]) async {
 Finder _inPlayer(Finder finder) =>
     find.descendant(of: find.byType(FullPlayerSheet), matching: finder);
 
-Finder _lyricsPreview() => _inPlayer(find.byType(CurrentLyricsPreview));
-
-Future<void> _tapLyricsCover(WidgetTester tester) async {
-  final cover = _inPlayer(find.byType(Hero));
-  final scene = _inPlayer(find.byType(AndroidPlayerScene));
-  final viewport = tester.getRect(scene);
-  final coverRect = tester.getRect(cover);
-  if (!viewport.contains(coverRect.topLeft) ||
-      !viewport.contains(coverRect.bottomRight)) {
-    // The card folds the cover below the viewport; wake it with a real swipe
-    // before tapping a point the user can actually reach.
-    await tester.dragFrom(tester.getRect(scene).center, const Offset(0, 48));
-    await _frames(tester);
-  }
-  expect(
-    tester.getRect(scene).contains(tester.getCenter(cover)),
-    isTrue,
-    reason: 'the cover center is on screen before it is used as a tap target',
-  );
-  // The cover's child ignores input in portrait card mode, but its parent
-  // GestureDetector owns the back-to-artwork tap. Test that real pointer path.
-  await tester.tap(cover, warnIfMissed: false);
-  await tester.pump();
-  expect(
-    tester.widget<AndroidPlayerScene>(scene).lyricsMode,
-    isFalse,
-    reason: 'tapping the visible cover returns to artwork',
-  );
-}
-
-class _NoopTaskbarLyricsPlatform implements TaskbarLyricsPlatform {
-  @override
-  Stream<TaskbarLyricsEvent> get events =>
-      const Stream<TaskbarLyricsEvent>.empty();
-
-  @override
-  Future<void> setEnabled(bool enabled) async {}
-
-  @override
-  Future<void> setOverlayEnabled(bool enabled) async {}
-
-  @override
-  Future<void> setOverlayOptions({
-    required bool clickThrough,
-    required bool transparentBackground,
-  }) async {}
-
-  @override
-  Future<void> setOverlayStyle(TaskbarLyricsStyle style) async {}
-
-  @override
-  Future<void> setStyle(TaskbarLyricsStyle style) async {}
-
-  @override
-  Future<void> setTrack(({String title, String artist})? track) async {}
-
-  @override
-  Future<void> setArt(Uint8List? bytes) async {}
-
-  @override
-  Future<void> setLyrics(List<LyricLine>? lines) async {}
-
-  @override
-  Future<void> setPlayback({
-    required bool playing,
-    required Duration position,
-  }) async {}
-}
-
 class _ArtistApi extends FakeSpotifyApiService {
   _ArtistApi(
     super.storage, {
@@ -153,7 +81,6 @@ _open(
   WidgetTester tester, {
   SpotifyTrack track = _track,
   bool lyrics = true,
-  TaskbarLyricsControls? taskbarLyrics,
   double width = 390,
   double height = 844,
   Map<String, Future<SpotifyArtist>> artistDetails = const {},
@@ -170,7 +97,7 @@ _open(
   final storage = await StorageService.init();
   final audio = FakeAudioPlayerService();
   final api = _ArtistApi(
-    storage,
+    storage.auth,
     details: artistDetails,
     lyricsById: {
       track.id: SpotifyLyrics(
@@ -192,7 +119,6 @@ _open(
       emePlayer: EmePlayer(),
       spotifyApiService: api,
       trackAudioLoader: FakeTrackAudioSource(),
-      taskbarLyrics: taskbarLyrics,
     ),
   );
   await _frames(tester);
@@ -204,10 +130,10 @@ _open(
   audio.stateController.add(PlayerState(true, ProcessingState.ready));
   AppRoutes.openAlbum(context, _previousAlbum);
   await _frames(tester);
-  FullPlayerSheet.show(tester.element(find.byType(MainShell)));
+  unawaited(FullPlayerSheet.show(tester.element(find.byType(MainShell))));
   await _frames(tester);
   if (lyrics) {
-    await tester.tap(_lyricsPreview());
+    await tester.tap(_inPlayer(find.byTooltip('歌词')));
     await _frames(tester);
   }
   audio.seeks.clear();
@@ -224,6 +150,12 @@ Future<void> _unmount(WidgetTester tester) async {
   await _frames(tester);
   debugDefaultTargetPlatformOverride = null;
 }
+
+/// The track title's marquee (the top bar's source label is also a
+/// MarqueeText when it has no name).
+final _titleMarquee = find.byWidgetPredicate(
+  (w) => w is MarqueeText && w.text == _track.name,
+);
 
 void main() {
   testWidgets(
@@ -252,7 +184,7 @@ void main() {
       );
       final detailSlider = tester.getRect(slider);
 
-      await tester.tap(_lyricsPreview());
+      await tester.tap(_inPlayer(find.byTooltip('歌词')));
       await tester.pump();
       expect(
         tester.widget<PlayPauseButton>(play).size,
@@ -266,13 +198,13 @@ void main() {
       expect(moving.background.a, inExclusiveRange(0, 1));
       expect(tester.getRect(slider).width, lessThan(detailSlider.width));
       final beforeReverse = tester.getRect(slider);
-      await _tapLyricsCover(tester);
+      await tester.tap(_inPlayer(find.byTooltip('歌词')));
       await tester.pump();
       expect(tester.getRect(slider), rectMoreOrLessEquals(beforeReverse));
       await _frames(tester);
       expect(tester.widget<PlayPauseButton>(play).background, Colors.white);
 
-      await tester.tap(_lyricsPreview());
+      await tester.tap(_inPlayer(find.byTooltip('歌词')));
       await _frames(tester);
       final card = tester.widget<PlayPauseButton>(play);
       expect(card.size, 52);
@@ -309,7 +241,7 @@ void main() {
         final slider = _inPlayer(find.byType(Slider));
         final playElement = tester.element(play);
         final sliderElement = tester.element(slider);
-        await tester.tap(_lyricsPreview());
+        await tester.tap(_inPlayer(find.byTooltip('歌词')));
         await tester.pump();
         for (var frame = 0; frame < 40; frame++) {
           await tester.pump(const Duration(milliseconds: 16));
@@ -323,7 +255,7 @@ void main() {
         await tester.pump(const Duration(seconds: 4));
         await _frames(tester, 4);
         expect(play.hitTestable(), findsNothing);
-        await _tapLyricsCover(tester);
+        await tester.tap(_inPlayer(find.byTooltip('歌词')));
         await tester.pump();
         for (var frame = 0; frame < 40; frame++) {
           await tester.pump(const Duration(milliseconds: 16));
@@ -345,15 +277,27 @@ void main() {
       final session = await _open(tester, width: width);
       final header = find.byKey(const ValueKey('player-card-title'));
       final device = _inPlayer(find.byIcon(Icons.devices_rounded));
-      final queue = _inPlayer(find.byTooltip('播放队列'));
+      final deviceText = _inPlayer(find.text('正在本设备上收听'));
+      final lyrics = _inPlayer(find.byTooltip('歌词'));
       for (final fraction in [.25, .5, .75]) {
         await tester.pump(const Duration(seconds: 4));
         await _frames(tester, 4);
         expect(header.hitTestable(), findsNothing);
-        // The artwork shortcut and lyrics button occupy the old device-to-lyrics
-        // gap. Probe the real blank strip after the last footer button instead.
-        final gapStart = tester.getRect(queue).right + 1;
-        final gapEnd = tester.getRect(find.byType(FullPlayerSheet)).right - 13;
+        // The blank area is between the device capsule and the first button on the
+        // right; the pin is left of the lyrics button,
+        // and its hit area extends 24 to each side of the icon
+        final pill = tester.getRect(
+          find.ancestor(of: device, matching: find.byType(InkWell)).first,
+        );
+        final pin = _inPlayer(find.byIcon(Icons.push_pin_outlined));
+        final firstButtonLeft = pin.evaluate().isEmpty
+            ? tester.getRect(lyrics).left
+            : tester.getCenter(pin).dx - 24;
+        final gapStart = math.max(
+          tester.getRect(deviceText).right + 12,
+          pill.right + 2,
+        );
+        final gapEnd = firstButtonLeft - 2;
         expect(gapEnd, greaterThan(gapStart));
         final point = Offset(
           gapStart + (gapEnd - gapStart) * fraction,
@@ -385,17 +329,19 @@ void main() {
     await _frames(tester, 4);
     await tester.tap(device);
     await _frames(tester, 4);
-    // 设备列表（畅联）就地嵌在卡片底部，不再弹出浮层
+    // The device list (Connect) is embedded in place at the bottom of the card,
+    // no longer a popup overlay
     expect(find.byType(InlineDevicePanel), findsOneWidget);
     expect(find.byType(DevicePickerSheet), findsNothing);
-    // 设备列表在底栏下方，底栏的设备按钮是第一个
+    // The device list is below the bottom bar, and the device button is the
+    // bottom bar's first
     await tester.tap(device.first);
     await _frames(tester, 8);
     expect(find.byType(InlineDevicePanel), findsNothing);
     await _frames(tester, 4);
     await tester.pump(const Duration(seconds: 4));
     await _frames(tester, 4);
-    await _tapLyricsCover(tester);
+    await tester.tap(_inPlayer(find.byTooltip('歌词')));
     await _frames(tester);
     expect(
       tester
@@ -403,7 +349,7 @@ void main() {
           .lyricsMode,
       isFalse,
     );
-    await tester.tap(_inPlayer(find.byTooltip('播放队列')));
+    await tester.tap(_inPlayer(find.byTooltip('队列')));
     await _frames(tester);
     expect(
       tester
@@ -424,16 +370,16 @@ void main() {
         tester.platformDispatcher.textScaleFactorTestValue = textScale;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         await _open(tester, lyrics: false);
-        final title = _inPlayer(find.byType(MarqueeText));
+        final title = _inPlayer(_titleMarquee);
         final artist = _inPlayer(find.text(_track.artistNames));
         final titleElement = tester.element(title);
         final artistElement = tester.element(artist);
         final originalSize = tester.widget<MarqueeText>(title).style!.fontSize!;
         final originalArtistRect = tester.getRect(artist);
-        final cover = _inPlayer(find.byType(Hero));
+        final cover = _inPlayer(find.byType(PlayerArtworkHero));
         final largeCover = tester.getRect(cover);
 
-        await tester.tap(_lyricsPreview());
+        await tester.tap(_inPlayer(find.byTooltip('歌词')));
         await tester.pump();
         expect(
           tester.widget<MarqueeText>(title).style!.fontSize,
@@ -479,13 +425,13 @@ void main() {
           );
         }
 
-        await _tapLyricsCover(tester);
+        await tester.tap(_inPlayer(find.byTooltip('歌词')));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 96));
         final reversingFont = tester.widget<MarqueeText>(title).style!.fontSize;
         final reversingTitle = tester.getRect(title);
         final reversingArtist = tester.getRect(artist);
-        await tester.tap(_lyricsPreview());
+        await tester.tap(_inPlayer(find.byTooltip('歌词')));
         await tester.pump();
         expect(
           tester.widget<MarqueeText>(title).style!.fontSize,
@@ -503,7 +449,7 @@ void main() {
     tester,
   ) async {
     final session = await _open(tester);
-    final cover = _inPlayer(find.byType(Hero));
+    final cover = _inPlayer(find.byType(PlayerArtworkHero));
     expect(tester.getSize(cover).width, lessThan(70));
 
     await tester.tapAt(tester.getCenter(cover));
@@ -525,14 +471,14 @@ void main() {
     'only lyrics card song title shrinks to 0.65 and artist stays readable',
     (tester) async {
       await _open(tester, lyrics: false);
-      final title = _inPlayer(find.byType(MarqueeText));
+      final title = _inPlayer(_titleMarquee);
       final artworkSize = tester.widget<MarqueeText>(title).style!.fontSize!;
       final artistSize = tester
           .widget<Text>(_inPlayer(find.text(_track.artistNames)))
           .style!
           .fontSize;
 
-      await tester.tap(_lyricsPreview());
+      await tester.tap(_inPlayer(find.byTooltip('歌词')));
       await _frames(tester);
 
       expect(
@@ -546,7 +492,7 @@ void main() {
             .fontSize,
         artistSize,
       );
-      await _tapLyricsCover(tester);
+      await tester.tap(_inPlayer(find.byTooltip('歌词')));
       await _frames(tester);
       expect(tester.widget<MarqueeText>(title).style!.fontSize, artworkSize);
       await _unmount(tester);
@@ -561,8 +507,8 @@ void main() {
         await tester.tap(_inPlayer(find.text(text)).first);
         await _frames(tester);
 
-        expect(find.text('前往专辑'), findsOneWidget);
-        expect(find.text('前往艺人'), findsNWidgets(2));
+        expect(find.text('转至专辑'), findsOneWidget);
+        expect(find.text('转至艺人'), findsNWidgets(2));
         expect(find.text(_album.name), findsOneWidget);
         expect(find.text(_artist.name), findsOneWidget);
         expect(find.text(_guest.name), findsOneWidget);
@@ -636,7 +582,7 @@ void main() {
         .element(find.byType(FullPlayerSheet))
         .read<LibraryProvider>();
     expect(library.isLiked(_track.id), isTrue);
-    expect(find.text('前往专辑'), findsNothing);
+    expect(find.text('转至专辑'), findsNothing);
     expect(session.audio.seeks, isEmpty);
     await _unmount(tester);
   });
@@ -652,7 +598,7 @@ void main() {
       await tester.tapAt(Offset(rect.right - 2, rect.bottom - 2));
       await _frames(tester);
 
-      expect(find.text('前往专辑'), findsOneWidget);
+      expect(find.text('转至专辑'), findsOneWidget);
       expect(session.audio.seeks, isEmpty);
       await _unmount(tester);
     },
@@ -667,9 +613,9 @@ void main() {
     await tester.tap(header);
     await tester.tap(header);
     await _frames(tester);
-    expect(find.text('前往专辑'), findsOneWidget);
+    expect(find.text('转至专辑'), findsOneWidget);
     final tile = tester.widget<ListTile>(
-      find.ancestor(of: find.text('前往专辑'), matching: find.byType(ListTile)),
+      find.ancestor(of: find.text('转至专辑'), matching: find.byType(ListTile)),
     );
     tile.onTap!();
     tile.onTap!();
@@ -695,7 +641,7 @@ void main() {
       final session = await _open(tester, track: track);
       await tester.tap(_inPlayer(find.text(track.name)).first);
       await _frames(tester);
-      for (final label in ['前往专辑', '前往艺人']) {
+      for (final label in ['转至专辑', '转至艺人']) {
         final tile = tester.widget<ListTile>(
           find.ancestor(of: find.text(label), matching: find.byType(ListTile)),
         );
@@ -731,11 +677,11 @@ void main() {
       await tester.tap(_inPlayer(find.text(track.name)).first);
       await _frames(tester);
       final albumTile = find.ancestor(
-        of: find.text('前往专辑'),
+        of: find.text('转至专辑'),
         matching: find.byType(ListTile),
       );
       final artistTile = find.ancestor(
-        of: find.text('前往艺人'),
+        of: find.text('转至艺人'),
         matching: find.byType(ListTile),
       );
       expect(
@@ -768,7 +714,7 @@ void main() {
       );
       await tester.tap(_inPlayer(find.text(_track.name)).first);
       await _frames(tester);
-      expect(find.text('前往艺人'), findsNWidgets(2));
+      expect(find.text('转至艺人'), findsNWidgets(2));
       expect(session.api.artistRequests, [_artist.id, _guest.id]);
       first.complete(
         const SpotifyArtist(
@@ -794,7 +740,7 @@ void main() {
         'https://example.invalid/resolved.jpg',
       );
       Navigator.of(
-        tester.element(find.text('前往专辑')),
+        tester.element(find.text('转至专辑')),
         rootNavigator: true,
       ).pop();
       await _frames(tester);
@@ -809,12 +755,7 @@ void main() {
   testWidgets('destinations pause card auto-hide and dismissal re-arms it', (
     tester,
   ) async {
-    final lyricsControls = TaskbarLyricsControls(
-      _NoopTaskbarLyricsPlatform(),
-      isAndroid: true,
-    );
-    addTearDown(lyricsControls.dispose);
-    await _open(tester, taskbarLyrics: lyricsControls);
+    await _open(tester);
     await tester.tap(_inPlayer(find.text(_track.name)).first);
     await _frames(tester);
     final header = find.byKey(const ValueKey('player-card-title'));
@@ -829,7 +770,7 @@ void main() {
     await _frames(tester);
     expect(tester.getTopLeft(header).dy, expandedTop);
 
-    Navigator.of(tester.element(find.text('前往专辑')), rootNavigator: true).pop();
+    Navigator.of(tester.element(find.text('转至专辑')), rootNavigator: true).pop();
     await _frames(tester);
     expect(
       tester
@@ -841,10 +782,7 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await _frames(tester);
     expect(header.hitTestable(), findsNothing);
-    expect(
-      _inPlayer(find.byType(FloatingLyricsQuickToggle)).hitTestable(),
-      findsOneWidget,
-    );
+    expect(_inPlayer(find.byTooltip('歌词')).hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
     await _unmount(tester);
   });

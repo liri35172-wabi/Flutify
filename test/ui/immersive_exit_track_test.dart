@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutify_app/core/utils/artwork_palette.dart';
 import 'package:flutify_app/main.dart';
 import 'package:flutify_app/models/track.dart';
@@ -48,7 +49,7 @@ void main() {
           storageService: storage,
           audioEngine: audio,
           emePlayer: EmePlayer(),
-          spotifyApiService: FakeSpotifyApiService(storage),
+          spotifyApiService: FakeSpotifyApiService(storage.auth),
           trackAudioLoader: FakeTrackAudioSource(),
         ),
       );
@@ -64,14 +65,14 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
 
-      final shellText = (String text) => find.descendant(
+      Finder shellText(String text) => find.descendant(
         of: find.byType(MainShell),
         matching: find.text(text),
         skipOffstage: false,
       );
       expect(shellText('Entering Song'), findsWidgets);
 
-      ImmersiveLyricsScreen.open(shell);
+      unawaited(ImmersiveLyricsScreen.open(shell));
       for (var i = 0; i < 12; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }

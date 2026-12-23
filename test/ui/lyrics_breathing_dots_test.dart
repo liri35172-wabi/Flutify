@@ -16,7 +16,9 @@ import '../fakes/fake_audio_player_service.dart';
 import '../fakes/fake_spotify_api_service.dart';
 import '../fakes/fake_track_audio_source.dart';
 
-/// 无人声片段的呼吸点：只在前奏 / 间奏进行中出现，唱到下一句即消失，歌曲末尾的无人声不显示。
+/// Breathing dots for vocal-free stretches: shown only during an intro /
+/// interlude, gone once the next line is sung, and not shown for silence at
+/// the end of the song.
 void main() {
   const track = SpotifyTrack(
     id: 'synthetic-dots',
@@ -44,7 +46,7 @@ void main() {
     );
     final playback = PlaybackProvider(
       FakeAudioPlayerService(),
-      storage,
+      storage.playback,
       audioLoader: FakeTrackAudioSource(),
     );
     addTearDown(playback.dispose);
@@ -56,10 +58,10 @@ void main() {
           ChangeNotifierProvider(
             create: (_) => SpotifyProvider(
               FakeSpotifyApiService(
-                storage,
+                storage.auth,
                 lyricsById: {'synthetic-dots': lyrics},
               ),
-              storage,
+              storage.library,
             ),
           ),
         ],
@@ -78,7 +80,7 @@ void main() {
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    // 前奏：第一句 8s 才开唱
+    // Intro: the first line starts at 8s
     expect(find.byType(BreathingDots), findsOneWidget);
     expect(find.text('•  •  •'), findsNothing, reason: '同步歌词的空行不再显示圆点文字');
 

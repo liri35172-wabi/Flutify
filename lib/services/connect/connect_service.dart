@@ -11,29 +11,39 @@ import 'dealer_client.dart';
 export 'connect_state_client.dart' show ConnectException;
 export 'dealer_client.dart' show DealerConnector;
 
-/// Connect 连接状态（对外只有这四种）。
+/// Connect connection status (only these four are exposed).
 enum ConnectStatus {
-  /// 未启动（或已 [ConnectService.stop]）。
+  /// Not started (or already [ConnectService.stop]ped).
   idle,
 
-  /// 正在连接 dealer / 注册观察者。
+  /// Connecting to the dealer / registering the observer.
   connecting,
 
-  /// 已注册，能收到状态推送、能发控制命令。
+  /// Registered: receives state pushes and can send control commands.
   online,
 
-  /// 连接失败或中断，正在自动重试。
+  /// Connection failed or dropped; retrying automatically.
   offline,
 }
 
-/// Spotify Connect 遥控服务：本机以隐藏观察者身份接入账号的 Connect 网络，收状态、控制其他设备，自己不出声。
+/// Spotify Connect remote-control service: this device joins the account's
+/// Connect network as a hidden observer, receives state and controls other
+/// devices, without playing anything itself.
 ///
-/// 约定：
-/// - [start] 依次完成 dealer 连接 → 拿连接 id → 注册观察者 → 发出首个 cluster；不会抛网络错误，
-///   失败时 [status] 变为 [ConnectStatus.offline] 并自动重试，重连拿到新连接 id 时自动重新注册；
-/// - [clusters] 在注册成功、每次推送、[refresh] 后发出；[stop] 后快照清空为 [ConnectCluster.empty] 并发出；
-/// - 控制命令只在 [ConnectStatus.online] 时发送，否则抛 [ConnectException]；命令的效果以随后的推送为准；
-/// - [observerId] 在本次进程内固定：设备 id 是 40 位 hex 时由它派生，否则随机生成。
+/// Contract:
+/// - [start] connects the dealer → gets the connection id → registers the
+///   observer → emits the first cluster. It never throws network errors: on
+///   failure [status] becomes [ConnectStatus.offline] and it retries
+///   automatically, re-registering when a reconnect yields a new connection
+///   id;
+/// - [clusters] emits after a successful registration, on every push and
+///   after [refresh]; after [stop] the snapshot is reset to
+///   [ConnectCluster.empty] and emitted;
+/// - Control commands are only sent while [ConnectStatus.online], otherwise
+///   they throw [ConnectException]; a command's effect is confirmed by the
+///   pushes that follow;
+/// - [observerId] is fixed for the lifetime of the process: derived from the
+///   device id when that is 40 hex digits, otherwise randomly generated.
 class ConnectService {
   static final RegExp _hex40 = RegExp(r'^[0-9a-fA-F]{40}$');
   static const String _clusterUri = 'hm://connect-state/v1/cluster';
@@ -60,7 +70,8 @@ class ConnectService {
   bool _disposed = false;
   Future<void>? _starting;
 
-  /// 当前连接 id 的注册状态；换连接 / 掉线后全部作废。
+  /// Registration state for the current connection id; all of it is
+  /// discarded on a connection change / disconnect.
   String? _registrationId;
   Future<void>? _registration;
   bool _registered = false;
@@ -68,7 +79,8 @@ class ConnectService {
   int _registerAttempts = 0;
   Timer? _registerRetryTimer;
 
-  /// [dealer] 与 [registerRetryDelay] 仅供测试注入（缩短计时、使用假通道）。
+  /// [dealer] and [registerRetryDelay] are only for test injection (shorter
+  /// timings, fake channel).
   ConnectService({
     required http.Client client,
     required Future<Map<String, String>> Function() headers,
@@ -92,6 +104,7 @@ class ConnectService {
       spclientHost: () =>
           _dealer.spclientHost ?? DealerClient.defaultSpclientHost,
       connectionId: () => _dealer.connectionId,
+      useRustBackend: dealer == null && apresolve == null,
     );
     _subscriptions
       ..add(_dealer.messages.listen(_onDealerMessage))
@@ -99,27 +112,31 @@ class ConnectService {
       ..add(_dealer.statusChanges.listen(_onDealerStatus));
   }
 
-  /// 广播：注册成功、每次推送、[refresh] 后发出最新快照。
+  /// Broadcast: emits the latest snapshot after a successful registration,
+  /// on every push and after [refresh].
   Stream<ConnectCluster> get clusters => _clusters.stream;
 
-  /// 最近一次快照；初始为 [ConnectCluster.empty]。
+  /// The most recent snapshot; initially [ConnectCluster.empty].
   ConnectCluster get current => _current;
 
   Stream<ConnectStatus> get statusChanges => _statusChanges.stream;
 
   ConnectStatus get status => _status;
 
-  /// 本机观察者 id：`hobs_` + 40 位 hex。
+  /// This device's observer id: `hobs_` + 40 hex digits.
   String get observerId => _observerId ??= _deriveObserverId();
 
-  /// 按最近快照的服务端时间与本地收到时刻估算的服务端当前时间（毫秒）；还没有快照时用本地时钟。
+  /// The server's current time (ms), estimated from the latest snapshot's
+  /// server time and the local time it was received; uses the local clock
+  /// when there's no snapshot yet.
   int get serverNowMs {
     final serverMs = _current.serverTimestampMs;
     if (serverMs == 0) return DateTime.now().millisecondsSinceEpoch;
     return serverMs + _sinceSnapshot.elapsedMilliseconds;
   }
 
-  /// 启动并保持连接；幂等。已启动但处于离线状态时会立即重试一次。
+  /// Starts and keeps the connection alive; idempotent. If already started
+  /// but offline, retries once immediately.
   Future<void> start() {
     if (_disposed) throw StateError('ConnectService 已释放');
     _running = true;
@@ -133,14 +150,17 @@ class ConnectService {
       final id = _dealer.connectionId;
       if (id != null && _running) await _register(id);
     } catch (_) {
-      // 失败已体现在 status 上，dealer 与注册各自按退避重试
+      // Failures are reflected in status; the dealer and registration each
+      // retry with backoff
     } finally {
-      // dealer 的状态流是异步送达的，这里先同步一次，保证 start 返回时 status 已是最新
+      // The dealer's status stream is delivered asynchronously; sync once
+      // here so status is up to date when start returns
       _refreshStatus();
     }
   }
 
-  /// 注销观察者（尽力而为，失败忽略）、关闭 dealer，状态回到 idle。
+  /// Unregisters the observer (best effort, failures ignored), closes the
+  /// dealer and returns the status to idle.
   Future<void> stop() async {
     if (!_running) return;
     _running = false;
@@ -161,16 +181,20 @@ class ConnectService {
     _refreshStatus();
   }
 
-  /// 重新注册观察者以取全量 cluster。
+  /// Re-registers the observer to get the full cluster.
   Future<void> refresh() async {
     final id = _requireOnline();
     final revision = _snapshotRevision;
     final cluster = await _state.registerObserver(observerId, id);
-    if (_running && _dealer.connectionId == id && revision == _snapshotRevision)
+    if (_running &&
+        _dealer.connectionId == id &&
+        revision == _snapshotRevision) {
       _applyCluster(cluster);
+    }
   }
 
-  /// 把播放转移到 [toDeviceId]；[play] 为 false 时到达后保持暂停。
+  /// Transfers playback to [toDeviceId]; when [play] is false it stays
+  /// paused on arrival.
   Future<void> transfer(
     String toDeviceId, {
     bool play = true,
@@ -184,54 +208,62 @@ class ConnectService {
     confirm: confirm,
   );
 
-  /// 在 [deviceId] 上播放新内容。
+  /// Plays new content on [deviceId].
   ///
-  /// - 有上下文（歌单 / 专辑 / 艺人 / 已点赞的歌曲）时传 [contextUri]，由远程设备自己展开曲目与后续播放；
-  /// - 没有可用上下文（搜索结果、单曲、只存在本机的歌单）时传 [trackUris]，以临时列表播放；
-  /// - [trackUri] / [trackIndex] 指定从哪一首开始（都不传则从头）。
+  /// - With a context (playlist / album / artist / liked songs), pass
+  ///   [contextUri] and the remote device expands the tracks and what plays
+  ///   next by itself;
+  /// - Without a usable context (search results, single tracks, playlists
+  ///   that only exist on this device), pass [trackUris] to play an ad-hoc
+  ///   list;
+  /// - For a playlist the user has reordered, pass both: like the official
+  ///   client, the context still carries the playlist URI and the sorted
+  ///   list goes into `pages`, so the remote plays in list order;
+  ///   [sortingCriteria] is written to `context.metadata["sorting.criteria"]`
+  ///   and [originalIndexes] (matching [trackUris]) to each row's
+  ///   `metadata.original_index`;
+  /// - [trackUri] / [trackIndex] say which track to start from (from the
+  ///   beginning if neither is given).
+  ///
+  /// The whole list is sent; only when the server rejects it as too large
+  /// (400 / 413) do we resend [fallbackTrackWindow] tracks starting from the
+  /// starting track, in the same order. The playlist URI is then dropped:
+  /// once that slice finishes, the remote continues in the playlist's
+  /// original order.
   Future<void> play(
     String deviceId, {
     String contextUri = '',
     List<String> trackUris = const [],
+    String sortingCriteria = '',
+    List<int?> originalIndexes = const [],
     String? trackUri,
     int? trackIndex,
     int? seekToMs,
     bool paused = false,
     bool? repeatingContext,
     bool? repeatingTrack,
+    bool? shufflingContext,
     bool confirm = false,
   }) => _runPlaybackCommand(
-    () => _command(deviceId, 'play', {
-      'context': contextUri.isNotEmpty
-          ? {
-              'uri': contextUri,
-              'url': 'context://$contextUri',
-              'metadata': <String, Object?>{},
-            }
-          : {
-              'uri': '',
-              'url': '',
-              'metadata': <String, Object?>{},
-              'pages': [
-                {
-                  'tracks': [
-                    for (final uri in trackUris) {'uri': uri},
-                  ],
-                },
-              ],
-            },
-      'play_origin': <String, Object?>{},
-      'options': {
-        'license': 'on-demand',
-        'skip_to': {'track_uri': ?trackUri, 'track_index': ?trackIndex},
-        'seek_to': ?seekToMs,
-        if (paused) 'initially_paused': true,
-        'player_options_override': <String, Object?>{
-          if (repeatingContext != null) 'repeating_context': repeatingContext,
-          if (repeatingTrack != null) 'repeating_track': repeatingTrack,
-        },
-      },
-    }),
+    () => _sendTrackList(
+      trackUris,
+      trackIndex,
+      trackUri,
+      (uris, index, window) => _playCommand(
+        deviceId,
+        contextUri: window == null ? contextUri : '',
+        trackUris: uris,
+        sortingCriteria: window == null ? sortingCriteria : '',
+        originalIndexes: window == null ? originalIndexes : const [],
+        trackUri: trackUri,
+        trackIndex: index,
+        seekToMs: seekToMs,
+        paused: paused,
+        repeatingContext: repeatingContext,
+        repeatingTrack: repeatingTrack,
+        shufflingContext: shufflingContext,
+      ),
+    ),
     (cluster) =>
         cluster.activeDeviceId == deviceId &&
         ((trackUri == null && (contextUri.isNotEmpty || trackUris.isEmpty)) ||
@@ -245,8 +277,92 @@ class ConnectService {
     confirm: confirm,
   );
 
-  /// 点歌 / 转移按发送顺序执行；只重试仍然是最新意图的请求。
-  /// HTTP 成功后等待设备状态，推送遗漏时拉取快照，最多补发一次。
+  /// Number of tracks to fall back to when the server rejects the whole
+  /// ad-hoc list.
+  static const fallbackTrackWindow = 500;
+
+  /// Sends the whole list first ([window] is null); if it's rejected as too
+  /// large (400 / 413) and the list is longer than [fallbackTrackWindow],
+  /// sends a slice starting at the starting track instead ([window] is the
+  /// slice's start in the original list), with the same starting track.
+  static Future<void> _sendTrackList(
+    List<String> trackUris,
+    int? trackIndex,
+    String? trackUri,
+    Future<void> Function(List<String> uris, int? index, int? window) send,
+  ) async {
+    try {
+      await send(trackUris, trackIndex, null);
+    } on ConnectException catch (e) {
+      final tooLarge = e.statusCode == 400 || e.statusCode == 413;
+      if (!tooLarge || trackUris.length <= fallbackTrackWindow) rethrow;
+      final start = (trackIndex ?? max(0, trackUris.indexOf(trackUri ?? '')))
+          .clamp(0, trackUris.length - 1);
+      final end = (start + fallbackTrackWindow).clamp(0, trackUris.length);
+      await send(
+        trackUris.sublist(start, end),
+        trackIndex == null ? null : 0,
+        start,
+      );
+    }
+  }
+
+  Future<void> _playCommand(
+    String deviceId, {
+    required String contextUri,
+    required List<String> trackUris,
+    String sortingCriteria = '',
+    List<int?> originalIndexes = const [],
+    required String? trackUri,
+    required int? trackIndex,
+    required int? seekToMs,
+    required bool paused,
+    required bool? repeatingContext,
+    required bool? repeatingTrack,
+    required bool? shufflingContext,
+  }) => _command(deviceId, 'play', {
+    'context': {
+      'uri': contextUri,
+      'url': contextUri.isEmpty ? '' : 'context://$contextUri',
+      'metadata': <String, Object?>{
+        if (contextUri.isNotEmpty && sortingCriteria.isNotEmpty)
+          'sorting.criteria': sortingCriteria,
+      },
+      if (contextUri.isEmpty || trackUris.isNotEmpty)
+        'pages': [
+          {
+            'tracks': [
+              for (var i = 0; i < trackUris.length; i++)
+                {
+                  'uri': trackUris[i],
+                  // A string in the official client
+                  if (i < originalIndexes.length && originalIndexes[i] != null)
+                    'metadata': {'original_index': '${originalIndexes[i]}'},
+                },
+            ],
+          },
+        ],
+    },
+    'play_origin': <String, Object?>{},
+    'options': {
+      'license': 'on-demand',
+      'skip_to': {'track_uri': ?trackUri, 'track_index': ?trackIndex},
+      'seek_to': ?seekToMs,
+      if (paused) 'initially_paused': true,
+      'player_options_override': <String, Object?>{
+        'repeating_context': ?repeatingContext,
+        'repeating_track': ?repeatingTrack,
+        // Without it the server reuses the account's last shuffle state: it
+        // may serve a shuffled order even though shuffle is off locally
+        'shuffling_context': ?shufflingContext,
+      },
+    },
+  });
+
+  /// Play / transfer requests run in send order; only requests that are
+  /// still the latest intent are retried. After an HTTP success, waits for
+  /// the device state, fetches a snapshot if a push was missed, and resends
+  /// at most once.
   Future<void> _runPlaybackCommand(
     Future<void> Function() send,
     bool Function(ConnectCluster) matches, {
@@ -281,7 +397,7 @@ class ConnectService {
       try {
         await refresh();
       } on ConnectException catch (_) {
-        // 下面的重试仍由连接状态检查约束。
+        // The retries below are still gated by the connection-state check.
       }
       if (!current() || applied()) return;
     }
@@ -336,7 +452,7 @@ class ConnectService {
     'repeating_track': track,
   });
 
-  /// [volume] 为 0 – 1，换算成服务端的 0 – 65535。
+  /// [volume] is 0 – 1, converted to the server's 0 – 65535.
   Future<void> setVolume(String deviceId, double volume) async {
     _requireOnline();
     await _state.setVolume(
@@ -346,7 +462,7 @@ class ConnectService {
     );
   }
 
-  /// 释放全部资源；之后不可再用。
+  /// Releases all resources; unusable afterwards.
   void dispose() {
     if (_disposed) return;
     _disposed = true;
@@ -357,9 +473,10 @@ class ConnectService {
     for (final sub in _subscriptions) {
       sub.cancel().ignore();
     }
-    // 注销是尽力而为，不等结果
-    if (wasRegistered && id != null)
+    // Unregistering is best effort; don't wait for the result
+    if (wasRegistered && id != null) {
       _state.unregister(observerId, id).catchError((Object _) {}).ignore();
+    }
     unawaited(
       _dealer.dispose().whenComplete(() {
         _clusters.close();
@@ -377,7 +494,8 @@ class ConnectService {
     await _state.command(observerId, deviceId, endpoint, extra: extra);
   }
 
-  /// 在线才能发命令；返回当前连接 id。
+  /// Commands can only be sent while online; returns the current connection
+  /// id.
   String _requireOnline() {
     final id = _dealer.connectionId;
     if (_status != ConnectStatus.online || id == null) {
@@ -386,17 +504,18 @@ class ConnectService {
     return id;
   }
 
-  // ---- dealer 事件 ----
+  // ---- dealer events ----
 
   void _onDealerMessage(DealerMessage message) {
-    if (!_running || message.uri != _clusterUri || message.payloads.isEmpty)
+    if (!_running || message.uri != _clusterUri || message.payloads.isEmpty) {
       return;
+    }
     final payload = message.payloads.first;
     if (payload is! Map) return;
     try {
       _applyCluster(ConnectCluster.fromJson(payload.cast<String, dynamic>()));
     } catch (e) {
-      // 解析失败：忽略这条推送
+      // Failed to parse: ignore this push
       debugPrint('[Connect] 集群推送解析失败：$e');
     }
   }
@@ -407,14 +526,16 @@ class ConnectService {
 
   void _onDealerStatus(DealerStatus status) {
     debugPrint('[Connect] 遥控 dealer：${status.name}');
-    // 掉线 / 重连中：旧连接 id 上的注册作废，等新 id 到了再注册
+    // Disconnected / reconnecting: registration on the old connection id is
+    // void; register again once the new id arrives
     if (status != DealerStatus.online) _resetRegistration();
     _refreshStatus();
   }
 
-  // ---- 注册 ----
+  // ---- registration ----
 
-  /// 在连接 [id] 上注册观察者；同一个 id 只注册一次（失败后再次调用会重试）。
+  /// Registers the observer on connection [id]; each id is registered only
+  /// once (calling again after a failure retries).
   Future<void> _register(String id) {
     final pending = _registration;
     if (pending != null && _registrationId == id) return pending;
@@ -428,7 +549,8 @@ class ConnectService {
     _refreshStatus();
     try {
       final cluster = await _state.registerObserver(observerId, id);
-      // 期间已停止或连接换了 id：这次结果作废
+      // Stopped in the meantime, or the connection id changed: discard this
+      // result
       if (!_running || _dealer.connectionId != id) return;
       _registered = true;
       _registerAttempts = 0;
@@ -448,12 +570,14 @@ class ConnectService {
 
   void _scheduleRegisterRetry(String id) {
     var delay = _registerRetryDelay * (1 << min(_registerAttempts, 10));
-    if (delay > const Duration(seconds: 60))
+    if (delay > const Duration(seconds: 60)) {
       delay = const Duration(seconds: 60);
+    }
     _registerAttempts++;
     _registerRetryTimer = Timer(delay, () {
-      if (_running && !_registered && _dealer.connectionId == id)
+      if (_running && !_registered && _dealer.connectionId == id) {
         _register(id).ignore();
+      }
     });
   }
 
@@ -467,17 +591,19 @@ class ConnectService {
     _registerAttempts = 0;
   }
 
-  // ---- 状态与快照 ----
+  // ---- state and snapshots ----
 
   String? _lastClusterSummary;
 
   void _applyCluster(ConnectCluster cluster) {
     if (cluster != ConnectCluster.empty &&
         cluster.serverTimestampMs > 0 &&
-        cluster.serverTimestampMs < _current.serverTimestampMs)
+        cluster.serverTimestampMs < _current.serverTimestampMs) {
       return;
+    }
     ++_snapshotRevision;
-    // 只在活动设备 / 设备列表变化时记一行，排查「列表里没有某设备」「交接不过去」
+    // Log a line only when the active device / device list changes, to debug
+    // "a device is missing from the list" and "handoff doesn't go through"
     final summary =
         'active=${cluster.activeDeviceId} '
         'devices=${cluster.devices.map((d) => '${d.name}(${d.id})').join(', ')}';

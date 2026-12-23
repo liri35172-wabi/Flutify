@@ -4,41 +4,40 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
-import '../services/auth/oauth_pkce_service.dart';
+import '../services/auth/session_expired_exception.dart';
 import '../services/auth/spotify_auth_service.dart';
 
-/// 登录流程所处阶段。
+/// Which stage the login flow is in.
 enum AuthStatus {
-  /// 未登录（可展示登录页）。
+  /// Not logged in (the login page can be shown).
   signedOut,
 
-  /// 已打开浏览器授权页，等待回调。
-  authorizing,
-
-  /// 已登录。
+  /// Logged in.
   signedIn,
 }
 
-/// Spotify 账号登录态（唯一方式：在浏览器中登录）。
+/// Spotify account login state (the only method: web login).
 ///
-/// UI 只与本类交互：它把 [SpotifyAuthService] 的异步结果翻译成可渲染的状态与中文错误提示。
-/// 登录 / 登出成功后回调 [onSessionChanged]，由外部刷新依赖登录态的数据。
+/// The UI only talks to this class: it translates the async results of
+/// [SpotifyAuthService] into renderable state and Chinese error messages.
+/// After a successful login / logout it calls [onSessionChanged] so the
+/// outside can refresh data that depends on the login state.
 class AuthProvider extends ChangeNotifier {
   final SpotifyAuthService _auth;
 
-  /// 登录态变化（登录成功 / 登出）后的回调。
+  /// Callback after the login state changes (login succeeded / logged out).
   VoidCallback? onSessionChanged;
 
   AuthStatus _status;
-  String? _error;
+  AuthFailure? _failure;
   bool _refreshing = false;
-  Uri? _authorizeUrl;
   int _revision = 0;
   bool _disposed = false;
 
   AuthProvider(this._auth)
     : _status = _auth.isLoggedIn ? AuthStatus.signedIn : AuthStatus.signedOut {
-    // 恢复的会话缺资料（昵称 / 用户名）时启动后补拉；拿到用户名后媒体库需要重新加载
+    // When a restored session lacks profile data (nickname / username), fetch
+    // it after startup; once the username arrives the library must reload
     unawaited(_backfillProfile());
     _auth.sessionExpired.addListener(notifyListeners);
     _auth.sessionInvalidated.addListener(_onSessionInvalidated);
@@ -47,15 +46,19 @@ class AuthProvider extends ChangeNotifier {
   void _onSessionInvalidated() {
     ++_revision;
     _status = AuthStatus.signedOut;
-    _authorizeUrl = null;
     _refreshing = false;
-    _error = '登录已失效，已清除登录凭据，请重新登录';
+    _failure = const AuthFailure(
+      AuthFailureKind.sessionInvalidated,
+      '登录已失效，已清除登录凭据，请重新登录',
+    );
     notifyListeners();
     onSessionChanged?.call();
   }
 
-  /// 资料补拉的退避间隔：登录刚完成时 AP 取用户名可能失败、/v1/me 常被限流，
-  /// 不重试的话要重启 App 才有用户名（媒体库、歌单都按用户名寻址）。
+  /// Backoff intervals for fetching the profile: right after login, AP may
+  /// fail to return the username and /v1/me is often rate limited; without
+  /// retries the username would only appear after an app restart (the
+  /// library and playlists are all addressed by username).
   static const List<Duration> _profileRetryDelays = [
     Duration.zero,
     Duration(seconds: 3),
@@ -63,7 +66,9 @@ class AuthProvider extends ChangeNotifier {
     Duration(seconds: 20),
   ];
 
-  /// 资料缺失时按 [_profileRetryDelays] 补拉，用户名变化后回调 [onSessionChanged] 刷新依赖数据。
+  /// Fetches the profile on [_profileRetryDelays] when it is missing, and
+  /// calls [onSessionChanged] to refresh dependent data once the username
+  /// changes.
   Future<void> _backfillProfile() async {
     for (final delay in _profileRetryDelays) {
       if (_disposed || !_auth.needsProfile) return;
@@ -88,19 +93,23 @@ class AuthProvider extends ChangeNotifier {
     super.dispose();
   }
 
-  /// 已登录但续期凭据被服务端吊销：界面应提示「登录已过期」并引导重新登录，而不是报网络错误。
+  /// Logged in, but the renewal credentials were revoked by the server: the
+  /// UI should say "login expired" and guide the user to log in again,
+  /// instead of reporting a network error.
   bool get sessionExpired => isSignedIn && _auth.sessionExpired.value;
 
   AuthStatus get status => _status;
   bool get isSignedIn => _status == AuthStatus.signedIn;
-  bool get isAuthorizing => _status == AuthStatus.authorizing;
   bool get isRefreshing => _refreshing;
 
-  /// 最近一次操作的错误提示；新的操作开始时清空。
-  String? get error => _error;
+  /// Error message of the most recent operation; cleared when a new
+  /// operation starts.
+  String? get error => _failure?.message;
 
-  /// 浏览器授权页地址（[AuthStatus.authorizing] 时有值，供「复制链接」）。
-  Uri? get authorizeUrl => _authorizeUrl;
+  /// The structured reason matching [error]: the UI shows localized text
+  /// based on [AuthFailure.kind]; [AuthFailure.message] is only the Chinese
+  /// fallback (for logs / tests).
+  AuthFailure? get failure => _failure;
 
   String get username => _auth.username;
   String get displayName => _auth.displayName;
@@ -108,84 +117,45 @@ class AuthProvider extends ChangeNotifier {
   DateTime? get accessTokenExpiry => _auth.accessTokenExpiry;
 
   // ---------------------------------------------------------------------------
-  // 浏览器授权
+  // Web login
   // ---------------------------------------------------------------------------
 
-  /// 启动浏览器授权并进入等待态，返回授权页地址（由 UI 打开）；失败返回 null。
-  /// 授权完成后状态自动切到 [AuthStatus.signedIn] 并回调 [onSessionChanged]。
-  Future<Uri?> beginOAuth() async {
-    if (_status == AuthStatus.authorizing) return null;
+  /// Completes login with a finished web session (`sp_dc` + the minted
+  /// `webAccessToken`).
+  Future<void> completeWebSignIn() async {
     final revision = ++_revision;
-    _error = null;
-    final PendingOAuth pending;
+    _failure = null;
     try {
-      pending = await _auth.beginOAuth();
+      await _auth.completeWebSignIn();
     } catch (e) {
-      if (_disposed || revision != _revision) return null;
-      _error = describeError(e);
+      if (_disposed || revision != _revision) return;
+      _failure = describeFailure(e);
       notifyListeners();
-      return null;
+      return;
     }
-    if (_disposed || revision != _revision) {
-      unawaited(pending.completion.catchError((Object _) {}));
-      return null;
-    }
-    _authorizeUrl = pending.authorizeUrl;
-    _status = AuthStatus.authorizing;
+    if (_disposed || revision != _revision || !_auth.isLoggedIn) return;
+    _status = AuthStatus.signedIn;
     notifyListeners();
-
-    unawaited(
-      pending.completion
-          .then((_) {
-            if (_disposed || revision != _revision || !_auth.isLoggedIn) return;
-            _authorizeUrl = null;
-            _status = AuthStatus.signedIn;
-            notifyListeners();
-            onSessionChanged?.call();
-            // 登录时资料没拉全（用户名为空）就继续补拉，不必等下次启动
-            unawaited(_backfillProfile());
-          })
-          .catchError((Object e) {
-            // 用户主动取消时状态已被 cancelOAuth 重置，不再覆盖
-            if (_disposed ||
-                revision != _revision ||
-                _status != AuthStatus.authorizing) {
-              return;
-            }
-            _authorizeUrl = null;
-            _status = AuthStatus.signedOut;
-            _error = describeError(e);
-            notifyListeners();
-          }),
-    );
-    return pending.authorizeUrl;
-  }
-
-  Future<void> cancelOAuth() async {
-    if (_status != AuthStatus.authorizing) return;
-    ++_revision;
-    _status = AuthStatus.signedOut;
-    _authorizeUrl = null;
-    notifyListeners();
-    await _auth.cancelOAuth();
+    onSessionChanged?.call();
+    unawaited(_backfillProfile());
   }
 
   // ---------------------------------------------------------------------------
-  // 已登录操作
+  // Logged-in operations
   // ---------------------------------------------------------------------------
 
-  /// 立即续期 access_token（设置页「刷新令牌」）。
+  /// Renews the access_token right away (settings "Refresh token").
   Future<void> refreshToken() async {
     if (!isSignedIn || _refreshing) return;
     _refreshing = true;
     final revision = _revision;
-    _error = null;
+    _failure = null;
     notifyListeners();
     try {
       await _auth.refreshAccessToken();
     } catch (e) {
       if (_disposed || revision != _revision) return;
-      _error = describeError(e);
+      _failure = describeFailure(e);
     }
     if (_disposed || revision != _revision) return;
     _refreshing = false;
@@ -196,28 +166,81 @@ class AuthProvider extends ChangeNotifier {
     await _auth.logout();
     if (_disposed) return;
     final changed = _status != AuthStatus.signedOut;
-    _error = null;
+    _failure = null;
     _status = AuthStatus.signedOut;
     notifyListeners();
     if (changed) onSessionChanged?.call();
   }
 
   void clearError() {
-    if (_error == null) return;
-    _error = null;
+    if (_failure == null) return;
+    _failure = null;
     notifyListeners();
   }
 
-  /// 把底层异常翻译为面向用户的中文提示。
+  /// Translates a low-level exception into a user-facing Chinese message
+  /// (fallback text; the UI goes by the kind from [describeFailure]).
   @visibleForTesting
-  static String describeError(Object e) {
-    if (e is OAuthException) return e.toString();
+  static String describeError(Object e) => describeFailure(e).message;
+
+  /// Classifies a low-level exception as an [AuthFailure], which the UI uses
+  /// to show a localized message.
+  static AuthFailure describeFailure(Object e) {
+    if (e is SessionExpiredException) {
+      return AuthFailure(AuthFailureKind.sessionExpired, e.toString());
+    }
     if (e is SocketException ||
         e is TimeoutException ||
         e is http.ClientException) {
-      return '无法连接到 Spotify，请检查网络或代理';
+      return const AuthFailure(
+        AuthFailureKind.network,
+        '无法连接到 Spotify，请检查网络或代理',
+      );
     }
-    if (e is StateError) return e.message;
-    return '登录失败：$e';
+    if (e is StateError) {
+      return AuthFailure(AuthFailureKind.message, e.message, detail: e.message);
+    }
+    return AuthFailure(AuthFailureKind.failed, '登录失败：$e', detail: '$e');
   }
+}
+
+/// Categories of login errors: the UI shows localized text per category.
+enum AuthFailureKind {
+  /// The server invalidated the login; credentials have been cleared.
+  sessionInvalidated,
+
+  /// Login expired.
+  sessionExpired,
+
+  /// Network unreachable (including proxy problems).
+  network,
+
+  /// The raw description from the lower layer; [AuthFailure.detail] is shown
+  /// as is.
+  message,
+
+  /// Other failures, shown as `登录失败：detail`.
+  failed,
+}
+
+class AuthFailure {
+  const AuthFailure(this.kind, this.message, {this.detail = ''});
+
+  final AuthFailureKind kind;
+
+  /// Chinese fallback text.
+  final String message;
+
+  /// Low-level exception description (not translated).
+  final String detail;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AuthFailure &&
+      other.kind == kind &&
+      other.message == message &&
+      other.detail == detail;
+
+  @override
+  int get hashCode => Object.hash(kind, message, detail);
 }

@@ -21,8 +21,10 @@ import '../fakes/fake_spotify_api_service.dart';
 import '../fakes/fake_track_audio_source.dart';
 import '../fixtures/sample_home.dart';
 
-/// 回归（BUG-2b）：底部播放条是悬浮胶囊，盖在三栏内容之上——
-/// 左栏（音乐库）与右栏（正在播放）滚动末尾要留出播放栏占位，最底部内容不能被遮住。
+/// Regression (BUG-2b): the bottom player bar is a floating capsule drawn over
+/// the three-pane content. The left pane (library) and right pane (now
+/// playing) must reserve room for the bar at the end of their scroll, so the
+/// last items are never covered.
 void main() {
   Future<WidgetTester> pumpShell(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1400, 700);
@@ -31,17 +33,17 @@ void main() {
     ArtworkPalette.enabled = false;
     SharedPreferences.setMockInitialValues({});
     final storage = await StorageService.init();
-    await storage.markDesktopSession();
-    await storage.setRefreshToken('synthetic-refresh');
-    await storage.setUsername('synthetic-user');
-    await storage.setDisplayName('Synthetic User');
+    await storage.auth.markDesktopSession();
+    await storage.auth.setRefreshToken('synthetic-refresh');
+    await storage.auth.setUsername('synthetic-user');
+    await storage.auth.setDisplayName('Synthetic User');
     await tester.pumpWidget(
       FlutifyApp(
         storageService: storage,
         audioEngine: FakeAudioPlayerService(),
         emePlayer: EmePlayer(),
         spotifyApiService: FakeSpotifyApiService(
-          storage,
+          storage.auth,
           homeFeed: SampleHome.feed,
           librarySource: FakeLibrarySource(
             playlists: [
@@ -74,7 +76,7 @@ void main() {
     await pumpShell(tester);
     expect(sidebarList(), findsOneWidget);
 
-    // 一路滚到底
+    // Scroll all the way to the bottom
     for (var i = 0; i < 12; i++) {
       await tester.drag(sidebarList(), const Offset(0, -2000));
       await tester.pump(const Duration(milliseconds: 60));

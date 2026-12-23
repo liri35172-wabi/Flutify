@@ -1,49 +1,115 @@
 import '../../models/album.dart';
 import '../../models/artist.dart';
+import '../../models/editable_playlist.dart';
 import '../../models/playlist.dart';
 import '../../models/track.dart';
 
-/// 媒体库（Your Library）的远端数据来源抽象。
+/// Abstraction over the remote data source for the library (Your Library).
 ///
-/// LibraryProvider 只依赖它：真实实现按登录方式在桌面端内部接口（[DesktopLibrarySource]）
-/// 与公开 Web API（[WebApiLibrarySource]）之间选择，测试用内存替身。
-/// 四类数据独立读取，互不阻塞（某一类失败不影响其他类）。
+/// LibraryProvider depends only on this: the real implementation picks
+/// between the desktop internal APIs ([DesktopLibrarySource]) and the public
+/// Web API ([WebApiLibrarySource]) by login method, and tests use an
+/// in-memory fake.
+/// The four kinds of data are read independently without blocking each
+/// other (one kind failing doesn't affect the others).
 abstract class LibrarySource {
-  /// 当前是否已登录（未登录时各 fetch 方法返回空列表，不发请求）。
+  /// Whether currently logged in (when not, the fetch methods return empty
+  /// lists without sending requests).
   bool get isSignedIn;
 
-  /// 当前账号的用户名（canonical user id）；未登录为空。用来区分账号切换时的本地缓存。
+  /// The current account's username (canonical user id); empty when not
+  /// logged in. Used to tell local caches apart when switching accounts.
   String get accountId;
 
-  /// 已点赞的歌曲，最新点赞在前。
+  /// Liked songs, most recently liked first.
   Future<List<SpotifyTrack>> fetchLikedTracks();
 
-  /// 用户歌单：自建 + 收藏（rootlist 顺序），不含「已点赞的歌曲」。
+  /// The user's playlists: own + saved (rootlist order), excluding "Liked
+  /// Songs".
   Future<List<SpotifyPlaylist>> fetchPlaylists();
 
-  /// 已收藏专辑，最新在前。
+  /// Saved albums, newest first.
   Future<List<SpotifyAlbum>> fetchAlbums();
 
-  /// 已关注艺人，最新在前。
+  /// Followed artists, newest first.
   Future<List<SpotifyArtist>> fetchArtists();
 
-  /// 点赞 / 取消点赞（写入失败抛 [LibrarySourceException]）。
+  /// Like / unlike (throws [LibrarySourceException] when the write fails).
   Future<void> setTrackLiked(SpotifyTrack track, bool liked);
 
-  /// 收藏 / 取消收藏专辑。
+  /// Save / unsave an album.
   Future<void> setAlbumSaved(SpotifyAlbum album, bool saved);
 
-  /// 关注 / 取消关注艺人。
+  /// Follow / unfollow an artist.
   Future<void> setArtistFollowed(SpotifyArtist artist, bool followed);
+
+  /// The account's playlists that [track] can be added to (own +
+  /// collaborative), marking whether it's already in each.
+  Future<List<EditablePlaylist>> fetchEditablePlaylists(SpotifyTrack track);
+
+  /// Appends [track] to the end of the account playlist [playlistUri]
+  /// (throws [LibrarySourceException] when the write fails).
+  Future<void> addTrackToPlaylist(String playlistUri, SpotifyTrack track);
+
+  /// Adds / removes a playlist in the account's library (rootlist; same as
+  /// the official client's "Add to Your Library").
+  Future<void> setPlaylistSaved(SpotifyPlaylist playlist, bool saved);
+
+  /// Creates a playlist [name] in the account (at the top of the library),
+  /// writes [tracks] to it in order, and returns the new playlist's URI.
+  /// Tracks without a Spotify URI, such as local files, are skipped.
+  Future<String> createPlaylist(String name, List<SpotifyTrack> tracks);
 }
 
-/// 媒体库读写失败（网络、鉴权或接口返回非 2xx）。
+/// A library read/write failure (network, auth, or a non-2xx API response).
+/// Categories of library read/write failures: the UI shows a localized
+/// message per category.
+enum LibraryErrorKind {
+  notSignedIn,
+  readFailed,
+  writeFailed,
+  badResponse,
+  partialWrite,
+}
+
+/// The step that failed when syncing a playlist to the account: lets the UI
+/// say exactly which step failed.
+enum LibraryWriteStep {
+  /// Adding someone else's playlist to the library (rootlist ADD).
+  saveToLibrary,
+
+  /// Creating a playlist in the account.
+  createPlaylist,
+
+  /// Adding the newly created playlist to the library.
+  addNewToLibrary,
+
+  /// Writing tracks to the new playlist.
+  addTracks,
+}
+
 class LibrarySourceException implements Exception {
+  /// Chinese fallback message (for logs / tests).
   final String message;
   final int? statusCode;
+  final LibraryErrorKind kind;
 
-  const LibrarySourceException(this.message, [this.statusCode]);
+  /// Description of the underlying exception (not translated); when absent
+  /// the UI uses the HTTP status code.
+  final String? detail;
+
+  /// The step that failed (only set for playlist-sync writes).
+  final LibraryWriteStep? step;
+
+  const LibrarySourceException(
+    this.message, [
+    this.statusCode,
+    this.kind = LibraryErrorKind.readFailed,
+    this.detail,
+    this.step,
+  ]);
 
   @override
-  String toString() => statusCode == null ? message : '$message（HTTP $statusCode）';
+  String toString() =>
+      statusCode == null ? message : '$message（HTTP $statusCode）';
 }

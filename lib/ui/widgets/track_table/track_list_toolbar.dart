@@ -6,24 +6,33 @@ import '../../shell/shell_breakpoints.dart';
 import '../menu/desktop_menu.dart';
 import 'track_sort.dart';
 
-import 'package:flutify_app/ui/widgets/control_tooltip.dart';
-
-/// 歌单页操作行右侧的工具（Spotify 桌面端风格）：🔍 歌单内搜索 · 「自定义顺序 ≡」排序 / 查看方式菜单。
+/// Tools on the right of the playlist page action row (Spotify desktop
+/// style): search within the playlist · the `自定义顺序 ≡` sort / view menu.
 ///
-/// - 搜索：点放大镜展开输入框并聚焦；失焦且没有内容时收起；Esc 清空并收起；
-/// - 排序菜单：选中另一个字段按其自然方向排序，再选同一字段反向（与点列表头一致）；
-/// - 查看方式（[onCompactChanged] 非空时显示，仅桌面表格）：列表 / 紧凑。
+/// - Search: tapping the magnifier expands the field and focuses it; it
+///   collapses when it loses focus while empty; Esc clears and collapses it;
+///   expand / collapse is reported via [onSearchOpenChanged] (narrow layouts
+///   use this to move the field onto its own row);
+/// - Sort menu: picking another field sorts in its natural direction, picking
+///   the same field again reverses it (same as tapping the column header);
+/// - View (shown when [onCompactChanged] is non-null, desktop table only):
+///   list / compact.
 class TrackListToolbar extends StatefulWidget {
   final String query;
   final ValueChanged<String> onQueryChanged;
   final TrackSort sort;
   final ValueChanged<TrackSort> onSortChanged;
 
-  /// 是否提供「添加日期」排序（自动生成的歌单没有加入时间）。
+  /// Whether to offer sorting by date added (generated playlists have no
+  /// added time).
   final bool hasAddedAt;
 
   final bool compact;
   final ValueChanged<bool>? onCompactChanged;
+
+  /// Called when the search field expands / collapses (narrow phone layouts
+  /// use this to move the field onto its own row).
+  final ValueChanged<bool>? onSearchOpenChanged;
 
   const TrackListToolbar({
     super.key,
@@ -34,9 +43,11 @@ class TrackListToolbar extends StatefulWidget {
     required this.hasAddedAt,
     this.compact = false,
     this.onCompactChanged,
+    this.onSearchOpenChanged,
   });
 
-  /// 排序字段的显示名（菜单项与按钮文字共用）。
+  /// Display name of a sort field (shared by menu items and the button
+  /// label).
   static String sortLabel(AppLocalizations l10n, TrackSortKey key) =>
       switch (key) {
         TrackSortKey.custom => l10n.trackSortCustom,
@@ -69,7 +80,7 @@ class _TrackListToolbarState extends State<TrackListToolbar> {
   @override
   void didUpdateWidget(TrackListToolbar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // 外部清空（例如换了歌单）时同步输入框
+    // Sync the field when cleared externally (e.g. the playlist changed)
     if (widget.query != _controller.text) _controller.text = widget.query;
   }
 
@@ -80,13 +91,18 @@ class _TrackListToolbarState extends State<TrackListToolbar> {
     super.dispose();
   }
 
+  void _setOpen(bool open) {
+    if (_open == open) return;
+    setState(() => _open = open);
+    widget.onSearchOpenChanged?.call(open);
+  }
+
   void _onFocusChanged() {
-    if (!_focus.hasFocus && _controller.text.isEmpty && _open)
-      setState(() => _open = false);
+    if (!_focus.hasFocus && _controller.text.isEmpty) _setOpen(false);
   }
 
   void _openSearch() {
-    setState(() => _open = true);
+    _setOpen(true);
     _focus.requestFocus();
   }
 
@@ -94,7 +110,7 @@ class _TrackListToolbarState extends State<TrackListToolbar> {
     _controller.clear();
     widget.onQueryChanged('');
     _focus.unfocus();
-    setState(() => _open = false);
+    _setOpen(false);
   }
 
   Future<void> _showMenu(BuildContext anchorContext) async {
@@ -137,7 +153,8 @@ class _TrackListToolbarState extends State<TrackListToolbar> {
       return;
     }
     final key = TrackSortKey.values.byName(picked.substring(5));
-    // 再选当前字段：反向；自定义顺序没有方向
+    // Picking the current field again reverses it; custom order has no
+    // direction
     final next = key == sort.key && key != TrackSortKey.custom
         ? TrackSort(key, descending: !sort.descending)
         : TrackSort.initial(key);
@@ -151,7 +168,8 @@ class _TrackListToolbarState extends State<TrackListToolbar> {
     final scheme = theme.colorScheme;
     final muted = scheme.onSurfaceVariant;
 
-    // 输入框本体：桌面 34 高（密集），触屏 44 高（手指点得到）。
+    // The field itself: 34 tall on desktop (dense), 44 on touch (reachable
+    // by a finger).
     Widget field({required double height}) => SizedBox(
       height: height,
       child: CallbackShortcuts(
@@ -171,16 +189,11 @@ class _TrackListToolbarState extends State<TrackListToolbar> {
             hintText: l10n.trackSearchHint,
             contentPadding: EdgeInsets.zero,
             prefixIcon: Icon(Icons.search_rounded, size: 20, color: muted),
-            suffixIcon: ControlTooltip(
-              message: l10n.trackSearchClose,
-              placement: ControlTooltipPlacement.above,
-              hitboxSize: 32,
-              child: IconButton(
-                icon: const Icon(Icons.close_rounded, size: 18),
-                color: muted,
-
-                onPressed: _closeSearch,
-              ),
+            suffixIcon: IconButton(
+              icon: const Icon(Icons.close_rounded, size: 18),
+              color: muted,
+              tooltip: l10n.trackSearchClose,
+              onPressed: _closeSearch,
             ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
@@ -191,27 +204,30 @@ class _TrackListToolbarState extends State<TrackListToolbar> {
       ),
     );
 
-    final search = AnimatedSize(
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOutCubic,
-      alignment: Alignment.centerRight,
-      child: _open
+    // A tight slot has no room for the in-between widths of the expand /
+    // collapse animation (it would overflow the row), so jump instead;
+    // in this case _open takes the full-row branch above, so only the
+    // collapsed icon is left here.
+    Widget search({required bool tight}) {
+      final child = _open
           ? ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: _fieldWidth),
               child: field(height: _fieldHeight(context)),
             )
-          : ControlTooltip(
-              message: l10n.trackSearchHint,
-              placement: ControlTooltipPlacement.above,
-              hitboxSize: 32,
-              child: IconButton(
-                icon: const Icon(Icons.search_rounded),
-                color: muted,
-
-                onPressed: _openSearch,
-              ),
-            ),
-    );
+          : IconButton(
+              icon: const Icon(Icons.search_rounded),
+              color: muted,
+              tooltip: l10n.trackSearchHint,
+              onPressed: _openSearch,
+            );
+      if (tight) return child;
+      return AnimatedSize(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.centerRight,
+        child: child,
+      );
+    }
 
     final sortButton = Builder(
       builder: (anchorContext) => TextButton(
@@ -248,8 +264,10 @@ class _TrackListToolbarState extends State<TrackListToolbar> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        // 空间紧张（被挤进窄槽位）：挤在排序键旁边只剩几十像素，手指点不进输入框。
-        // 点开搜索后改为独占整行，收起后回到「搜索键 + 排序键」并排。
+        // Short on space (squeezed into a narrow slot): next to the sort
+        // button only a few dozen pixels would remain, too small to tap.
+        // Once search is opened it takes the full row, and when collapsed it
+        // goes back to search button + sort button side by side.
         final tight = constraints.maxWidth < 320;
         if (_open && tight) {
           return SizedBox(
@@ -260,8 +278,10 @@ class _TrackListToolbarState extends State<TrackListToolbar> {
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // 输入框优先：要多少占多少（封顶 _fieldWidth）；空间不够时排序键截断文字
-            search,
+            // The field comes first: it takes what it needs (capped at
+            // _fieldWidth); when space runs short the sort button truncates
+            // its text
+            search(tight: tight),
             const SizedBox(width: 4),
             Flexible(child: sortButton),
           ],
@@ -270,7 +290,8 @@ class _TrackListToolbarState extends State<TrackListToolbar> {
     );
   }
 
-  /// 输入框高度：桌面 34（密集），手机 44（触控目标不能小于它）。
+  /// Field height: 34 on desktop (dense), 44 on phones (touch targets must
+  /// not be smaller).
   static double _fieldHeight(BuildContext context) =>
       MediaQuery.sizeOf(context).width < ShellBreakpoints.desktop ? 44 : 34;
 }

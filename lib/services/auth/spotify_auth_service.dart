@@ -4,72 +4,88 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../core/constants/spotify_endpoints.dart';
-import '../protocol/access_point.dart';
-import '../storage_service.dart';
+import '../rust_backend_bridge.dart';
+import '../storage/auth_session_store.dart';
 import 'account_profile_service.dart';
 import 'auth_constants.dart';
 import 'client_profile.dart';
 import 'client_token_service.dart';
-import 'oauth_client_config.dart';
-import 'oauth_loopback_server.dart';
-import 'oauth_pkce_service.dart';
+import 'session_expired_exception.dart';
 import 'session_http_client.dart';
+import 'session_token_source.dart';
+import 'web_token_exception.dart';
+import 'web_token_service.dart';
 
-/// Spotify 身份鉴权总控：只有一条登录链路——**在浏览器中登录**（桌面版 OAuth）。
+/// Top-level controller for Spotify authentication. There is only one
+/// sign-in path: **Web sign-in**.
 ///
-/// 与官方桌面版相同，在系统浏览器的 accounts.spotify.com 完成登录 → 本机回环接收授权码 →
-/// PKCE 换取令牌；App 不接触密码，账号验证由官方页面处理。
-/// 会话以 Windows 桌面端身份申请 client-token；access_token 过期后用 refresh_token 续期。
+/// The user signs in to open.spotify.com in an in-app WebView (system Chrome
+/// on Linux) to obtain the Web session credential `sp_dc`, which is then used
+/// with `sp_dc + TOTP` to mint an access_token; on expiry the same `sp_dc`
+/// mints a new one. The app never touches the password. The client-token is
+/// requested as the web player. Token renewal goes to the Rust session core
+/// first ([SessionTokenSource]), with results written back to
+/// [AuthSessionStore] by session epoch; when Rust does not handle it
+/// (gateways / tests), Dart HTTP is used.
 ///
-/// 说明：以官方客户端身份登录违反 Spotify 服务条款，存在账号风控风险，建议用小号测试。
+/// Note: accessing Spotify as the official client violates Spotify's Terms of
+/// Service and risks account restrictions; testing with a secondary account
+/// is recommended.
 class SpotifyAuthService {
-  /// 令牌提前续期的余量：剩余有效期不足该值即视为过期。
+  /// Early renewal margin: a token with less remaining validity than this is
+  /// treated as expired.
   static const int _refreshMarginMs = 60 * 1000;
 
-  static const OAuthClientConfig _config = OAuthClientConfig.desktop();
-  static const SpotifyClientProfile _profile = SpotifyClientProfile.desktop;
+  /// Tokens minted by Web sign-in belong to the web player, so the
+  /// client-token and request headers must use the same identity.
+  static const SpotifyClientProfile _profile = SpotifyClientProfile.web;
 
-  final StorageService _storage;
+  final AuthSessionStore _storage;
   final http.Client _client;
   final ClientTokenService _clientTokenService;
-  final OAuthPkceService _oauth;
   final AccountProfileService _profiles;
-  final OAuthLoopbackServer _loopback;
 
-  /// 按 access_token 查询 canonical username（默认登录 AP 读 APWelcome；测试注入替身）。
-  final Future<String> Function(String accessToken, String deviceId)
+  /// Token renewal source (the Rust session core in production); when null,
+  /// only Dart HTTP is used.
+  final SessionTokenSource? _tokens;
+
+  /// Optional custom username resolver (only injected as a test double;
+  /// production no longer connects to the Desktop AP by default).
+  final Future<String> Function(String accessToken, String deviceId)?
   _usernameResolver;
 
-  /// 正在进行中的续期请求：并发调用复用同一个 Future，避免重复打令牌端点。
+  /// The renewal request in progress: concurrent calls share the same Future
+  /// to avoid hitting the token endpoint repeatedly.
   Future<String>? _refreshInFlight;
   Future<String>? _clientTokenInFlight;
 
-  /// 登录已失效：服务端吊销了续期凭据，只能重新登录。置位后不再请求令牌端点（避免每个请求都打一次），
-  /// 重新登录或登出时清除。不持久化：重启 App 会再试一次续期。
+  /// The sign-in is no longer valid: the server revoked the renewal
+  /// credential and the only fix is to sign in again. Once set, the token
+  /// endpoint is no longer requested (to avoid hitting it on every request);
+  /// cleared on sign-in or sign-out. Not persisted: restarting the app tries
+  /// renewal once more.
   final ValueNotifier<bool> sessionExpired = ValueNotifier(false);
 
   SpotifyAuthService._(
     this._storage,
     this._client,
-    this._loopback,
     this._usernameResolver,
+    this._tokens,
   ) : _clientTokenService = ClientTokenService(_client),
-      _oauth = OAuthPkceService(_client, userAgent: _profile.userAgent),
       _profiles = AccountProfileService(_client) {
     _storage.sessionInvalidated.addListener(() {
       _refreshInFlight = null;
       _clientTokenInFlight = null;
       sessionExpired.value = false;
-      unawaited(_loopback.close());
     });
   }
 
   factory SpotifyAuthService(
-    StorageService storage, [
+    AuthSessionStore storage, [
     http.Client? client,
-    OAuthLoopbackServer? loopback,
     Future<String> Function(String accessToken, String deviceId)?
     usernameResolver,
+    SessionTokenSource? tokens,
   ]) {
     final http.Client effectiveClient = SessionHttpClient(
       storage,
@@ -78,10 +94,10 @@ class SpotifyAuthService {
     return SpotifyAuthService._(
       storage,
       effectiveClient,
-      loopback ?? OAuthLoopbackServer(),
-      usernameResolver ??
-          (token, deviceId) =>
-              _usernameFromAccessPoint(effectiveClient, token, deviceId),
+      usernameResolver,
+      // Consistent with other services: when a custom http.Client is
+      // injected (tests), Rust is not used.
+      tokens ?? (client == null ? const RustSessionTokenSource() : null),
     );
   }
 
@@ -93,19 +109,21 @@ class SpotifyAuthService {
       : _storage.username;
   String get avatarUrl => _storage.avatarUrl;
 
-  /// 业务请求应附带的客户端头（User-Agent / app-platform / spotify-app-version），与令牌所属客户端一致。
+  /// Client headers that API requests should carry (User-Agent / app-platform
+  /// / spotify-app-version), matching the client that owns the token.
   Map<String, String> get clientHeaders {
     if (!isLoggedIn) return const {};
     return {'user-agent': _profile.userAgent, ..._profile.headers};
   }
 
-  /// access_token 到期时间；未登录返回 null。
+  /// access_token expiry time; null when signed out.
   DateTime? get accessTokenExpiry {
     final ms = _storage.accessTokenExpiry;
     return ms == 0 ? null : DateTime.fromMillisecondsSinceEpoch(ms);
   }
 
-  /// 设备 ID：首次调用时生成并持久化（client-token 与其绑定，不可随意更换）。
+  /// Device ID: generated and persisted on first call (the client-token is
+  /// bound to it, so it must not be changed casually).
   Future<String> _deviceId() async {
     var id = _storage.deviceId;
     if (id.isEmpty) {
@@ -122,7 +140,9 @@ class SpotifyAuthService {
   // client-token
   // ---------------------------------------------------------------------------
 
-  /// 获取有效的桌面端 client-token；过期、缺失或身份不一致（旧版本留下的）则重新申请。
+  /// Gets a valid web player client-token; requests a new one when it is
+  /// expired, missing, or belongs to a different identity (a desktop token
+  /// left by an older version).
   Future<String> ensureClientToken() {
     _storage.checkSession(_storage.sessionEpoch);
     if (_storage.clientToken.isNotEmpty &&
@@ -140,91 +160,79 @@ class SpotifyAuthService {
 
   Future<String> _requestClientToken() async {
     final epoch = _storage.sessionEpoch;
-    final granted = await _clientTokenService.request(
-      await _deviceId(),
-      _profile,
-    );
+    final deviceId = await _deviceId();
+    _storage.checkSession(epoch);
+    final SessionToken granted =
+        await _tokens?.refreshClientToken(_storage) ??
+        await _requestClientTokenDart(deviceId);
     await _storage.writeSession(epoch, [
       () => _storage.setClientToken(granted.token),
-      () =>
-          _storage.setClientTokenExpiry(granted.expiryEpochMs(DateTime.now())),
+      () => _storage.setClientTokenExpiry(granted.expiryMs),
       () => _storage.setClientTokenProfile(_profile.name),
     ]);
+    RustBackendBridge.syncSession(_storage);
     return granted.token;
   }
 
-  // ---------------------------------------------------------------------------
-  // 浏览器授权（OAuth PKCE）
-  // ---------------------------------------------------------------------------
-
-  /// 启动本机回环监听并返回授权页地址。
-  ///
-  /// UI 负责用浏览器打开 [PendingOAuth.authorizeUrl]；[PendingOAuth.completion] 在令牌换取成功后完成。
-  Future<PendingOAuth> beginOAuth() async {
-    final epoch = await _storage.beginLoginSession();
-    _refreshInFlight = null;
-    _clientTokenInFlight = null;
-    final pkce = OAuthPkceService.generatePkce();
-    final state = OAuthPkceService.generateState();
-    final codeFuture = await _loopback.start(
-      expectedState: state,
-      path: _config.redirectPath,
-    );
-
-    final completion = codeFuture.then(
-      (code) =>
-          _completeOAuth(code: code, codeVerifier: pkce.verifier, epoch: epoch),
-    );
-    return PendingOAuth(
-      authorizeUrl: OAuthPkceService.buildAuthorizeUrl(
-        config: _config,
-        codeChallenge: pkce.challenge,
-        state: state,
-      ),
-      completion: completion,
+  Future<SessionToken> _requestClientTokenDart(String deviceId) async {
+    final granted = await _clientTokenService.request(deviceId);
+    return (
+      token: granted.token,
+      expiryMs: granted.expiryEpochMs(DateTime.now()),
     );
   }
 
-  /// 取消等待中的浏览器授权。
-  Future<void> cancelOAuth() => _loopback.close();
+  /// Mints a new Web access_token with `sp_dc`: the Rust session core first,
+  /// falling back to Dart HTTP when it does not handle it.
+  Future<SessionToken> _mintWebToken() async =>
+      await _webTokenViaSource() ??
+      await WebTokenService.mintTokenForSpDc(_storage.spDc, client: _client);
 
-  /// 用授权码换取令牌并持久化（回环服务收到回调后调用；也便于测试直接注入授权码）。
-  Future<void> completeOAuth({
-    required String code,
-    required String codeVerifier,
-  }) => _completeOAuth(
-    code: code,
-    codeVerifier: codeVerifier,
-    epoch: _storage.sessionEpoch,
-  );
+  Future<SessionToken?> _webTokenViaSource() {
+    final tokens = _tokens;
+    if (tokens == null) return Future.value();
+    return refreshWebTokenVia(tokens, _storage);
+  }
 
-  Future<void> _completeOAuth({
-    required String code,
-    required String codeVerifier,
-    required int epoch,
-  }) async {
+  // ---------------------------------------------------------------------------
+  // Web sign-in
+  // ---------------------------------------------------------------------------
+
+  /// Establishes the global signed-in state from a completed Web session
+  /// (`sp_dc` + the minted `webAccessToken`).
+  Future<void> completeWebSignIn() async {
+    final epoch = _storage.sessionEpoch;
     _storage.checkSession(epoch);
-    final tokens = await _oauth.exchangeCode(
-      config: _config,
-      code: code,
-      codeVerifier: codeVerifier,
-    );
-    await _persist(tokens, epoch);
-
-    // 立即以桌面身份申请 client-token，之后内部接口与令牌身份一致；失败不影响登录
+    var token = _storage.webAccessToken;
+    var expiryMs = _storage.webAccessTokenExpiry;
+    if (token.isEmpty || !_isFresh(expiryMs)) {
+      final minted = await _mintWebToken();
+      token = minted.token;
+      expiryMs = minted.expiryMs;
+    }
+    await _storage.writeSession(epoch, [
+      _storage.markDesktopSession,
+      () => _storage.setWebAccessToken(token, expiryMs),
+      () => _storage.setAccessToken(token),
+      () => _storage.setAccessTokenExpiry(expiryMs),
+    ]);
+    sessionExpired.value = false;
+    RustBackendBridge.syncSession(_storage);
     try {
       await ensureClientToken();
     } catch (_) {}
     _storage.checkSession(epoch);
-    await _loadProfile();
+    try {
+      await _loadProfile();
+    } catch (_) {}
     _storage.checkSession(epoch);
   }
 
   // ---------------------------------------------------------------------------
-  // 令牌续期
+  // Token renewal
   // ---------------------------------------------------------------------------
 
-  /// 返回有效 access_token；过期时用 refresh_token 免密续期。
+  /// Returns a valid access_token; mints a new one with `sp_dc` when expired.
   Future<String> ensureAccessToken() {
     _storage.checkSession(_storage.sessionEpoch);
     if (_storage.accessToken.isNotEmpty &&
@@ -234,13 +242,13 @@ class SpotifyAuthService {
     return refreshAccessToken();
   }
 
-  /// 强制续期（并发调用会合并）。
+  /// Forces renewal (concurrent calls are merged).
   Future<String> refreshAccessToken() {
     if (!_storage.isLoggedIn) {
       return Future.error(StateError('未登录，无法获取 access_token'));
     }
     if (sessionExpired.value) {
-      return Future.error(const OAuthException('登录已过期，请重新登录', 'invalid_grant'));
+      return Future.error(const SessionExpiredException());
     }
     if (_refreshInFlight != null) return _refreshInFlight!;
     late final Future<String> pending;
@@ -250,10 +258,8 @@ class SpotifyAuthService {
     return _refreshInFlight = pending;
   }
 
-  /// 等待进行中的续期落盘（关窗前调用）。
-  ///
-  /// 续期请求一旦发出，服务端可能已轮换 refresh_token、旧值作废；此时进程被结束而新值没写入，
-  /// 下次启动就只能重新登录。
+  /// Waits for an in-progress renewal to be persisted (call before closing
+  /// the window).
   Future<void> settle() async {
     final inFlight = _refreshInFlight;
     if (inFlight == null) return;
@@ -264,56 +270,94 @@ class SpotifyAuthService {
 
   Future<String> _refresh() async {
     final epoch = _storage.sessionEpoch;
+    // No Web session: desktop authorization sessions from older versions
+    // (refresh_token only) are no longer supported; sign in again.
+    if (_storage.spDc.isEmpty) {
+      sessionExpired.value = true;
+      throw const SessionExpiredException();
+    }
     try {
-      final tokens = await _oauth.refresh(
-        config: _config,
-        refreshToken: _storage.refreshToken,
-      );
-      await _persist(tokens, epoch);
-    } on OAuthException catch (e) {
-      if (epoch == _storage.sessionEpoch && e.isRevoked) {
+      final minted = await _mintWebToken();
+      await _storage.writeSession(epoch, [
+        _storage.markDesktopSession,
+        () => _storage.setWebAccessToken(minted.token, minted.expiryMs),
+        () => _storage.setAccessToken(minted.token),
+        () => _storage.setAccessTokenExpiry(minted.expiryMs),
+      ]);
+      sessionExpired.value = false;
+      RustBackendBridge.syncSession(_storage);
+      return _storage.accessToken;
+    } on WebTokenHttpException catch (e) {
+      if (epoch == _storage.sessionEpoch && e.statusCode == 401) {
         sessionExpired.value = true;
+        throw const SessionExpiredException();
       }
       rethrow;
     }
-    return _storage.accessToken;
   }
 
   // ---------------------------------------------------------------------------
-  // 账号资料
+  // Account profile
   // ---------------------------------------------------------------------------
 
-  /// 先确定用户名，再走内部资料接口，失败回退公开 /v1/me（后者常被限流）。
+  /// Tries the web player Pathfinder `profileAttributes` first (username,
+  /// display name and avatar in one request), then falls back to the
+  /// internal profile API / public `/v1/me` (no longer opens a Desktop AP
+  /// connection).
   Future<void> _loadProfile() async {
     final epoch = _storage.sessionEpoch;
     _storage.checkSession(epoch);
+    final webProfile = await _profiles.fetchProfileAttributes(
+      accessToken: _storage.accessToken,
+      clientToken: _storage.clientToken,
+    );
+    _storage.checkSession(epoch);
+    if (webProfile != null) {
+      await _storage.writeSession(epoch, [
+        if (webProfile.id.isNotEmpty && _storage.username.isEmpty)
+          () => _storage.setUsername(webProfile.id),
+        if (webProfile.displayName.isNotEmpty)
+          () => _storage.setDisplayName(webProfile.displayName),
+        if (webProfile.avatarUrl.isNotEmpty)
+          () => _storage.setAvatarUrl(webProfile.avatarUrl),
+      ]);
+      if (_storage.username.isNotEmpty) return;
+    }
     if (_storage.username.isEmpty) {
-      // 旧版本按 `profile/me` 取到的是另一个账号的资料，先清掉，取不到新资料时宁可显示用户名
+      // Older versions fetched another account's profile via `profile/me`;
+      // clear it first, and show the username if no new profile can be
+      // fetched.
       await _storage.writeSession(epoch, [
         () => _storage.setDisplayName(''),
         () => _storage.setAvatarUrl(''),
       ]);
-      try {
-        final username = await _usernameResolver(
-          _storage.accessToken,
-          _storage.deviceId,
-        );
-        if (username.isNotEmpty) {
-          await _storage.writeSession(epoch, [
-            () => _storage.setUsername(username),
-          ]);
+      final resolver = _usernameResolver;
+      if (resolver != null) {
+        try {
+          final username = await resolver(
+            _storage.accessToken,
+            _storage.deviceId,
+          );
+          if (username.isNotEmpty) {
+            await _storage.writeSession(epoch, [
+              () => _storage.setUsername(username),
+            ]);
+          }
+        } catch (_) {
+          // Leave it to the /v1/me fallback (its response id is the
+          // username).
         }
-      } catch (_) {
-        // AP 不可达时交给 /v1/me 回退（其响应的 id 即用户名）
       }
     }
     _storage.checkSession(epoch);
     final profile =
-        await _profiles.fetchProfileView(
-          username: _storage.username,
-          accessToken: _storage.accessToken,
-          clientToken: _storage.clientToken,
-        ) ??
+        (_storage.username.isNotEmpty
+            ? await _profiles.fetchProfileView(
+                username: _storage.username,
+                accessToken: _storage.accessToken,
+                clientToken: _storage.clientToken,
+              )
+            : null) ??
         await _profiles.fetchMe(_storage.accessToken);
     _storage.checkSession(epoch);
     if (profile == null) return;
@@ -326,30 +370,12 @@ class SpotifyAuthService {
     ]);
   }
 
-  /// 令牌响应不含用户名：用 access_token 登录 AP，从 APWelcome 取 canonical username。
-  /// 媒体库（rootlist / 收藏集合）与资料接口都按用户名寻址，缺它整个媒体库为空。
-  static Future<String> _usernameFromAccessPoint(
-    http.Client client,
-    String accessToken,
-    String deviceId,
-  ) async {
-    final ap = await SpotifyAccessPoint.connect(client: client);
-    try {
-      final welcome = await ap.authenticate(
-        ApCredentials.accessToken(accessToken),
-        deviceId: deviceId.isEmpty ? null : deviceId,
-      );
-      return welcome.canonicalUsername;
-    } finally {
-      ap.close();
-    }
-  }
-
-  /// 恢复的会话缺资料时需要补拉：昵称或用户名缺失（如登录时资料接口失败）。
+  /// A restored session needs its profile fetched again when it is missing
+  /// the display name or username (e.g. the profile API failed at sign-in).
   bool get needsProfile =>
       isLoggedIn && (_storage.displayName.isEmpty || _storage.username.isEmpty);
 
-  /// 补拉资料；失败静默。
+  /// Fetches the missing profile; fails silently.
   Future<void> ensureProfile() async {
     if (!needsProfile) return;
     try {
@@ -360,16 +386,17 @@ class SpotifyAuthService {
   }
 
   // ---------------------------------------------------------------------------
-  // 登出
+  // Sign-out
   // ---------------------------------------------------------------------------
 
-  /// 登出：尽力通知服务端（`/api/logout/v1`），然后清除全部登录态（保留 device_id）。
+  /// Signs out: notifies the server on a best-effort basis
+  /// (`/api/logout/v1`), then clears all signed-in state (device_id is kept).
   Future<void> logout() async {
     final epoch = _storage.sessionEpoch;
-    // 已失效的会话不必再通知服务端（令牌早已过期）
+    // An expired session needs no server notification (its token expired
+    // long ago).
     final expired = sessionExpired.value;
     sessionExpired.value = false;
-    await _loopback.close();
     final token = _storage.accessToken;
     if (!expired && isLoggedIn && token.isNotEmpty) {
       try {
@@ -389,31 +416,6 @@ class SpotifyAuthService {
       } catch (_) {}
     }
     await _storage.invalidateSession(epoch);
+    RustBackendBridge.clearSession();
   }
-
-  // ---------------------------------------------------------------------------
-  // 持久化
-  // ---------------------------------------------------------------------------
-
-  Future<void> _persist(OAuthTokens tokens, int epoch) async {
-    await _storage.writeSession(epoch, [
-      _storage.markDesktopSession,
-      () => _storage.setAccessToken(tokens.accessToken),
-      () => _storage.setAccessTokenExpiry(
-        DateTime.now()
-            .add(Duration(seconds: tokens.expiresIn))
-            .millisecondsSinceEpoch,
-      ),
-      if (tokens.refreshToken.isNotEmpty)
-        () => _storage.setRefreshToken(tokens.refreshToken),
-    ]);
-    sessionExpired.value = false;
-  }
-}
-
-/// 进行中的浏览器授权。
-class PendingOAuth {
-  final Uri authorizeUrl;
-  final Future<void> completion;
-  const PendingOAuth({required this.authorizeUrl, required this.completion});
 }

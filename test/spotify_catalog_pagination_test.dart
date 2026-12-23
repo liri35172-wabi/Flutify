@@ -43,7 +43,7 @@ void main() {
   test('Web search paginates individual types after the initial ten', () async {
     final offsets = <int>[];
     final api = SpotifyApiService(
-      storage,
+      storage.auth,
       MockClient((request) async {
         final query = request.url.queryParameters;
         expect(query['type'], 'track');
@@ -83,7 +83,7 @@ void main() {
     'Web discography includes compilation and appearance groups and follows short pages',
     () async {
       final api = SpotifyApiService(
-        storage,
+        storage.auth,
         MockClient((request) async {
           expect(
             request.url.queryParameters['include_groups'],
@@ -111,7 +111,7 @@ void main() {
     'Web search respects its ten-item limit and maximum supported offset',
     () async {
       final api = SpotifyApiService(
-        storage,
+        storage.auth,
         MockClient((request) async {
           expect(request.url.queryParameters['limit'], '10');
           expect(request.url.queryParameters['offset'], '1000');
@@ -134,7 +134,7 @@ void main() {
     () async {
       var missing = false;
       final api = SpotifyApiService(
-        storage,
+        storage.auth,
         MockClient(
           (_) async => _json(
             missing
@@ -163,7 +163,7 @@ void main() {
     'missing song credits are retained only for an artist-owned non-compilation',
     () async {
       final api = SpotifyApiService(
-        storage,
+        storage.auth,
         MockClient(
           (_) async => _json({
             'total': 2,
@@ -213,7 +213,7 @@ void main() {
     () async {
       final requests = <String>[];
       final api = SpotifyApiService(
-        storage,
+        storage.auth,
         MockClient((request) async {
           requests.add(request.url.path);
           final offset = int.parse(request.url.queryParameters['offset']!);
@@ -270,7 +270,7 @@ void main() {
     () async {
       final offsets = <int>[];
       final api = SpotifyApiService(
-        storage,
+        storage.auth,
         MockClient((request) async {
           if (request.url.path.endsWith('/artists/artist/albums')) {
             final offset = int.parse(request.url.queryParameters['offset']!);
@@ -301,7 +301,7 @@ void main() {
   test('song catalog failure preserves the cursor for retry', () async {
     var attempts = 0;
     final api = SpotifyApiService(
-      storage,
+      storage.auth,
       MockClient((request) async {
         attempts++;
         if (attempts == 1) return http.Response('', 503);
@@ -332,7 +332,7 @@ void main() {
     () async {
       var fail = true;
       final api = SpotifyApiService(
-        storage,
+        storage.auth,
         MockClient((_) async {
           if (fail) return http.Response('secret body must not surface', 500);
           return _json({'wrong': []});

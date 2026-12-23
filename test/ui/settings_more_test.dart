@@ -6,25 +6,32 @@ import 'package:flutify_app/core/utils/byte_size.dart';
 import 'package:flutify_app/main.dart';
 import 'package:flutify_app/models/app_preferences.dart';
 import 'package:flutify_app/models/appearance.dart';
+import 'package:flutify_app/models/proxy_mode.dart';
+import 'package:flutify_app/providers/playback_provider.dart';
 import 'package:flutify_app/services/eme/eme_player.dart';
 import 'package:flutify_app/services/protocol/audio_cache_store.dart';
 import 'package:flutify_app/services/protocol/track_audio_loader.dart';
 import 'package:flutify_app/services/storage_service.dart';
-import 'package:flutify_app/ui/screens/main_shell.dart';
-import 'package:flutify_app/ui/screens/settings/settings_screen.dart';
-import 'package:flutify_app/ui/screens/settings/sections/language_section.dart';
-import 'package:flutify_app/ui/screens/settings/widgets/shortcuts_dialog.dart';
 import 'package:flutify_app/ui/navigation/tab_navigator.dart';
+import 'package:flutify_app/ui/screens/settings/sections/language_section.dart';
+import 'package:flutify_app/ui/screens/settings/settings_category.dart';
+import 'package:flutify_app/ui/screens/settings/settings_screen.dart';
+import 'package:flutify_app/ui/screens/settings/widgets/settings_slider_tile.dart';
+import 'package:flutify_app/ui/screens/settings/widgets/shortcuts_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_3_expressive/material_3_expressive.dart'
+    show M3EButton;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../fakes/fake_audio_player_service.dart';
 import '../fakes/fake_spotify_api_service.dart';
 import '../fakes/fake_track_audio_source.dart';
+import '../support/open_settings.dart';
 
-/// 带缓存管理能力的加载器替身（真实 TrackAudioLoader 同时实现两个接口）。
+/// Loader stand-in with cache management (the real EmeTrackAudioSource
+/// implements both interfaces).
 class _FakeCachingLoader extends FakeTrackAudioSource
     implements AudioCacheStore {
   int bytes = 3 * ByteSize.mb;
@@ -43,8 +50,9 @@ class _FakeCachingLoader extends FakeTrackAudioSource
   }
 }
 
-/// 设置页新增分组端到端：语言 / 歌词 / 播放 / Connect / 存储 / 隐私 / 启动 / 关于。
-/// 每项都验证「点选即生效 + 已持久化」。
+/// End to end for the new settings groups: language / lyrics / playback /
+/// Connect / storage / privacy / startup / about.
+/// Each item checks "takes effect on selection + persisted".
 void main() {
   late StorageService storage;
 
@@ -54,10 +62,12 @@ void main() {
     }
   }
 
-  /// 关掉弹层并在「每次 pump 都推进」的条件下等它开合完成。
+  /// Closes the overlay and waits for it to finish opening/closing while
+  /// "every pump advances time".
   ///
-  /// [settle] 内是固定次数的 pump，即使树已经稳定也照样推进时间；弹层关闭动画
-  /// 因此必然结束，不会有残影留在下一帧的命中测试列表里。
+  /// [settle] is a fixed number of pumps that advances time even when the tree
+  /// is already stable, so the overlay's close animation
+  /// always finishes and no ghost is left in the next frame's hit-test list.
   Future<void> closeOverlay(WidgetTester tester) async {
     await tester.pump();
     for (var i = 0; i < 12; i++) {
@@ -65,7 +75,8 @@ void main() {
     }
   }
 
-  // 高度给足：移动端设置页是懒加载单列，一屏放下全部分组，测试无需滚动
+  // Plenty of height: a mobile settings page is a lazy single column, so
+  // every group fits on one screen and the test needs no scrolling
   Future<void> pumpApp(
     WidgetTester tester, {
     Size size = const Size(500, 6400),
@@ -86,18 +97,18 @@ void main() {
         storageService: storage,
         audioEngine: FakeAudioPlayerService(),
         emePlayer: EmePlayer(),
-        spotifyApiService: FakeSpotifyApiService(storage),
+        spotifyApiService: FakeSpotifyApiService(storage.auth),
         trackAudioLoader: loader ?? FakeTrackAudioSource(),
       ),
     );
     await tester.pump(const Duration(milliseconds: 300));
   }
 
-  Future<void> openSettings(WidgetTester tester) async {
-    Navigator.of(
-      tester.element(find.byType(MainShell)),
-      rootNavigator: true,
-    ).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+  Future<void> openSettings(
+    WidgetTester tester,
+    SettingsCategory category,
+  ) async {
+    pushSettings(tester, category: category);
     await settle(tester);
   }
 
@@ -108,20 +119,28 @@ void main() {
     await settle(tester);
   }
 
-  AppPreferences savedPrefs() => AppPreferences.decode(storage.preferencesJson);
+  AppPreferences savedPrefs() =>
+      AppPreferences.decode(storage.preferences.preferencesJson);
 
-  /// 在语言菜单里选中 [label]。
+  /// Selects [label] in the language menu.
   ///
-  /// 菜单项按 [label] 定位，按钮本身不加文字限制——无论按钮标题里恰好有哪个
-  /// 语言名，命中的都只会是菜单里那一项，不会误点到按钮或别处的同名文字。
+  /// Menu items are located by [label], with no text constraint on the button
+  /// itself: whatever
+  /// language name the button title happens to show, only the menu item
+  /// matches, never the button or same-named text elsewhere.
   ///
-  /// 开菜单走键盘：按钮拿到焦点后回车展开。不用点按钮——菜单锚在按钮上、宽度又与
-  /// 按钮相同时，展开后的第一项正好盖住按钮中心，落在中心（乃至左缘）的真实点击都
-  /// 可能被菜单项或菜单自己的 TapRegion 吃掉：看着「刚开就关」，下一步什么都找不到。
-  /// 键盘路径没有指针事件，也就没有这层竞争。
+  /// The menu is opened with the keyboard: Enter once the button has focus.
+  /// The button isn't tapped because the menu is anchored on the button with
+  /// the same width,
+  /// so the expanded first item covers the button's center exactly, and a
+  /// real tap at the center (or even the left edge)
+  /// may be swallowed by the menu item or the menu's own TapRegion: it looks
+  /// like it closes right after opening, and the next step finds nothing.
+  /// The keyboard path has no pointer events, so there is no such race.
   ///
-  /// 菜单开合都要等到动画走完：残留的弹层会留在命中测试列表里，下一次
-  /// `find.text(...).last` 就可能落到正在淡出的旧文字上。
+  /// Both opening and closing the menu wait for the animation to finish: a
+  /// leftover overlay stays in the hit-test list, and the next
+  /// `find.text(...).last` could land on old text that is fading out.
   Future<void> selectLanguage(WidgetTester tester, String label) async {
     final dropdown = find.byKey(const ValueKey('interface-language'));
     await tester.ensureVisible(dropdown);
@@ -131,7 +150,10 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await closeOverlay(tester);
     final item = find.descendant(
-      of: find.ancestor(of: find.text(label), matching: find.byType(MenuItemButton)),
+      of: find.ancestor(
+        of: find.text(label),
+        matching: find.byType(MenuItemButton),
+      ),
       matching: find.text(label),
     );
     expect(item, findsOneWidget, reason: '语言菜单里应恰好有一项「$label」');
@@ -154,7 +176,7 @@ void main() {
 
   testWidgets('language switches the UI locale and persists', (tester) async {
     await pumpApp(tester);
-    await openSettings(tester);
+    await openSettings(tester, SettingsCategory.appearance);
 
     await selectLanguage(tester, 'English');
     final context = tester.element(find.byType(SettingsScreen));
@@ -178,13 +200,13 @@ void main() {
     await pumpApp(
       tester,
       size: const Size(320, 1800),
-      seed: (s) => s.setAppearanceJson(
+      seed: (s) => s.preferences.setAppearanceJson(
         jsonEncode(
           AppearanceSettings.defaults.copyWith(fontScale: 1.3).toJson(),
         ),
       ),
     );
-    await openSettings(tester);
+    await openSettings(tester, SettingsCategory.appearance);
     await tester.scrollUntilVisible(
       find.byType(LanguageSection),
       500,
@@ -209,7 +231,7 @@ void main() {
     'desktop language menu supports keyboard selection and cancel',
     (tester) async {
       await pumpApp(tester, size: const Size(1440, 2400));
-      await openSettings(tester);
+      await openSettings(tester, SettingsCategory.appearance);
       final dropdown = find.byKey(const ValueKey('interface-language'));
       await tester.ensureVisible(dropdown);
       tester.widget<FilledButton>(dropdown).focusNode!.requestFocus();
@@ -245,15 +267,35 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester);
-    await openSettings(tester);
+    await openSettings(tester, SettingsCategory.playback);
 
     await tapText(tester, '居中');
     expect(savedPrefs().lyricsAlign, LyricsAlign.center);
 
     await tapText(tester, '音量均衡');
-    expect(storage.normalizeVolume, isTrue);
+    expect(storage.playback.normalizeVolume, isTrue);
 
-    // 关闭 Connect：提前量滑杆随之隐藏
+    // The gain is off by default and its slider shows only when it is on. The
+    // slider commits on release; dragging to the far left is the lowest gain
+    expect(find.text('增益大小'), findsNothing);
+    await tapText(tester, '音量增益');
+    expect(storage.playback.volumeGainEnabled, isTrue);
+    final gain = find.descendant(
+      of: find.ancestor(
+        of: find.text('增益大小'),
+        matching: find.byType(SettingsSliderTile),
+      ),
+      matching: find.byType(Slider),
+    );
+    await tester.ensureVisible(gain);
+    await settle(tester);
+    expect(find.text('\u221210 dB'), findsOneWidget);
+    await tester.drag(gain, const Offset(-1000, 0));
+    await settle(tester);
+    expect(storage.playback.volumeGainDb, PlaybackProvider.minVolumeGainDb);
+
+    await openSettings(tester, SettingsCategory.account);
+    // Turning off Connect: the lead-time slider hides along with it
     expect(find.text('远程歌词提前'), findsOneWidget);
     await tapText(tester, '启用 Spotify Connect');
     expect(savedPrefs().connectEnabled, isFalse);
@@ -263,18 +305,18 @@ void main() {
   testWidgets('storage: usage, limit change and clear', (tester) async {
     final loader = _FakeCachingLoader();
     await pumpApp(tester, loader: loader);
-    await openSettings(tester);
+    await openSettings(tester, SettingsCategory.storage);
 
     expect(find.text('已用 3 MB，上限 512 MB'), findsOneWidget);
 
     await tapText(tester, '1 GB');
-    expect(storage.audioCacheLimitMb, 1024);
+    expect(storage.cache.audioCacheLimitMb, 1024);
     expect(loader.maxCacheBytes, ByteSize.gb);
     expect(find.text('已用 3 MB，上限 1 GB'), findsOneWidget);
 
     await tapText(tester, '清除音频缓存');
     expect(find.text('清除音频缓存？'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, '清除'));
+    await tester.tap(find.widgetWithText(M3EButton, '清除'));
     await settle(tester);
     expect(loader.bytes, 0);
     expect(find.text('已释放 3 MB，0 个使用中，0 个未成功'), findsOneWidget);
@@ -283,17 +325,25 @@ void main() {
 
   testWidgets('network: proxy mode and manual server persist', (tester) async {
     await pumpApp(tester);
-    await openSettings(tester);
+    await openSettings(tester, SettingsCategory.network);
 
     expect(savedPrefs().proxyMode, ProxyMode.system);
+    final proxyDropdown = find.byKey(const ValueKey('proxy-mode'));
+    await tester.ensureVisible(proxyDropdown);
+    await settle(tester);
+    await tester.tap(proxyDropdown);
+    await settle(tester);
     await tapText(tester, '不使用');
     expect(savedPrefs().proxyMode, ProxyMode.none);
     expect(find.byKey(const ValueKey('proxy-host')), findsNothing);
 
+    await tester.tap(proxyDropdown);
+    await settle(tester);
     await tapText(tester, '手动');
     expect(savedPrefs().proxyMode, ProxyMode.manual);
 
-    // 地址框直接粘贴 host:port，自动拆分端口
+    // Paste host:port straight into the address field and the port is split out
+    // automatically
     await tester.enterText(
       find.byKey(const ValueKey('proxy-host')),
       '127.0.0.1:7890',
@@ -303,7 +353,7 @@ void main() {
     expect(savedPrefs().proxyHost, '127.0.0.1');
     expect(savedPrefs().proxyPort, 7890);
 
-    // 无效端口：提示且不覆盖已保存的值
+    // Invalid port: show a hint and don't overwrite the saved value
     await tester.enterText(find.byKey(const ValueKey('proxy-port')), '0');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await settle(tester);
@@ -312,11 +362,11 @@ void main() {
   });
 
   testWidgets('privacy: clearing search history empties it', (tester) async {
-    await pumpApp(tester, seed: (s) => s.addRecentSearch('lofi'));
-    await openSettings(tester);
+    await pumpApp(tester, seed: (s) => s.library.addRecentSearch('lofi'));
+    await openSettings(tester, SettingsCategory.storage);
 
     await tapText(tester, '清除搜索记录');
-    expect(storage.recentSearches, isEmpty);
+    expect(storage.library.recentSearches, isEmpty);
     expect(find.text('没有搜索记录'), findsOneWidget);
     expect(find.text('已清除'), findsOneWidget);
   });
@@ -324,7 +374,7 @@ void main() {
   testWidgets('start page: library and last position', (tester) async {
     await pumpApp(
       tester,
-      seed: (s) => s.setPreferencesJson(
+      seed: (s) => s.preferences.setPreferencesJson(
         const AppPreferences(startPage: StartPage.library).encode(),
       ),
     );
@@ -333,10 +383,10 @@ void main() {
     await pumpApp(
       tester,
       seed: (s) async {
-        await s.setPreferencesJson(
+        await s.preferences.setPreferencesJson(
           const AppPreferences(startPage: StartPage.last).encode(),
         );
-        await s.setLastTab(1);
+        await s.preferences.setLastTab(1);
       },
     );
     expect(currentTab(tester), 1);
@@ -346,12 +396,10 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester, size: const Size(1440, 2400));
-    await openSettings(tester);
+    await openSettings(tester, SettingsCategory.about);
 
     expect(find.text(AppInfo.displayVersion), findsOneWidget);
-    if (AppInfo.buildId.isNotEmpty) {
-      expect(find.text(AppInfo.buildId), findsOneWidget);
-    }
+    await tapText(tester, '启动与快捷键');
     await tapText(tester, '键盘快捷键');
     expect(find.byType(ShortcutsDialog), findsOneWidget);
     expect(find.text('Space'), findsOneWidget);

@@ -19,7 +19,7 @@ void main() {
     final audio = FakeAudioPlayerService();
     final playback = PlaybackProvider(
       audio,
-      await StorageService.init(),
+      (await StorageService.init()).playback,
       audioLoader: FakeTrackAudioSource(),
     );
     await playback.playTrack(

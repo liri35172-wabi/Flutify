@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/flutify_tokens.dart';
 import '../../l10n/l10n.dart';
+import '../../theme/flutify_tokens.dart';
 import '../shell/shell_layout_controller.dart';
 import 'cover_image.dart';
 import 'hover_builder.dart';
-import 'package:flutify_app/ui/widgets/control_tooltip.dart';
 
-/// 播放栏左侧封面（本机 / 远程播放栏共用），与官方桌面端一致：
+/// The cover on the left of the player bar (shared by the local and remote
+/// player bars), matching the official desktop app:
 ///
-/// - 三栏框架下：点击打开 / 关闭右栏「正在播放」；右栏未显示时悬停浮出右上角展开箭头；
-/// - 没有框架（[layout] 为 null，即手机布局）时执行 [onOpenFallback]（全屏播放器）。
+/// - In the three-column layout: tap opens / closes the right panel's "Now
+///   Playing"; when the right panel is hidden, hovering shows an expand arrow
+///   in the top-right corner;
+/// - Without a layout ([layout] is null, i.e. the phone layout): runs
+///   [onOpenFallback] (the full-screen player).
 class PlayerBarCover extends StatelessWidget {
   static const double size = 56;
 
@@ -52,12 +55,10 @@ class PlayerBarCover extends StatelessWidget {
     );
 
     if (onTap == null) return cover;
-    return ControlTooltip(
+    return Tooltip(
       message: layout != null
           ? context.l10n.shellPlaybackStatus
           : context.l10n.openNowPlaying,
-      placement: ControlTooltipPlacement.above,
-      hitboxSize: size,
       child: InkWell(
         borderRadius: radius,
         mouseCursor: SystemMouseCursors.click,
@@ -68,7 +69,8 @@ class PlayerBarCover extends StatelessWidget {
   }
 }
 
-/// 封面右上角的展开箭头：半透明深色圆底 + 白色上箭头。
+/// Expand arrow in the cover's top-right corner: translucent dark circle +
+/// white up arrow.
 class _ExpandBadge extends StatelessWidget {
   const _ExpandBadge();
 

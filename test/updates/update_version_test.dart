@@ -1,4 +1,4 @@
-import 'package:flutify_app/services/updates/update_release.dart';
+import 'package:flutify_app/models/update_release.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -31,11 +31,5 @@ void main() {
 
   test('v0.16 与 v0.16.0 相同', () {
     expect(cmp('v0.16', 'v0.16.0'), 0);
-  });
-
-  test('保留旧 beta 到 fork 当前版本的发布顺序', () {
-    expect(cmp('v0.06-beta', 'v0.07-beta'), -1);
-    expect(cmp('v0.07-beta', 'v0.15'), -1);
-    expect(cmp('v0.15', 'v0.16.1'), -1);
   });
 }

@@ -5,95 +5,109 @@ import 'package:flutter/foundation.dart';
 import '../models/album.dart';
 import '../models/connect_cluster.dart';
 import '../models/image.dart';
+import '../models/playback_context.dart';
 import '../models/track.dart';
 import '../services/connect/connect_play_request.dart';
 import '../services/connect/connect_service.dart';
-import '../services/media_controls/playback_diagnostics.dart';
+import '../services/playback/playback_port.dart';
 
-/// Spotify Connect 遥控：同账号其他设备的列表、播放状态与远程控制。
+/// Spotify Connect remote: the list of other devices on the same account,
+/// their playback state, and remote control.
 ///
-/// 本机以隐藏观察者身份接入（不会出现在别人的设备列表里），因此 cluster 里的活动设备一定是「别的设备」。
-/// - 只有桌面版会话可用（[available]）；其他会话所有操作都是空操作；
-/// - 远程曲目的艺人名等信息由 [resolveTrack] 补全（按 URI 缓存）；
-/// - 命令失败时抛出 [ConnectException]，由 UI 决定如何提示（免费账号部分操作会被服务端拒绝）。
-class ConnectProvider extends ChangeNotifier {
+/// This device joins as a hidden observer (it never appears in anyone else's
+/// device list), so the active device in the cluster is always "another
+/// device".
+/// - Only desktop sessions can use it ([available]); for any other session
+///   every operation is a no-op.
+/// - Artist names and other details for remote tracks are filled in by
+///   [resolveTrack] (cached per URI).
+/// - Failed commands throw [ConnectException]; the UI decides how to report
+///   them (the server rejects some operations for free accounts).
+class ConnectProvider extends ChangeNotifier implements RemoteConnectMediaPort {
   final ConnectService? _service;
   final bool Function() _available;
   final Future<SpotifyTrack?> Function(String uri) _resolveTrack;
+  final Future<String> Function(String uri)? _resolveContextName;
 
   StreamSubscription<ConnectCluster>? _clusterSub;
   StreamSubscription<ConnectStatus>? _statusSub;
   ConnectCluster _cluster = ConnectCluster.empty;
   ConnectStatus _status = ConnectStatus.idle;
 
-  /// 远程曲目补全缓存：URI → 曲目（null 表示补全失败，不重复请求）。
+  /// Cache of resolved remote tracks: URI -> track (null means resolving
+  /// failed; do not request it again).
   final Map<String, SpotifyTrack?> _tracks = {};
   final Set<String> _resolving = {};
 
-  /// 拖动音量时的本地值，避免推送回来前滑块跳回旧值。
+  /// Cache of resolved context names: when the server omits
+  /// `context_description`, fetch it once by URI. Only names that were found
+  /// are cached.
+  final Map<String, String> _contextNames = {};
+  final Set<String> _contextNamesResolving = {};
+
+  /// When a name lookup failed (not signed in, network error, no permission,
+  /// etc.): retry after [contextNameRetryDelay], or immediately once the
+  /// sign-in state changes ([sessionChanged]).
+  final Map<String, DateTime> _contextNameFailedAt = {};
+
+  @visibleForTesting
+  static Duration contextNameRetryDelay = const Duration(seconds: 30);
+
+  /// Local value while the volume is being dragged, so the slider does not
+  /// jump back to the old value before the server push arrives.
   double? _pendingVolume;
   Timer? _volumeTimer;
 
   bool _disposed = false;
-  String? _diagnosticTrackUri;
-  int _diagnosticTrackRevision = 0;
 
   ConnectProvider(
     this._service, {
     required this._available,
     required this._resolveTrack,
+    this._resolveContextName,
   }) {
     final service = _service;
     if (service == null) return;
-    // 广播流不会重放：先取服务当前快照，再订阅后续变化
+    // Broadcast streams do not replay: take the service's current snapshot
+    // first, then subscribe to later changes.
     _cluster = service.current;
     _status = service.status;
     _remoteInControl = hasRemoteSession && player.isAudible;
     _resolveRemoteTrack(_cluster.player.trackUri);
+    _resolveRemoteContextName();
     _updateDisplayTrack();
     _syncPositionTicker();
-    _recordConnectCluster(PlaybackDiagnosticConnectEvent.clusterSnapshot);
-    PlaybackDiagnostics.instance.recordConnectStatus(
-      _diagnosticStatus(_status),
-    );
     _clusterSub = service.clusters.listen(_onCluster);
     _statusSub = service.statusChanges.listen((s) {
       _status = s;
-      PlaybackDiagnostics.instance.recordConnectStatus(_diagnosticStatus(s));
-      _recordConnectCluster(
-        PlaybackDiagnosticConnectEvent.clusterStatusChanged,
-      );
       _notify();
     });
     sessionChanged();
   }
 
-  /// 当前会话能否使用 Connect（桌面版登录）。
+  /// Whether the current session can use Connect (desktop sign-in).
   bool get available => _service != null && _available();
 
   ConnectStatus get status => _status;
   ConnectCluster get cluster => _cluster;
 
-  /// 其他设备（不含本机注册的播放端，它在界面上就是「此设备」）。
+  /// Other devices (excluding the player registered by this device, which the
+  /// UI shows as "this device").
   List<ConnectDevice> get devices => [
     for (final d in _cluster.devices)
       if (d.id != receiverDeviceId) d,
   ];
 
-  /// 本机作为 Connect 播放端注册的设备 id：它被选中时声音就在本机，不算「远程」设备。
-  String? _receiverDeviceId;
-  String? get receiverDeviceId => _receiverDeviceId;
-  set receiverDeviceId(String? value) {
-    if (_receiverDeviceId == value) return;
-    _receiverDeviceId = value;
-    _recordConnectCluster(PlaybackDiagnosticConnectEvent.clusterSnapshot);
-  }
-
+  /// Device id this device registered as a Connect player: when it is
+  /// selected the audio plays locally, so it does not count as a "remote"
+  /// device.
+  String? receiverDeviceId;
   String? _pendingTarget;
   int _targetRevision = 0;
   Future<void>? _receiverTransfer;
 
-  /// 切换设备期间立即按用户选中的目标路由后续点歌，不再使用旧 PC 快照。
+  /// While switching devices, route subsequent track picks to the target the
+  /// user selected right away instead of the stale PC snapshot.
   Future<void> _withTarget(
     String target,
     Future<void> Function() action,
@@ -111,35 +125,48 @@ class ConnectProvider extends ChangeNotifier {
     }
   }
 
-  /// 本机播放端已出现在账号的设备列表里：本机点歌改为经 Connect 下发给自己，其他设备才能同步。
+  /// The local player shows up in the account's device list: local track
+  /// picks are sent to ourselves through Connect so other devices stay in
+  /// sync.
   bool get receiverOnline =>
       receiverDeviceId != null &&
       _cluster.devices.any((d) => d.id == receiverDeviceId);
 
-  /// 在本机播放端上播放（服务端随后推 replace_state 给本机）。
+  /// Plays on the local player (the server then pushes replace_state to this
+  /// device).
   Future<void> playOnReceiver(
     ConnectPlayRequest request, {
     int? seekToMs,
     bool paused = false,
     bool? repeatingContext,
     bool? repeatingTrack,
-  }) => _withTarget(
-    receiverDeviceId!,
-    () => _service!.play(
-      receiverDeviceId!,
-      contextUri: request.contextUri,
-      trackUris: request.trackUris,
-      trackUri: request.trackUri,
-      trackIndex: request.trackIndex,
-      seekToMs: seekToMs,
-      paused: paused,
-      repeatingContext: repeatingContext,
-      repeatingTrack: repeatingTrack,
-      confirm: true,
-    ),
-  );
+    bool? shufflingContext,
+  }) {
+    final id = receiverDeviceId;
+    final service = _service;
+    if (id == null || service == null) return Future.value();
+    return _withTarget(
+      id,
+      () => service.play(
+        id,
+        contextUri: request.contextUri,
+        trackUris: request.trackUris,
+        sortingCriteria: request.sortingCriteria,
+        originalIndexes: request.originalIndexes,
+        trackUri: request.trackUri,
+        trackIndex: request.trackIndex,
+        seekToMs: seekToMs,
+        paused: paused,
+        repeatingContext: repeatingContext,
+        repeatingTrack: repeatingTrack,
+        shufflingContext: shufflingContext,
+        confirm: true,
+      ),
+    );
+  }
 
-  /// 本机播放端上改随机 / 循环：发给服务端，其他设备随之更新。
+  /// Changes shuffle / repeat on the local player: sent to the server, and
+  /// other devices update accordingly.
   Future<bool> setReceiverOptions({
     bool? shuffle,
     bool? repeatContext,
@@ -165,13 +192,19 @@ class ConnectProvider extends ChangeNotifier {
     }
   }
 
-  /// 把远程设备上的播放转到本机播放端（同一首、同一进度）。
-  Future<void> transferToReceiver() => _receiverTransfer ??= _withTarget(
-    receiverDeviceId!,
-    () => _service!.transfer(receiverDeviceId!, confirm: true),
-  ).whenComplete(() => _receiverTransfer = null);
+  /// Transfers playback from the remote device to the local player (same
+  /// track, same position).
+  Future<void> transferToReceiver() {
+    final id = receiverDeviceId;
+    final service = _service;
+    if (id == null || service == null) return Future.value();
+    return _receiverTransfer ??= _withTarget(
+      id,
+      () => service.transfer(id, confirm: true),
+    ).whenComplete(() => _receiverTransfer = null);
+  }
 
-  /// 正在使用的（远程）设备；没有活动设备时为 null。
+  /// The (remote) device in use; null when there is no active device.
 
   ConnectDevice? get activeDevice {
     final pending = _pendingTarget;
@@ -185,76 +218,108 @@ class ConnectProvider extends ChangeNotifier {
     return device != null && device.id == receiverDeviceId ? null : device;
   }
 
+  @override
   ConnectPlayerState get player => _cluster.player;
 
-  /// 有远程设备且它上面有曲目（播放中或已暂停）。
+  /// There is a remote device and it has a track (playing or paused).
   bool get hasRemoteSession => activeDevice != null && player.hasTrack;
 
-  /// 播放控制（播放栏、快捷键、媒体键）是否应发给远程设备，即播放栏是否为远程模式：
-  /// 以集群状态为准 —— 只要集群里有活动设备且带曲目（播放中或已暂停）就归远程；
-  /// 仅当本机正在出声（[localPlaying]）时才归本机。不再推断「最后出声方」。
+  /// Whether playback controls (playback bar, shortcuts, media keys) should go
+  /// to the remote device, i.e. whether the playback bar is in remote mode.
+  /// The cluster state decides: as long as the cluster has an active device
+  /// with a track (playing or paused), control is remote. It is local only
+  /// while this device is producing sound ([localPlaying]). We no longer guess
+  /// "who played last".
+  @override
   bool controlsRemote({
     required bool localPlaying,
     required bool localHasTrack,
   }) =>
-      // 以集群状态为准：本 App 只是观察者、自己不是 Connect 设备，只要集群里有活动设备且带曲目，
-      // 播放的就是那台设备；仅当本机正在出声（本地文件等）才归本机。不再推断“最后出声方”。
+      // The cluster state decides: this app is only an observer and not a
+      // Connect device itself, so if the cluster has an active device with a
+      // track, that device is what's playing. Control is local only while
+      // this device is producing sound (local files, etc.). We no longer
+      // guess "who played last".
       hasRemoteSession && !localPlaying;
 
-  /// 最后出声的一方是否为远程设备：远程开始出声时置为 true，本机开始播放时（[localPlaybackStarted]）置为 false。
+  /// Whether the side that last produced sound is a remote device: set to
+  /// true when the remote starts playing, and to false when local playback
+  /// starts ([localPlaybackStarted]).
   bool get remoteInControl => _remoteInControl;
   bool _remoteInControl = false;
 
-  /// 本机开始播放时调用（由 main.dart 监听播放 Provider 接上）：控制权回到本机。
+  /// Called when local playback starts (wired up in main.dart by listening to
+  /// the playback provider): control returns to this device.
   void localPlaybackStarted() {
     if (!_remoteInControl) return;
     _remoteInControl = false;
     _notify();
   }
 
-  /// 远程曲目的完整信息（含艺人）；补全中或失败时为 null，UI 回退到 [player] 里的标题 / 专辑。
+  /// Full info for the remote track (including artists); null while
+  /// resolving or on failure, in which case the UI falls back to the title /
+  /// album in [player].
   SpotifyTrack? get remoteTrack => _tracks[player.trackUri];
 
-  /// 供歌词、右栏等「按曲目展示」的界面使用：补全后为完整曲目，补全前由 [player] 的标题 / 专辑 / 封面拼出；
-  /// 不是曲目（播客单集等）时为 null。按曲目缓存，同一首歌返回同一个对象，`select` 不会无谓重建。
+  /// For screens that display "per track", like lyrics and the right panel:
+  /// the full track once resolved, otherwise assembled from the title / album
+  /// / cover in [player]. Null when it is not a track (podcast episodes,
+  /// etc.). Cached per track, so the same song returns the same object and
+  /// `select` does not rebuild needlessly.
+  @override
   SpotifyTrack? get displayTrack => _displayTrack;
   SpotifyTrack? _displayTrack;
 
-  /// 远程播放进度（按服务端快照推算）：远程出声时每 250ms 更新，歌词按它切行。
+  /// Remote playback position (extrapolated from the server snapshot):
+  /// updated every 250ms while the remote is playing; lyrics switch lines by
+  /// it.
+  @override
   ValueListenable<Duration> get position => _position;
   final ValueNotifier<Duration> _position = ValueNotifier(Duration.zero);
   Timer? _positionTimer;
 
-  /// 服务端当前时间，用于推算远程播放进度。
+  /// Current server time, used to extrapolate the remote playback position.
+  @override
   int get serverNowMs =>
       _service?.serverNowMs ?? DateTime.now().millisecondsSinceEpoch;
 
-  /// 远程设备当前音量（拖动中优先返回本地值）。
+  /// Current volume of the remote device (the local value wins while
+  /// dragging).
   double get volume => _pendingVolume ?? activeDevice?.volume ?? 1;
 
-  /// 登录态变化后调用：桌面版会话启动连接，否则断开并清空。
+  /// Called after the sign-in state changes: desktop sessions connect,
+  /// anything else disconnects and clears state.
   Future<void> sessionChanged() async {
     final service = _service;
     if (service == null) return;
+    // When signed out, name lookups return an empty string right away, so
+    // there is no need to wait out the backoff after signing in.
+    _contextNameFailedAt.clear();
     if (available) {
+      _resolveRemoteContextName();
       try {
         await service.start();
       } catch (_) {
-        // 连接失败由 status 体现（offline），服务内部会自动重连
+        // Connection failures show up in status (offline); the service
+        // reconnects on its own.
       }
     } else {
+      _volumeTimer?.cancel();
+      _volumeTimer = null;
+      _pendingVolume = null;
+      _pendingTarget = null;
       await service.stop();
       _cluster = ConnectCluster.empty;
       _remoteInControl = false;
       _tracks.clear();
       _updateDisplayTrack();
       _syncPositionTicker();
-      _recordConnectCluster(PlaybackDiagnosticConnectEvent.clusterSnapshot);
       _notify();
     }
   }
 
-  /// 打开设备面板时调用：主动拉一次全量状态，避免推送遗漏。
+  /// Called when the device panel opens: actively fetch the full state once
+  /// in case a push was missed.
   Future<void> refresh() async {
     if (!available || _status != ConnectStatus.online) return;
     try {
@@ -263,56 +328,75 @@ class ConnectProvider extends ChangeNotifier {
   }
 
   void _onCluster(ConnectCluster cluster) {
-    // 只在远程「开始出声」时接管：本机播放期间远程一直在响的快照不应抢走控制权
+    // Take over only when the remote "starts producing sound": a snapshot in
+    // which the remote kept playing during local playback should not steal
+    // control.
     final wasAudible = hasRemoteSession && player.isAudible;
     _cluster = cluster;
-    if (!wasAudible && hasRemoteSession && player.isAudible)
+    if (!wasAudible && hasRemoteSession && player.isAudible) {
       _remoteInControl = true;
+    }
     if (_pendingVolume != null && _volumeTimer == null) _pendingVolume = null;
     _resolveRemoteTrack(cluster.player.trackUri);
+    _resolveRemoteContextName();
     _updateDisplayTrack();
     _syncPositionTicker();
-    _recordConnectCluster(PlaybackDiagnosticConnectEvent.clusterSnapshot);
     _notify();
   }
 
-  static PlaybackDiagnosticConnectStatus _diagnosticStatus(
-    ConnectStatus status,
-  ) => switch (status) {
-    ConnectStatus.idle => PlaybackDiagnosticConnectStatus.idle,
-    ConnectStatus.connecting => PlaybackDiagnosticConnectStatus.connecting,
-    ConnectStatus.online => PlaybackDiagnosticConnectStatus.online,
-    ConnectStatus.offline => PlaybackDiagnosticConnectStatus.offline,
-  };
+  /// Source the remote device is playing from (for the player screen's top
+  /// bar): tracks inserted into the queue show the queue as their source;
+  /// when the server gives no context name, the name resolved by URI is used.
+  PlaybackContext get remoteContext =>
+      player.isFromQueue ? PlaybackContext.queue : playerContext;
 
-  void _recordConnectCluster(PlaybackDiagnosticConnectEvent event) {
-    final uri = _cluster.player.trackUri;
-    if (uri != _diagnosticTrackUri) {
-      _diagnosticTrackUri = uri;
-      _diagnosticTrackRevision++;
+  /// The context of the cluster player (ignoring queue insertions), using the
+  /// resolved name when the name is missing. When this device is the Connect
+  /// player, this also supplies the context for the local playback state.
+  PlaybackContext get playerContext {
+    final context = player.sourceContext;
+    if (context.name.isNotEmpty) return context;
+    return context.withName(_contextNames[context.uri] ?? '');
+  }
+
+  void _resolveRemoteContextName() {
+    final resolve = _resolveContextName;
+    final p = player;
+    final uri = p.contextUri;
+    if (resolve == null ||
+        uri.isEmpty ||
+        p.contextDescription.isNotEmpty ||
+        _contextNames.containsKey(uri) ||
+        _contextNamesResolving.contains(uri)) {
+      return;
     }
-    final player = _cluster.player;
-    final activeId = _cluster.activeDeviceId;
-    PlaybackDiagnostics.instance.recordConnectCluster(
-      event: event,
-      status: _diagnosticStatus(_status),
-      activeDevicePresent: activeId.isNotEmpty,
-      activeDeviceIsReceiver:
-          activeId.isNotEmpty &&
-          receiverDeviceId != null &&
-          activeId == receiverDeviceId,
-      remoteSession: hasRemoteSession,
-      hasTrack: player.hasTrack,
-      playing: player.isPlaying,
-      paused: player.isPaused,
-      positionMs: player.positionAt(serverNowMs),
-      trackRevision: _diagnosticTrackRevision,
+    final failedAt = _contextNameFailedAt[uri];
+    if (failedAt != null &&
+        DateTime.now().difference(failedAt) < contextNameRetryDelay) {
+      return;
+    }
+    _contextNamesResolving.add(uri);
+    void failed() => _contextNameFailedAt[uri] = DateTime.now();
+    resolve(uri).then(
+      (name) {
+        _contextNamesResolving.remove(uri);
+        if (_disposed) return;
+        if (name.isEmpty) return failed();
+        _contextNameFailedAt.remove(uri);
+        _contextNames[uri] = name;
+        if (player.contextUri == uri) _notify();
+      },
+      onError: (_) {
+        _contextNamesResolving.remove(uri);
+        failed();
+      },
     );
   }
 
   void _resolveRemoteTrack(String uri) {
-    if (uri.isEmpty || _tracks.containsKey(uri) || _resolving.contains(uri))
+    if (uri.isEmpty || _tracks.containsKey(uri) || _resolving.contains(uri)) {
       return;
+    }
     _resolving.add(uri);
     _resolveTrack(uri)
         .then(
@@ -351,7 +435,9 @@ class ConnectProvider extends ChangeNotifier {
     }
   }
 
-  /// 远程出声时定时推算进度；暂停 / 无会话时停表，只在收到快照时更新一次。
+  /// Extrapolates the position on a timer while the remote is playing; when
+  /// paused / without a session the timer stops and the position updates
+  /// only when a snapshot arrives.
   void _syncPositionTicker() {
     if (_disposed) return;
     _tickPosition();
@@ -371,19 +457,22 @@ class ConnectProvider extends ChangeNotifier {
       _position.value = Duration(milliseconds: player.positionAt(serverNowMs));
 
   // ---------------------------------------------------------------------------
-  // 远程控制：全部作用于当前活动设备
+  // Remote control: everything acts on the current active device
   // ---------------------------------------------------------------------------
 
   String? get _target => activeDevice?.id;
 
-  /// 把播放转移到 [device]（保持原播放 / 暂停状态之外，默认继续播放）。
+  /// Transfers playback to [device] (continues playing by default rather
+  /// than keeping the previous play / pause state).
   Future<void> transferTo(ConnectDevice device) => _withTarget(
     device.id,
     () => _service!.transfer(device.id, confirm: true),
   );
 
-  /// 在活动设备上播放新内容（本机点歌时由 PlaybackProvider 的远程接管钩子调用）。
-  /// 发出后视为远程掌握控制权，播放栏保持远程模式。
+  /// Plays new content on the active device (called by PlaybackProvider's
+  /// remote takeover hook when a track is picked locally). Once sent, the
+  /// remote is treated as having control and the playback bar stays in remote
+  /// mode.
   Future<void> play(ConnectPlayRequest request) async {
     final target = _target;
     if (target == null) return;
@@ -391,6 +480,8 @@ class ConnectProvider extends ChangeNotifier {
       target,
       contextUri: request.contextUri,
       trackUris: request.trackUris,
+      sortingCriteria: request.sortingCriteria,
+      originalIndexes: request.originalIndexes,
       trackUri: request.trackUri,
       trackIndex: request.trackIndex,
       confirm: true,
@@ -399,6 +490,7 @@ class ConnectProvider extends ChangeNotifier {
     _notify();
   }
 
+  @override
   Future<void> togglePlayPause() async {
     final target = _target;
     if (target == null) return;
@@ -407,21 +499,25 @@ class ConnectProvider extends ChangeNotifier {
         : await _service!.resume(target);
   }
 
+  @override
   Future<void> pause() async {
     final target = _target;
     if (target != null && player.isAudible) await _service!.pause(target);
   }
 
+  @override
   Future<void> skipNext() async {
     final target = _target;
     if (target != null) await _service!.skipNext(target);
   }
 
+  @override
   Future<void> skipPrevious() async {
     final target = _target;
     if (target != null) await _service!.skipPrevious(target);
   }
 
+  @override
   Future<void> seekTo(int positionMs) async {
     final target = _target;
     if (target != null) await _service!.seekTo(target, positionMs);
@@ -432,7 +528,8 @@ class ConnectProvider extends ChangeNotifier {
     if (target != null) await _service!.setShuffle(target, !player.shuffle);
   }
 
-  /// 循环：关 → 列表循环 → 单曲循环 → 关（与本地播放器一致）。
+  /// Repeat: off -> repeat all -> repeat one -> off (same as the local
+  /// player).
   Future<void> cycleRepeat() async {
     final target = _target;
     if (target == null) return;
@@ -447,7 +544,8 @@ class ConnectProvider extends ChangeNotifier {
     await _service!.setRepeat(target, context: context, track: track);
   }
 
-  /// 拖动音量：本地立即生效，请求节流到每 150ms 一次。
+  /// Dragging the volume: applies locally right away; requests are throttled
+  /// to once every 150ms.
   void setVolume(double value) {
     final target = _target;
     if (target == null) return;

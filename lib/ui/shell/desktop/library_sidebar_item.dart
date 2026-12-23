@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 
-import '../../widgets/control_tooltip.dart';
+import '../../../theme/flutify_tokens.dart';
 import '../../widgets/cover_image.dart';
 import 'library_sidebar_entry.dart';
 
-/// 音乐库栏中的一行。
+/// One row in the library sidebar.
 ///
-/// - 展开：48px 封面 + 标题 / 副标题，正在播放的条目标题变为品牌绿并在右侧显示喇叭；
-/// - 收起（[compact]）：只显示 48px 封面，标题放进 Tooltip；
-/// - 悬停时整行底色提亮，圆角 8。
+/// - Expanded: 48px cover + title / subtitle; the now-playing entry's title
+///   turns brand green with a speaker icon on the right;
+/// - Collapsed ([compact]): only the 48px cover, with the title in a Tooltip;
+/// - On hover the whole row's background lightens, radius 8.
 class LibrarySidebarItem extends StatefulWidget {
   final LibrarySidebarEntry entry;
   final bool playing;
@@ -37,11 +38,10 @@ class _LibrarySidebarItemState extends State<LibrarySidebarItem> {
     final cover = _EntryCover(entry: entry);
     final Widget content;
     if (widget.compact) {
-      content = ControlTooltip(
+      content = Tooltip(
         message: entry.title,
         waitDuration: const Duration(milliseconds: 400),
-        placement: ControlTooltipPlacement.below,
-        hitboxSize: 48,
+        preferBelow: false,
         child: Padding(padding: const EdgeInsets.all(6), child: cover),
       );
     } else {
@@ -125,7 +125,8 @@ class _LibrarySidebarItemState extends State<LibrarySidebarItem> {
   }
 }
 
-/// 48px 封面：艺人为圆形；「已点赞的歌曲」使用品牌渐变 + 爱心。
+/// 48px cover: round for artists; "Liked Songs" uses the brand gradient plus a
+/// heart.
 class _EntryCover extends StatelessWidget {
   final LibrarySidebarEntry entry;
 
@@ -141,11 +142,7 @@ class _EntryCover extends StatelessWidget {
         height: size,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(6),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF450AF5), Color(0xFF8E8EE5), Color(0xFFC4EFD9)],
-          ),
+          gradient: kLikedSongsGradient,
         ),
         child: const Icon(
           Icons.favorite_rounded,

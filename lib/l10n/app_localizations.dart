@@ -113,6 +113,12 @@ abstract class AppLocalizations {
   /// **'正在重新连接，第 {attempt}/{total} 次重试'**
   String playbackRetryRunning(int attempt, int total);
 
+  /// No description provided for @playbackRetryThrottled.
+  ///
+  /// In zh, this message translates to:
+  /// **'Spotify 暂时限流，{seconds} 秒后第 {attempt}/{total} 次自动重试'**
+  String playbackRetryThrottled(int attempt, int total, int seconds);
+
   /// No description provided for @appTitle.
   ///
   /// In zh, this message translates to:
@@ -122,7 +128,7 @@ abstract class AppLocalizations {
   /// No description provided for @shellBack.
   ///
   /// In zh, this message translates to:
-  /// **'后退'**
+  /// **'返回'**
   String get shellBack;
 
   /// No description provided for @shellForward.
@@ -146,13 +152,13 @@ abstract class AppLocalizations {
   /// No description provided for @shellAccountMenu.
   ///
   /// In zh, this message translates to:
-  /// **'账号'**
+  /// **'帐号'**
   String get shellAccountMenu;
 
   /// No description provided for @shellCollapseLibrary.
   ///
   /// In zh, this message translates to:
-  /// **'收起音乐库'**
+  /// **'折叠音乐库'**
   String get shellCollapseLibrary;
 
   /// No description provided for @shellExpandLibrary.
@@ -236,7 +242,7 @@ abstract class AppLocalizations {
   /// No description provided for @menuNavigate.
   ///
   /// In zh, this message translates to:
-  /// **'导航'**
+  /// **'浏览'**
   String get menuNavigate;
 
   /// No description provided for @menuEdit.
@@ -248,7 +254,7 @@ abstract class AppLocalizations {
   /// No description provided for @menuUndo.
   ///
   /// In zh, this message translates to:
-  /// **'撤销'**
+  /// **'撤消'**
   String get menuUndo;
 
   /// No description provided for @menuRedo.
@@ -266,7 +272,7 @@ abstract class AppLocalizations {
   /// No description provided for @menuCopy.
   ///
   /// In zh, this message translates to:
-  /// **'拷贝'**
+  /// **'复制'**
   String get menuCopy;
 
   /// No description provided for @menuPaste.
@@ -278,7 +284,7 @@ abstract class AppLocalizations {
   /// No description provided for @menuSelectAll.
   ///
   /// In zh, this message translates to:
-  /// **'全选'**
+  /// **'选择全部'**
   String get menuSelectAll;
 
   /// No description provided for @menuWindow.
@@ -326,7 +332,7 @@ abstract class AppLocalizations {
   /// No description provided for @commonRemove.
   ///
   /// In zh, this message translates to:
-  /// **'移除'**
+  /// **'删除'**
   String get commonRemove;
 
   /// No description provided for @commonRetry.
@@ -434,7 +440,7 @@ abstract class AppLocalizations {
   /// No description provided for @podcastPlayed.
   ///
   /// In zh, this message translates to:
-  /// **'已播完'**
+  /// **'已播放'**
   String get podcastPlayed;
 
   /// No description provided for @podcastResumeFrom.
@@ -470,7 +476,7 @@ abstract class AppLocalizations {
   /// No description provided for @typeCompilation.
   ///
   /// In zh, this message translates to:
-  /// **'合辑'**
+  /// **'精选辑'**
   String get typeCompilation;
 
   /// No description provided for @filterAll.
@@ -521,6 +527,12 @@ abstract class AppLocalizations {
   /// **'{count, plural, other{{count} 首歌曲}}'**
   String songCount(int count);
 
+  /// 分页加载的长歌单尚未加载完时，跟在总曲目数后面显示已加载多少首，如「1200 首歌曲 · 已加载 300 首」
+  ///
+  /// In zh, this message translates to:
+  /// **'已加载 {count} 首'**
+  String songCountLoaded(int count);
+
   /// 粉丝数，count 为已格式化的紧凑数字（如 1.2 万）
   ///
   /// In zh, this message translates to:
@@ -548,7 +560,7 @@ abstract class AppLocalizations {
   /// No description provided for @greetingMorning.
   ///
   /// In zh, this message translates to:
-  /// **'早上好'**
+  /// **'早晨'**
   String get greetingMorning;
 
   /// No description provided for @greetingAfternoon.
@@ -575,6 +587,12 @@ abstract class AppLocalizations {
   /// **'你喜欢的所有歌曲都在这里。'**
   String get likedSongsDescription;
 
+  /// No description provided for @playlistPlayingCachedCopy.
+  ///
+  /// In zh, this message translates to:
+  /// **'歌单没能刷新，先按本机缓存播放'**
+  String get playlistPlayingCachedCopy;
+
   /// No description provided for @likeAdd.
   ///
   /// In zh, this message translates to:
@@ -584,19 +602,19 @@ abstract class AppLocalizations {
   /// No description provided for @likeRemove.
   ///
   /// In zh, this message translates to:
-  /// **'从已点赞的歌曲中移除'**
+  /// **'从已点赞的歌曲中删除'**
   String get likeRemove;
 
   /// No description provided for @libraryAdd.
   ///
   /// In zh, this message translates to:
-  /// **'保存到音乐库'**
+  /// **'收藏至音乐库'**
   String get libraryAdd;
 
   /// No description provided for @libraryRemove.
   ///
   /// In zh, this message translates to:
-  /// **'从音乐库中移除'**
+  /// **'从音乐库中删除'**
   String get libraryRemove;
 
   /// No description provided for @homeLoadFailedTitle.
@@ -644,7 +662,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeClearFilter.
   ///
   /// In zh, this message translates to:
-  /// **'清除筛选'**
+  /// **'清除筛选条件'**
   String get homeClearFilter;
 
   /// No description provided for @homePodcastUnsupported.
@@ -674,7 +692,7 @@ abstract class AppLocalizations {
   /// No description provided for @searchRecent.
   ///
   /// In zh, this message translates to:
-  /// **'最近搜索'**
+  /// **'最近的搜索记录'**
   String get searchRecent;
 
   /// No description provided for @searchClearAll.
@@ -688,6 +706,48 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'浏览全部'**
   String get searchBrowseAll;
+
+  /// 搜索页官方发现流入口的默认标题（服务端未给标题时使用）
+  ///
+  /// In zh, this message translates to:
+  /// **'发现新内容'**
+  String get watchFeedDiscoverTitle;
+
+  /// 发现流试听期间在任务栏歌词控制条上标注的来源标签
+  ///
+  /// In zh, this message translates to:
+  /// **'发现流'**
+  String get watchFeedBadge;
+
+  /// 发现流轻点暂停后中央播放图标的无障碍标签
+  ///
+  /// In zh, this message translates to:
+  /// **'已暂停，轻点继续播放'**
+  String get watchFeedPaused;
+
+  /// 发现流顶栏静音按钮提示
+  ///
+  /// In zh, this message translates to:
+  /// **'静音'**
+  String get watchFeedMute;
+
+  /// 发现流顶栏取消静音按钮提示
+  ///
+  /// In zh, this message translates to:
+  /// **'取消静音'**
+  String get watchFeedUnmute;
+
+  /// 桌面版发现流艺人行：月度听众数
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 位月度听众'**
+  String watchFeedMonthlyListeners(String count);
+
+  /// 艺人 / 专辑 / 歌单页操作行里发现流入口按钮的提示
+  ///
+  /// In zh, this message translates to:
+  /// **'用短视频探索「{name}」'**
+  String watchFeedEntityTooltip(String name);
 
   /// No description provided for @searchCategoriesFailedTitle.
   ///
@@ -770,13 +830,13 @@ abstract class AppLocalizations {
   /// No description provided for @libraryClearFilter.
   ///
   /// In zh, this message translates to:
-  /// **'清除筛选'**
+  /// **'清除筛选条件'**
   String get libraryClearFilter;
 
   /// No description provided for @librarySortRecent.
   ///
   /// In zh, this message translates to:
-  /// **'最近添加'**
+  /// **'最近添加的内容'**
   String get librarySortRecent;
 
   /// No description provided for @librarySortAlphabetical.
@@ -878,7 +938,7 @@ abstract class AppLocalizations {
   /// No description provided for @artistDiscography.
   ///
   /// In zh, this message translates to:
-  /// **'作品'**
+  /// **'唱片目录'**
   String get artistDiscography;
 
   /// No description provided for @artistFollow.
@@ -890,8 +950,74 @@ abstract class AppLocalizations {
   /// No description provided for @artistFollowing.
   ///
   /// In zh, this message translates to:
-  /// **'已关注'**
+  /// **'关注中'**
   String get artistFollowing;
+
+  /// 艺人页分区标题：最近一次发行
+  ///
+  /// In zh, this message translates to:
+  /// **'最新发布'**
+  String get artistLatestRelease;
+
+  /// No description provided for @artistAlbums.
+  ///
+  /// In zh, this message translates to:
+  /// **'专辑'**
+  String get artistAlbums;
+
+  /// 艺人页分区标题：单曲与 EP
+  ///
+  /// In zh, this message translates to:
+  /// **'单曲和 EP'**
+  String get artistSingles;
+
+  /// 艺人页分区标题：类似艺人
+  ///
+  /// In zh, this message translates to:
+  /// **'粉丝也喜欢'**
+  String get artistRelated;
+
+  /// No description provided for @artistAbout.
+  ///
+  /// In zh, this message translates to:
+  /// **'关于'**
+  String get artistAbout;
+
+  /// 艺人页右上角「更多」菜单：打开以该艺人为种子的电台歌单（与网页版 contextmenu.go-to-artist-radio 文案一致）
+  ///
+  /// In zh, this message translates to:
+  /// **'转至艺人电台'**
+  String get artistGoToRadio;
+
+  /// 艺人页分区标题：以该艺人为主打的歌单（网页版 artist-page.featuring），name 为艺人名
+  ///
+  /// In zh, this message translates to:
+  /// **'演出者：{name}'**
+  String artistFeaturing(String name);
+
+  /// 艺人页分区标题：听众通过这些歌单发现该艺人（网页版 artist-page.discovered-on）
+  ///
+  /// In zh, this message translates to:
+  /// **'含有此艺人的歌单'**
+  String get artistDiscoveredOn;
+
+  /// 提示：该艺人没有电台歌单
+  ///
+  /// In zh, this message translates to:
+  /// **'这位艺人暂时没有艺人电台'**
+  String get artistRadioUnavailable;
+
+  /// 提示：取艺人电台失败
+  ///
+  /// In zh, this message translates to:
+  /// **'无法开始艺人电台，请稍后重试'**
+  String get artistRadioFailed;
+
+  /// 月听众数，count 为已格式化的紧凑数字（如 1.2 万）
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 位月听众'**
+  String artistMonthlyListeners(String count);
 
   /// No description provided for @playingFromPlaylist.
   ///
@@ -923,10 +1049,46 @@ abstract class AppLocalizations {
   /// **'正在播放音乐库'**
   String get playingFromLibrary;
 
+  /// 全屏播放器顶部：单曲播放（分享链接等），下一行是歌名
+  ///
+  /// In zh, this message translates to:
+  /// **'正在播放歌曲'**
+  String get playingSong;
+
+  /// No description provided for @playingFromPodcast.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在播放播客'**
+  String get playingFromPodcast;
+
+  /// 全屏播放器顶部：歌曲电台，下一行是种子歌曲名
+  ///
+  /// In zh, this message translates to:
+  /// **'正在播放电台'**
+  String get playingFromRadio;
+
+  /// 全屏播放器顶部：当前曲目来自「加入播放队列」
+  ///
+  /// In zh, this message translates to:
+  /// **'正在播放队列'**
+  String get playingFromQueue;
+
+  /// No description provided for @playingFromFeed.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在播放发现流'**
+  String get playingFromFeed;
+
+  /// 全屏播放器顶部：列表播完后自动续播推荐的歌曲
+  ///
+  /// In zh, this message translates to:
+  /// **'为你推荐'**
+  String get playingAutoplay;
+
   /// No description provided for @nowPlaying.
   ///
   /// In zh, this message translates to:
-  /// **'正在播放'**
+  /// **'当前播放'**
   String get nowPlaying;
 
   /// No description provided for @openNowPlaying.
@@ -974,7 +1136,7 @@ abstract class AppLocalizations {
   /// No description provided for @playerRepeatOn.
   ///
   /// In zh, this message translates to:
-  /// **'开启列表循环'**
+  /// **'开启循环播放'**
   String get playerRepeatOn;
 
   /// No description provided for @playerRepeatOneOn.
@@ -986,7 +1148,7 @@ abstract class AppLocalizations {
   /// No description provided for @playerRepeatOff.
   ///
   /// In zh, this message translates to:
-  /// **'关闭循环'**
+  /// **'关闭循环播放'**
   String get playerRepeatOff;
 
   /// No description provided for @playerNext.
@@ -1067,6 +1229,12 @@ abstract class AppLocalizations {
   /// **'「{track}」加载失败，请检查网络'**
   String playbackErrorNetwork(String track);
 
+  /// No description provided for @playbackErrorThrottled.
+  ///
+  /// In zh, this message translates to:
+  /// **'Spotify 暂时限流，「{track}」没能播放，请过几分钟再试'**
+  String playbackErrorThrottled(String track);
+
   /// No description provided for @playbackErrorRegionBlocked.
   ///
   /// In zh, this message translates to:
@@ -1106,7 +1274,7 @@ abstract class AppLocalizations {
   /// No description provided for @regionCheckOnNetworkChangeHint.
   ///
   /// In zh, this message translates to:
-  /// **'切换 Wi-Fi / 代理后重新检测一次；关闭则不复查，只在起播时用上一次的结果'**
+  /// **'切换 Wi-Fi / 代理后重新检测；关闭则只在起播时沿用上次结果'**
   String get regionCheckOnNetworkChangeHint;
 
   /// No description provided for @regionCheckSkipThisRun.
@@ -1120,6 +1288,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'只在本次运行生效，下次启动恢复检测'**
   String get regionCheckSkipThisRunHint;
+
+  /// 地区拦截底部提示里的短按钮文案（底部靠右显示）：跳过本次运行的检测
+  ///
+  /// In zh, this message translates to:
+  /// **'跳过本次'**
+  String get playbackErrorRegionSkipAction;
 
   /// No description provided for @playbackErrorWidevine.
   ///
@@ -1154,13 +1328,13 @@ abstract class AppLocalizations {
   /// No description provided for @queueTitle.
   ///
   /// In zh, this message translates to:
-  /// **'播放队列'**
+  /// **'队列'**
   String get queueTitle;
 
   /// No description provided for @queueNextInQueue.
   ///
   /// In zh, this message translates to:
-  /// **'队列中的下一首'**
+  /// **'队列中的下一首歌'**
   String get queueNextInQueue;
 
   /// No description provided for @queueClear.
@@ -1192,12 +1366,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'歌词'**
   String get lyricsTitle;
-
-  /// Open the large album artwork from the lyrics player view.
-  ///
-  /// In zh, this message translates to:
-  /// **'打开专辑封面'**
-  String get playerShowArtwork;
 
   /// No description provided for @lyricsNotPlaying.
   ///
@@ -1246,6 +1414,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'歌词来自网易云音乐'**
   String get lyricsFromNetease;
+
+  /// No description provided for @lyricsFromAmllTtml.
+  ///
+  /// In zh, this message translates to:
+  /// **'歌词来自 AMLL TTML'**
+  String get lyricsFromAmllTtml;
 
   /// No description provided for @lyricsFromSpotify.
   ///
@@ -1328,7 +1502,7 @@ abstract class AppLocalizations {
   /// No description provided for @deviceSpotifyConnect.
   ///
   /// In zh, this message translates to:
-  /// **'Spotify Connect'**
+  /// **'Spotify 畅联功能'**
   String get deviceSpotifyConnect;
 
   /// No description provided for @connectThisDevice.
@@ -1358,13 +1532,13 @@ abstract class AppLocalizations {
   /// No description provided for @connectNoDevices.
   ///
   /// In zh, this message translates to:
-  /// **'没有找到其他设备'**
+  /// **'未发现其他设备'**
   String get connectNoDevices;
 
   /// No description provided for @connectNoDevicesHint.
   ///
   /// In zh, this message translates to:
-  /// **'在手机、电脑或音箱上打开 Spotify，并登录同一账号'**
+  /// **'在手机、电脑或音箱上打开 Spotify，并登录同一帐号'**
   String get connectNoDevicesHint;
 
   /// No description provided for @connectUnavailable.
@@ -1394,7 +1568,7 @@ abstract class AppLocalizations {
   /// No description provided for @connectCommandFailed.
   ///
   /// In zh, this message translates to:
-  /// **'操作未成功：免费账号可能不支持远程执行此操作'**
+  /// **'操作未成功：免费帐号可能不支持远程执行此操作'**
   String get connectCommandFailed;
 
   /// No description provided for @connectVolumeUnsupported.
@@ -1412,31 +1586,31 @@ abstract class AppLocalizations {
   /// No description provided for @trackAddToPlaylist.
   ///
   /// In zh, this message translates to:
-  /// **'添加到歌单'**
+  /// **'加入歌单'**
   String get trackAddToPlaylist;
 
   /// No description provided for @trackAddToQueue.
   ///
   /// In zh, this message translates to:
-  /// **'添加到播放队列'**
+  /// **'加入播放队列'**
   String get trackAddToQueue;
 
   /// No description provided for @trackGoToAlbum.
   ///
   /// In zh, this message translates to:
-  /// **'前往专辑'**
+  /// **'转至专辑'**
   String get trackGoToAlbum;
 
   /// No description provided for @trackGoToRadio.
   ///
   /// In zh, this message translates to:
-  /// **'前往歌曲电台'**
+  /// **'转至歌曲电台'**
   String get trackGoToRadio;
 
   /// No description provided for @trackViewCredits.
   ///
   /// In zh, this message translates to:
-  /// **'查看制作人员'**
+  /// **'查看制作人'**
   String get trackViewCredits;
 
   /// No description provided for @creditsTitle.
@@ -1466,7 +1640,7 @@ abstract class AppLocalizations {
   /// No description provided for @trackGoToArtist.
   ///
   /// In zh, this message translates to:
-  /// **'{count, plural, other{前往艺人}}'**
+  /// **'{count, plural, other{转至艺人}}'**
   String trackGoToArtist(int count);
 
   /// No description provided for @trackNewPlaylist.
@@ -1474,6 +1648,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'新建歌单'**
   String get trackNewPlaylist;
+
+  /// 移动端曲目菜单顶部快捷操作：添加到歌单（短文案）
+  ///
+  /// In zh, this message translates to:
+  /// **'添加'**
+  String get trackQuickAdd;
+
+  /// 移动端曲目菜单顶部快捷操作：点赞（短文案）
+  ///
+  /// In zh, this message translates to:
+  /// **'点赞'**
+  String get trackQuickLike;
+
+  /// 移动端曲目菜单顶部快捷操作：已点赞，点按取消（短文案）
+  ///
+  /// In zh, this message translates to:
+  /// **'已点赞'**
+  String get trackQuickLiked;
 
   /// No description provided for @toastLikeAdded.
   ///
@@ -1490,7 +1682,7 @@ abstract class AppLocalizations {
   /// No description provided for @toastAddedToQueue.
   ///
   /// In zh, this message translates to:
-  /// **'已添加到播放队列'**
+  /// **'已加入播放队列'**
   String get toastAddedToQueue;
 
   /// No description provided for @shareCopyLink.
@@ -1520,7 +1712,7 @@ abstract class AppLocalizations {
   /// No description provided for @shareEmbedTitle.
   ///
   /// In zh, this message translates to:
-  /// **'嵌入代码'**
+  /// **'嵌入'**
   String get shareEmbedTitle;
 
   /// No description provided for @shareEmbedSubtitle.
@@ -1570,6 +1762,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已添加到「{name}」'**
   String toastAddedTo(String name);
+
+  /// No description provided for @toastAddToPlaylistFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加到「{name}」失败，请稍后重试'**
+  String toastAddToPlaylistFailed(String name);
 
   /// No description provided for @toastAlreadyIn.
   ///
@@ -1664,7 +1862,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsGlassSection.
   ///
   /// In zh, this message translates to:
-  /// **'液态玻璃'**
+  /// **'材质'**
   String get settingsGlassSection;
 
   /// No description provided for @settingsGlassPreview.
@@ -1684,6 +1882,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'不透明度'**
   String get settingsGlassOpacity;
+
+  /// No description provided for @settingsGlassMaterial.
+  ///
+  /// In zh, this message translates to:
+  /// **'材质'**
+  String get settingsGlassMaterial;
+
+  /// No description provided for @settingsGlassMaterialLiquid.
+  ///
+  /// In zh, this message translates to:
+  /// **'MD3E'**
+  String get settingsGlassMaterialLiquid;
+
+  /// No description provided for @settingsGlassMaterialHyper.
+  ///
+  /// In zh, this message translates to:
+  /// **'柔光玻璃（Beta）'**
+  String get settingsGlassMaterialHyper;
+
+  /// No description provided for @settingsHyperGlassPreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'柔光玻璃'**
+  String get settingsHyperGlassPreview;
+
+  /// No description provided for @settingsHyperBlurPreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'模糊'**
+  String get settingsHyperBlurPreview;
+
+  /// No description provided for @settingsHyperGlassNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'柔光玻璃（Beta）：菜单、弹窗、底部弹层、提示、底栏和播放页都换成 HyperOS 材质。启动后会在后台编译着色器。'**
+  String get settingsHyperGlassNote;
 
   /// No description provided for @settingsTextShapeSection.
   ///
@@ -1733,6 +1967,144 @@ abstract class AppLocalizations {
   /// **'播放'**
   String get settingsPlaybackSection;
 
+  /// No description provided for @settingsAutoplay.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动播放'**
+  String get settingsAutoplay;
+
+  /// No description provided for @settingsAutoplaySubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'列表播完后自动播放相似的歌曲'**
+  String get settingsAutoplaySubtitle;
+
+  /// No description provided for @settingsGestureSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'滑动手势'**
+  String get settingsGestureSection;
+
+  /// 设置分类：帐号与 Spotify Connect
+  ///
+  /// In zh, this message translates to:
+  /// **'帐号与连接'**
+  String get settingsCategoryAccount;
+
+  /// 设置分类：播放与歌词
+  ///
+  /// In zh, this message translates to:
+  /// **'播放与歌词'**
+  String get settingsCategoryPlayback;
+
+  /// 设置分类：外观、材质、字号、动效、语言
+  ///
+  /// In zh, this message translates to:
+  /// **'外观与语言'**
+  String get settingsCategoryAppearance;
+
+  /// 设置分类：缓存、歌单备份、隐私
+  ///
+  /// In zh, this message translates to:
+  /// **'存储与备份'**
+  String get settingsCategoryStorage;
+
+  /// 桌面端设置分类：启动与快捷键（手机上没有快捷键，直接用「启动」）
+  ///
+  /// In zh, this message translates to:
+  /// **'启动与快捷键'**
+  String get settingsCategoryStartup;
+
+  /// 设置分类：更新、版本、日志、许可
+  ///
+  /// In zh, this message translates to:
+  /// **'应用信息'**
+  String get settingsCategoryAbout;
+
+  /// No description provided for @settingsSmartPrevious.
+  ///
+  /// In zh, this message translates to:
+  /// **'智能上一首'**
+  String get settingsSmartPrevious;
+
+  /// No description provided for @settingsSmartPreviousSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放不到 3.5 秒时点「上一首」切到上一首，否则从头播放这首歌'**
+  String get settingsSmartPreviousSubtitle;
+
+  /// No description provided for @settingsSwipePlayNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'右滑下个播放'**
+  String get settingsSwipePlayNext;
+
+  /// No description provided for @settingsSwipePlayNextSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'在歌单和专辑里向右滑动歌曲，把它排到下一首播放'**
+  String get settingsSwipePlayNextSubtitle;
+
+  /// No description provided for @settingsSwipeLibrary.
+  ///
+  /// In zh, this message translates to:
+  /// **'左滑加入音乐库'**
+  String get settingsSwipeLibrary;
+
+  /// No description provided for @settingsSwipeLibrarySubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'在歌单和专辑里向左滑动歌曲，添加到或移出 Spotify 已点赞的歌曲'**
+  String get settingsSwipeLibrarySubtitle;
+
+  /// No description provided for @settingsLyricsKeepAwake.
+  ///
+  /// In zh, this message translates to:
+  /// **'歌词界面常亮'**
+  String get settingsLyricsKeepAwake;
+
+  /// No description provided for @settingsLyricsKeepAwakeSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开歌词时屏幕不会自动熄灭。OLED 屏幕长时间显示同一画面可能烧屏'**
+  String get settingsLyricsKeepAwakeSubtitle;
+
+  /// No description provided for @settingsLyricsKeepAwakeWarningTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启歌词界面常亮？'**
+  String get settingsLyricsKeepAwakeWarningTitle;
+
+  /// No description provided for @settingsLyricsKeepAwakeWarningMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开歌词期间屏幕会一直亮着、不会自动熄灭，耗电也会增加。\n\nOLED / AMOLED 屏幕长时间显示同一画面（如歌词背景、按钮）可能留下残影，也就是烧屏。不用时请关闭歌词界面或锁屏。'**
+  String get settingsLyricsKeepAwakeWarningMessage;
+
+  /// No description provided for @settingsLyricsKeepAwakeEnable.
+  ///
+  /// In zh, this message translates to:
+  /// **'仍然开启'**
+  String get settingsLyricsKeepAwakeEnable;
+
+  /// No description provided for @settingsLyricsRhythm.
+  ///
+  /// In zh, this message translates to:
+  /// **'歌词背景随节奏律动'**
+  String get settingsLyricsRhythm;
+
+  /// No description provided for @settingsLyricsRhythmSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放时每一拍都会在歌词背景的不同位置亮起封面颜色的光，并带着画面转动，暂停时回到原来的自由流动'**
+  String get settingsLyricsRhythmSubtitle;
+
+  /// No description provided for @toastPlayNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'下个播放'**
+  String get toastPlayNext;
+
   /// No description provided for @settingsPauseAfterFailures.
   ///
   /// In zh, this message translates to:
@@ -1762,6 +2134,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'关闭流动背景、过渡与悬停等装饰性动画'**
   String get settingsReduceMotionSubtitle;
+
+  /// No description provided for @settingsIncreaseContrast.
+  ///
+  /// In zh, this message translates to:
+  /// **'增加对比度'**
+  String get settingsIncreaseContrast;
+
+  /// No description provided for @settingsIncreaseContrastSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'提高前景和背景的颜色对比。打开后专辑页不再使用封面颜色。'**
+  String get settingsIncreaseContrastSubtitle;
 
   /// No description provided for @settingsPowerSaving.
   ///
@@ -1961,6 +2345,12 @@ abstract class AppLocalizations {
   /// **'译词来自 QQ 音乐'**
   String get lyricsTranslationFromQqMusic;
 
+  /// No description provided for @lyricsTranslationFromAmllTtml.
+  ///
+  /// In zh, this message translates to:
+  /// **'译词来自 AMLL TTML'**
+  String get lyricsTranslationFromAmllTtml;
+
   /// No description provided for @settingsLyricsSize.
   ///
   /// In zh, this message translates to:
@@ -2021,6 +2411,12 @@ abstract class AppLocalizations {
   /// **'拖动右侧手柄调整顺序，越靠前越优先。原文与中文译词都按此顺序在各来源之间查找。'**
   String get settingsLyricsSourceOrderSubtitle;
 
+  /// No description provided for @settingsLyricsSourceAmllTtml.
+  ///
+  /// In zh, this message translates to:
+  /// **'AMLL TTML'**
+  String get settingsLyricsSourceAmllTtml;
+
   /// No description provided for @settingsLyricsSourceSpotify.
   ///
   /// In zh, this message translates to:
@@ -2045,6 +2441,12 @@ abstract class AppLocalizations {
   /// **'LRCLIB'**
   String get settingsLyricsSourceLrclib;
 
+  /// No description provided for @settingsLyricsSourceRoleAmllTtml.
+  ///
+  /// In zh, this message translates to:
+  /// **'逐字歌词、译文与发音'**
+  String get settingsLyricsSourceRoleAmllTtml;
+
   /// No description provided for @settingsLyricsSourceRoleSpotify.
   ///
   /// In zh, this message translates to:
@@ -2060,7 +2462,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLyricsSourceRoleCommunity.
   ///
   /// In zh, this message translates to:
-  /// **'原文与中文译词'**
+  /// **'逐字歌词、中文译词与发音'**
   String get settingsLyricsSourceRoleCommunity;
 
   /// No description provided for @settingsLyricsSourceDisabled.
@@ -2072,7 +2474,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLyricsSourceDrag.
   ///
   /// In zh, this message translates to:
-  /// **'拖动排序'**
+  /// **'拖动即可重新排序'**
   String get settingsLyricsSourceDrag;
 
   /// No description provided for @settingsLyricsBilingual.
@@ -2084,7 +2486,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLyricsBilingualSubtitle.
   ///
   /// In zh, this message translates to:
-  /// **'加载歌词时预取中文译词，优先 QQ 音乐，缺失或不完整时查网易云，启用补全时最后查 LRCLIB，也供任务栏歌词使用。关闭后仍可手动或自动查询；曲名与歌手会发送到查询来源。'**
+  /// **'加载歌词时预取中文译词，依次查 QQ 音乐、网易云，启用补全时最后查 LRCLIB，任务栏歌词同样使用。关闭后仍可手动或自动查询；会向查询来源发送曲名与歌手。'**
   String get settingsLyricsBilingualSubtitle;
 
   /// No description provided for @settingsTaskbarLyricsSection.
@@ -2092,18 +2494,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'任务栏歌词'**
   String get settingsTaskbarLyricsSection;
-
-  /// No description provided for @settingsFloatingLyrics.
-  ///
-  /// In zh, this message translates to:
-  /// **'桌面歌词浮窗'**
-  String get settingsFloatingLyrics;
-
-  /// No description provided for @settingsFloatingLyricsSubtitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'播放时将当前歌词浮在其他应用上方，可拖动调整位置。'**
-  String get settingsFloatingLyricsSubtitle;
 
   /// No description provided for @settingsTaskbarLyrics.
   ///
@@ -2147,6 +2537,78 @@ abstract class AppLocalizations {
   /// **'字号'**
   String get settingsTaskbarLyricsFontSize;
 
+  /// No description provided for @settingsHomeWidgetsSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'桌面小组件'**
+  String get settingsHomeWidgetsSection;
+
+  /// 设置页「桌面小组件」分组说明（仅 Android）：澎湃 OS 里经典小组件藏在列表底部的「安卓小组件」分区，这里提供 App 内直接添加
+  ///
+  /// In zh, this message translates to:
+  /// **'在澎湃 OS 小组件列表底部的「安卓小组件」分区找到 Flutify，也可点「添加」直接放到桌面，长按可调整大小'**
+  String get settingsHomeWidgetsSubtitle;
+
+  /// No description provided for @homeWidgetNowPlaying.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前播放栏'**
+  String get homeWidgetNowPlaying;
+
+  /// No description provided for @homeWidgetNowPlayingDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'细长横条，封面、歌名与上一首 / 播放 / 下一首；默认 4×1'**
+  String get homeWidgetNowPlayingDesc;
+
+  /// No description provided for @homeWidgetAlbumCard.
+  ///
+  /// In zh, this message translates to:
+  /// **'专辑卡片'**
+  String get homeWidgetAlbumCard;
+
+  /// No description provided for @homeWidgetAlbumCardDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'大封面，背景随封面取色；默认 4×2'**
+  String get homeWidgetAlbumCardDesc;
+
+  /// No description provided for @homeWidgetCover.
+  ///
+  /// In zh, this message translates to:
+  /// **'方形封面'**
+  String get homeWidgetCover;
+
+  /// No description provided for @homeWidgetCoverDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'封面满幅铺底，带播放键；默认 2×2'**
+  String get homeWidgetCoverDesc;
+
+  /// No description provided for @homeWidgetUpNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'待播清单'**
+  String get homeWidgetUpNext;
+
+  /// No description provided for @homeWidgetUpNextDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前曲目与接下来播放，点一行直接播放；默认 4×3'**
+  String get homeWidgetUpNextDesc;
+
+  /// No description provided for @homeWidgetAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加'**
+  String get homeWidgetAdd;
+
+  /// No description provided for @homeWidgetPinUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前桌面不支持从应用内添加，请长按桌面在小组件列表里添加'**
+  String get homeWidgetPinUnsupported;
+
   /// No description provided for @settingsCopyLog.
   ///
   /// In zh, this message translates to:
@@ -2170,6 +2632,36 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'暂无日志'**
   String get settingsCopyLogEmpty;
+
+  /// No description provided for @settingsExportLog.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出诊断日志'**
+  String get settingsExportLog;
+
+  /// No description provided for @settingsExportLogSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存完整运行日志为 .log 或 .txt 文件'**
+  String get settingsExportLogSubtitle;
+
+  /// No description provided for @settingsExportLogFormat.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择导出格式'**
+  String get settingsExportLogFormat;
+
+  /// No description provided for @settingsExportLogDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'日志已导出：{path}'**
+  String settingsExportLogDone(String path);
+
+  /// No description provided for @settingsExportLogFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出日志失败'**
+  String get settingsExportLogFailed;
 
   /// No description provided for @taskbarLyricsColorAuto.
   ///
@@ -2254,6 +2746,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'按 Spotify 提供的响度数据，把偏响的歌调低到一致的音量'**
   String get settingsNormalizeSubtitle;
+
+  /// 设置「播放」里整体衰减输出音量的开关标题，默认关闭
+  ///
+  /// In zh, this message translates to:
+  /// **'音量增益'**
+  String get settingsVolumeGain;
+
+  /// 音量增益开关的说明
+  ///
+  /// In zh, this message translates to:
+  /// **'戴耳机觉得整体太响时打开，可以把输出音量整体调低'**
+  String get settingsVolumeGainSubtitle;
+
+  /// 音量增益打开后的滑动条标题
+  ///
+  /// In zh, this message translates to:
+  /// **'增益大小'**
+  String get settingsVolumeGainAmount;
+
+  /// 音量增益的数值
+  ///
+  /// In zh, this message translates to:
+  /// **'{value} dB'**
+  String settingsDecibels(String value);
 
   /// No description provided for @settingsFade.
   ///
@@ -2345,10 +2861,34 @@ abstract class AppLocalizations {
   /// **'下次启动时还原；显示器变化导致窗口不可见时回到屏幕中央'**
   String get settingsRememberWindowSubtitle;
 
+  /// No description provided for @settingsSpotifyLinks.
+  ///
+  /// In zh, this message translates to:
+  /// **'用 Flutify 打开 Spotify 链接'**
+  String get settingsSpotifyLinks;
+
+  /// No description provided for @settingsSpotifyLinksSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'浏览器或其他程序里点开 spotify: 链接时直接在 Flutify 中播放'**
+  String get settingsSpotifyLinksSubtitle;
+
+  /// No description provided for @settingsSpotifyLinksOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前由 {app} 打开'**
+  String settingsSpotifyLinksOther(String app);
+
+  /// No description provided for @settingsSpotifyLinksSystem.
+  ///
+  /// In zh, this message translates to:
+  /// **'Windows「默认应用」里已为 spotify: 链接选择了其他程序，请在系统设置中改为 Flutify'**
+  String get settingsSpotifyLinksSystem;
+
   /// No description provided for @settingsConnectSection.
   ///
   /// In zh, this message translates to:
-  /// **'Spotify Connect'**
+  /// **'Spotify 畅联功能'**
   String get settingsConnectSection;
 
   /// No description provided for @settingsConnectEnabled.
@@ -2360,7 +2900,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsConnectEnabledSubtitle.
   ///
   /// In zh, this message translates to:
-  /// **'显示并遥控同一账号在其他设备上的播放'**
+  /// **'显示并遥控同一帐号在其他设备上的播放'**
   String get settingsConnectEnabledSubtitle;
 
   /// No description provided for @settingsConnectDeviceName.
@@ -2390,7 +2930,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsConnectReportOnLaunchSubtitle.
   ///
   /// In zh, this message translates to:
-  /// **'打开 Flutify 后即使还没播放，也让其他设备看到 Flutify 上的当前歌曲（会接管正在空闲的播放会话）'**
+  /// **'打开 Flutify 后即使未播放，也让其他设备看到当前歌曲（会接管空闲的播放会话）'**
   String get settingsConnectReportOnLaunchSubtitle;
 
   /// No description provided for @settingsRemoteLyricsLead.
@@ -2546,7 +3086,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsProxyFootnote.
   ///
   /// In zh, this message translates to:
-  /// **'仅支持 HTTP 代理（Clash、v2rayN 等的混合端口即可）；手动代理可填用户名 / 密码，适合自建带认证的跨区反代。登录页面始终跟随系统代理设置。'**
+  /// **'仅支持 HTTP 代理（Clash、v2rayN 的混合端口即可）。手动代理可填用户名 / 密码，适合带认证的自建反代；登录页始终跟随系统代理。'**
   String get settingsProxyFootnote;
 
   /// No description provided for @settingsPrivacySection.
@@ -2603,6 +3143,90 @@ abstract class AppLocalizations {
   /// **'版本'**
   String get settingsVersion;
 
+  /// No description provided for @shortcutEditHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击键帽修改，按下新的组合键保存；Esc 取消，Backspace 清除。'**
+  String get shortcutEditHint;
+
+  /// No description provided for @shortcutPressKeys.
+  ///
+  /// In zh, this message translates to:
+  /// **'请按下组合键…'**
+  String get shortcutPressKeys;
+
+  /// No description provided for @shortcutNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'未设置'**
+  String get shortcutNone;
+
+  /// No description provided for @shortcutNeedsModifier.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要包含 Ctrl、Alt 或 Win，功能键（F1~F24）除外。'**
+  String get shortcutNeedsModifier;
+
+  /// No description provided for @shortcutUnsupportedKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统不支持把这个按键注册为全局快捷键，请换一个。'**
+  String get shortcutUnsupportedKey;
+
+  /// No description provided for @shortcutConflict.
+  ///
+  /// In zh, this message translates to:
+  /// **'已被「{action}」占用。'**
+  String shortcutConflict(String action);
+
+  /// No description provided for @shortcutGlobalSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'全局快捷键'**
+  String get shortcutGlobalSection;
+
+  /// No description provided for @shortcutGlobalHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'窗口不在前台时也能控制播放。'**
+  String get shortcutGlobalHint;
+
+  /// No description provided for @shortcutGlobalFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'以下全局快捷键注册失败，可能被其他软件占用：{actions}'**
+  String shortcutGlobalFailed(String actions);
+
+  /// No description provided for @shortcutResetAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复默认'**
+  String get shortcutResetAll;
+
+  /// No description provided for @settingsCloseToTray.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭时最小化到托盘'**
+  String get settingsCloseToTray;
+
+  /// No description provided for @settingsCloseToTraySubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭窗口后继续在系统托盘运行，音乐不中断。'**
+  String get settingsCloseToTraySubtitle;
+
+  /// No description provided for @trayShow.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示 Flutify'**
+  String get trayShow;
+
+  /// No description provided for @trayQuit.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出'**
+  String get trayQuit;
+
   /// No description provided for @settingsShortcuts.
   ///
   /// In zh, this message translates to:
@@ -2618,7 +3242,7 @@ abstract class AppLocalizations {
   /// No description provided for @shortcutPlayPause.
   ///
   /// In zh, this message translates to:
-  /// **'播放 / 暂停'**
+  /// **'播放/暂停'**
   String get shortcutPlayPause;
 
   /// No description provided for @shortcutNext.
@@ -2666,7 +3290,7 @@ abstract class AppLocalizations {
   /// No description provided for @shortcutBack.
   ///
   /// In zh, this message translates to:
-  /// **'后退'**
+  /// **'返回'**
   String get shortcutBack;
 
   /// No description provided for @shortcutForward.
@@ -2696,7 +3320,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountTitle.
   ///
   /// In zh, this message translates to:
-  /// **'Spotify 账号'**
+  /// **'Spotify 帐号'**
   String get accountTitle;
 
   /// No description provided for @accountSignedOutMessage.
@@ -2726,7 +3350,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountSignOutMessage.
   ///
   /// In zh, this message translates to:
-  /// **'将清除本机保存的登录信息与媒体库缓存，退出后需重新登录才能播放和查看媒体库。'**
+  /// **'将清除本机的登录信息和音乐库缓存，退出后需重新登录。'**
   String get accountSignOutMessage;
 
   /// No description provided for @accountSignOutConfirm.
@@ -2756,7 +3380,7 @@ abstract class AppLocalizations {
   /// No description provided for @sleepTimerEndOfTrack.
   ///
   /// In zh, this message translates to:
-  /// **'本首结束时'**
+  /// **'曲目结束时'**
   String get sleepTimerEndOfTrack;
 
   /// No description provided for @sleepTimerOff.
@@ -2858,7 +3482,7 @@ abstract class AppLocalizations {
   /// No description provided for @trackSearchHint.
   ///
   /// In zh, this message translates to:
-  /// **'在歌单中搜索'**
+  /// **'在歌单内搜索'**
   String get trackSearchHint;
 
   /// No description provided for @trackSearchClose.
@@ -2876,7 +3500,7 @@ abstract class AppLocalizations {
   /// No description provided for @addedToday.
   ///
   /// In zh, this message translates to:
-  /// **'今天'**
+  /// **'今日'**
   String get addedToday;
 
   /// No description provided for @addedDaysAgo.
@@ -2984,7 +3608,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsClearAllCacheHelp.
   ///
   /// In zh, this message translates to:
-  /// **'清理音频、封面、歌词和浏览器临时缓存，保留登录、设置、收藏和播放记录。正在播放或下载的音频会保留。'**
+  /// **'清理音频、封面、歌词和浏览器临时缓存，保留登录、设置、收藏和播放记录；正在播放或下载的音频不受影响。'**
   String get settingsClearAllCacheHelp;
 
   /// No description provided for @settingsCacheLocationHelp.
@@ -3044,7 +3668,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsGatewayAutomaticHelp.
   ///
   /// In zh, this message translates to:
-  /// **'启动、网络变化、回到应用及每 2 分钟通过 Cloudflare 查询出口国家/地区；遵循已选择的系统或手动代理。查询失败保留当前状态。'**
+  /// **'启动、网络变化、回到应用及每 2 分钟通过 Cloudflare 查询出口国家 / 地区，遵循当前代理设置；查询失败则保持现状。'**
   String get settingsGatewayAutomaticHelp;
 
   /// No description provided for @settingsGatewayDirectCountries.
@@ -3056,7 +3680,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsGatewayDirectCountriesHelp.
   ///
   /// In zh, this message translates to:
-  /// **'可选，填写两位代码，以逗号或空格分隔。留空：CN 开启反代，其余直连；填写后：仅列表内国家/地区直连，其余开启反代。'**
+  /// **'可选，填两位国家 / 地区代码，用逗号或空格分隔。留空：仅 CN 开启反代，其余直连；填写后：仅列表内直连，其余开启反代。'**
   String get settingsGatewayDirectCountriesHelp;
 
   /// No description provided for @settingsGatewayCountriesInvalid.
@@ -3134,7 +3758,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLyricsAutoTranslateSubtitle.
   ///
   /// In zh, this message translates to:
-  /// **'自动查找已有译文。中文译词按曲名、歌手优先查询 QQ 音乐，缺失或不完整时查网易云，启用补全时最后查 LRCLIB；只采用不丢失已译行的更完整版本。简繁体跟随界面。'**
+  /// **'自动查找现有译文：按曲名、歌手依次查 QQ 音乐、网易云，启用补全时最后查 LRCLIB；只采用不丢失已译行的更完整版本，简繁体跟随界面。'**
   String get settingsLyricsAutoTranslateSubtitle;
 
   /// No description provided for @settingsLyricsExcludeInterface.
@@ -3172,6 +3796,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'播放时显示官方短片；无 Canvas 或减少动态效果时显示静态封面。'**
   String get settingsCanvasSubtitle;
+
+  /// 设置开关：艺人页使用 Apple Music 视频，静态照片保留 Spotify 原图
+  ///
+  /// In zh, this message translates to:
+  /// **'Apple Music 艺人视频'**
+  String get settingsAppleMusicArtist;
+
+  /// No description provided for @settingsAppleMusicArtistSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'优先播放可用的 Apple Music 艺人视频；否则保留 Spotify 原有照片。会向 Apple 发送艺人名。'**
+  String get settingsAppleMusicArtistSubtitle;
 
   /// No description provided for @settingsLanguageZhHant.
   ///
@@ -3230,7 +3866,7 @@ abstract class AppLocalizations {
   /// No description provided for @loginOfficialPage.
   ///
   /// In zh, this message translates to:
-  /// **'使用 Spotify 官方页面完成账号登录'**
+  /// **'使用 Spotify 官方页面完成帐号登录'**
   String get loginOfficialPage;
 
   /// No description provided for @loginRemoteDevices.
@@ -3302,7 +3938,7 @@ abstract class AppLocalizations {
   /// No description provided for @webLoginAuthorizing.
   ///
   /// In zh, this message translates to:
-  /// **'正在完成账号授权…'**
+  /// **'正在完成帐号授权…'**
   String get webLoginAuthorizing;
 
   /// No description provided for @webLoginFinishing.
@@ -3317,11 +3953,113 @@ abstract class AppLocalizations {
   /// **'登录已完成，剩下的步骤在后台自动进行'**
   String get webLoginBackgroundHint;
 
-  /// No description provided for @webLoginGoogleHint.
+  /// Web 登录页顶部提示：用 Google / Apple 注册的帐号改用邮箱 + 密码登录
   ///
   /// In zh, this message translates to:
-  /// **'用 Google 注册的账号：请在此处使用「邮箱 + 密码」登录；没有密码可先在 Spotify 官网「忘记密码」设置一个。'**
-  String get webLoginGoogleHint;
+  /// **'用 Google 或 Apple 注册的帐号请用「邮箱 + 密码」登录；没有密码可先在 Spotify 官网通过「忘记密码」设置。'**
+  String get webLoginSocialHint;
+
+  /// Android Web 登录页：系统 WebView 太旧时的提示，version 是 Chrome 主版本号
+  ///
+  /// In zh, this message translates to:
+  /// **'系统 WebView 版本较旧（Chrome {version}），Apple 等第三方登录页可能打不开。可以先用浏览器给 Spotify 帐号设置密码（用 Apple 隐藏了邮箱的，填 Apple 生成的那个邮箱），再回到这里用邮箱 + 密码登录；也可以在应用商店更新「Android System WebView」后再试。'**
+  String webLoginOldWebViewHint(String version);
+
+  /// Android Web 登录页旧 WebView 提示上的按钮：在系统浏览器打开 Spotify 设置/重置密码页
+  ///
+  /// In zh, this message translates to:
+  /// **'去设置密码'**
+  String get webLoginSetPassword;
+
+  /// Web 登录页右上角入口：改用从浏览器复制的 sp_dc 手动登录
+  ///
+  /// In zh, this message translates to:
+  /// **'手动登录'**
+  String get manualLoginEntry;
+
+  /// No description provided for @manualLoginTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'手动登录'**
+  String get manualLoginTitle;
+
+  /// No description provided for @manualLoginIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录页打不开或卡住时（比如车机自带的 WebView 太旧），可以在能正常登录的浏览器里登录 open.spotify.com，再把名为 sp_dc 的 Cookie 复制到这里。电脑或手机上的浏览器都可以。'**
+  String get manualLoginIntro;
+
+  /// No description provided for @manualLoginSteps.
+  ///
+  /// In zh, this message translates to:
+  /// **'电脑上的 Chrome / Edge：登录 open.spotify.com 后按 F12，打开「应用」（Application）→「Cookie」→ https://open.spotify.com，找到 sp_dc，复制它的值。也可以直接粘贴整段 Cookie，会自动取出 sp_dc。'**
+  String get manualLoginSteps;
+
+  /// No description provided for @manualLoginWarning.
+  ///
+  /// In zh, this message translates to:
+  /// **'sp_dc 相当于你的帐号登录状态，只粘贴到这里，不要发给任何人。在那个浏览器里退出登录可能会让它失效。'**
+  String get manualLoginWarning;
+
+  /// No description provided for @manualLoginSpDcLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'sp_dc'**
+  String get manualLoginSpDcLabel;
+
+  /// No description provided for @manualLoginSpDcHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'粘贴 sp_dc 的值或整段 Cookie'**
+  String get manualLoginSpDcHint;
+
+  /// No description provided for @manualLoginUaLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'User-Agent（可选）'**
+  String get manualLoginUaLabel;
+
+  /// No description provided for @manualLoginUaHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在那个浏览器的控制台输入 navigator.userAgent 复制结果；留空就用内置的'**
+  String get manualLoginUaHint;
+
+  /// No description provided for @manualLoginSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录'**
+  String get manualLoginSubmit;
+
+  /// No description provided for @manualLoginInvalidSpDc.
+  ///
+  /// In zh, this message translates to:
+  /// **'没找到有效的 sp_dc，请检查粘贴的内容'**
+  String get manualLoginInvalidSpDc;
+
+  /// No description provided for @manualLoginInvalidUa.
+  ///
+  /// In zh, this message translates to:
+  /// **'User-Agent 只能是一行英文字符'**
+  String get manualLoginInvalidUa;
+
+  /// No description provided for @manualLoginRejected.
+  ///
+  /// In zh, this message translates to:
+  /// **'Spotify 不接受这个 sp_dc，可能已经过期或退出登录了，请在浏览器里重新复制一次'**
+  String get manualLoginRejected;
+
+  /// 手动登录失败的提示，detail 是错误原因
+  ///
+  /// In zh, this message translates to:
+  /// **'登录没有完成：{detail}'**
+  String manualLoginFailed(String detail);
+
+  /// Web 登录页里第三方登录（Apple / Google）打开的弹窗标题
+  ///
+  /// In zh, this message translates to:
+  /// **'登录'**
+  String get webLoginPopupTitle;
 
   /// No description provided for @loginBrowserFallback.
   ///
@@ -3365,6 +4103,60 @@ abstract class AppLocalizations {
   /// **'软件更新'**
   String get updatesTitle;
 
+  /// No description provided for @updatesChannel.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新通道'**
+  String get updatesChannel;
+
+  /// No description provided for @updatesChannelHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'只会更新到实质版本号更高的版本，切换通道不会降级。'**
+  String get updatesChannelHint;
+
+  /// No description provided for @updatesChannelRelease.
+  ///
+  /// In zh, this message translates to:
+  /// **'正式版（稳定）'**
+  String get updatesChannelRelease;
+
+  /// No description provided for @updatesChannelBeta.
+  ///
+  /// In zh, this message translates to:
+  /// **'测试版'**
+  String get updatesChannelBeta;
+
+  /// No description provided for @updatesChannelSelfTest.
+  ///
+  /// In zh, this message translates to:
+  /// **'自测版（开发者自测）'**
+  String get updatesChannelSelfTest;
+
+  /// No description provided for @updatesSelfTestWarningTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换到自测版？'**
+  String get updatesSelfTestWarningTitle;
+
+  /// No description provided for @updatesSelfTestWarning.
+  ///
+  /// In zh, this message translates to:
+  /// **'自测版由每次提交自动生成，未经任何验证，可能无法启动、丢失数据或损坏设置，请勿日常使用。版本只能升不能降：装上自测版后，需等正式版版本号超过它才能回到正式版。'**
+  String get updatesSelfTestWarning;
+
+  /// No description provided for @updatesSelfTestConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'我是开发者，仍然切换'**
+  String get updatesSelfTestConfirm;
+
+  /// No description provided for @updatesBuild.
+  ///
+  /// In zh, this message translates to:
+  /// **'实质版本号 {build}'**
+  String updatesBuild(int build);
+
   /// No description provided for @updatesMode.
   ///
   /// In zh, this message translates to:
@@ -3392,7 +4184,7 @@ abstract class AppLocalizations {
   /// No description provided for @updatesHint.
   ///
   /// In zh, this message translates to:
-  /// **'自动检查新版本和更新内容。自动模式在后台下载，完成后由你确认安装，不会中断播放。'**
+  /// **'自动检查新版本。自动模式在后台下载，完成后由你确认安装，不会中断播放。'**
   String get updatesHint;
 
   /// No description provided for @updatesCheck.
@@ -3458,7 +4250,7 @@ abstract class AppLocalizations {
   /// No description provided for @updatesReadyHint.
   ///
   /// In zh, this message translates to:
-  /// **'更新包已下载并通过校验。安装会关闭应用；也可以稍后从设置中继续。'**
+  /// **'更新包已下载并校验通过。安装会关闭应用，也可稍后在设置中继续。'**
   String get updatesReadyHint;
 
   /// No description provided for @updatesAndroidHint.
@@ -3578,7 +4370,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAnimDebugFooter.
   ///
   /// In zh, this message translates to:
-  /// **'仅本次运行有效，重启应用后自动恢复。用于定位卡顿：逐项关闭，看关掉哪一项后变流畅。'**
+  /// **'仅本次运行有效，重启后恢复。用于定位卡顿：逐项关闭，看哪一项关掉后变流畅。'**
   String get settingsAnimDebugFooter;
 
   /// No description provided for @settingsAnimDebugResetAll.
@@ -3659,59 +4451,1133 @@ abstract class AppLocalizations {
   /// **'歌词背景停在静态画面'**
   String get settingsAnimDebugBackgroundSubtitle;
 
-  /// No description provided for @settingsFloatingLyricsClickThrough.
+  /// No description provided for @settingsExternalLyricsSection.
   ///
   /// In zh, this message translates to:
-  /// **'触控穿透'**
-  String get settingsFloatingLyricsClickThrough;
+  /// **'车机与状态栏歌词'**
+  String get settingsExternalLyricsSection;
 
-  /// No description provided for @settingsFloatingLyricsClickThroughSubtitle.
+  /// No description provided for @settingsBluetoothLyrics.
   ///
   /// In zh, this message translates to:
-  /// **'开启后，触摸会交给下层游戏；要移动歌词窗，请先关闭此项再拖动。'**
-  String get settingsFloatingLyricsClickThroughSubtitle;
+  /// **'蓝牙歌词'**
+  String get settingsBluetoothLyrics;
 
-  /// No description provided for @settingsFloatingLyricsTransparent.
+  /// No description provided for @settingsBluetoothLyricsSubtitle.
   ///
   /// In zh, this message translates to:
-  /// **'透明背景'**
-  String get settingsFloatingLyricsTransparent;
+  /// **'连接蓝牙音频设备时，标题显示当前歌词行，艺人与专辑显示「歌名 - 艺人」，车机屏幕可逐句显示歌词'**
+  String get settingsBluetoothLyricsSubtitle;
 
-  /// No description provided for @settingsFloatingLyricsTransparentSubtitle.
+  /// No description provided for @bluetoothLyricsOff.
   ///
   /// In zh, this message translates to:
-  /// **'隐藏深色底板，只保留歌词文字。'**
-  String get settingsFloatingLyricsTransparentSubtitle;
+  /// **'关闭'**
+  String get bluetoothLyricsOff;
 
-  /// No description provided for @settingsFloatingLyricsColor.
+  /// No description provided for @bluetoothLyricsCar.
   ///
   /// In zh, this message translates to:
-  /// **'歌词颜色'**
-  String get settingsFloatingLyricsColor;
+  /// **'车载设备'**
+  String get bluetoothLyricsCar;
 
-  /// No description provided for @settingsFloatingLyricsAutoColorSubtitle.
+  /// No description provided for @bluetoothLyricsAll.
   ///
   /// In zh, this message translates to:
-  /// **'自动模式使用白字与轻微阴影；不会读取其他应用的画面。'**
-  String get settingsFloatingLyricsAutoColorSubtitle;
+  /// **'所有设备'**
+  String get bluetoothLyricsAll;
 
-  /// No description provided for @settingsFlymeLyricsUnavailable.
+  /// No description provided for @settingsBluetoothLyricsTranslation.
   ///
   /// In zh, this message translates to:
-  /// **'状态栏歌词仅适用于受支持的魅族 Flyme 设备；悬浮歌词仍可单独使用。'**
-  String get settingsFlymeLyricsUnavailable;
+  /// **'附带译文'**
+  String get settingsBluetoothLyricsTranslation;
 
-  /// No description provided for @settingsFloatingLyricsCustomColor.
+  /// No description provided for @settingsBluetoothLyricsTranslationSubtitle.
   ///
   /// In zh, this message translates to:
-  /// **'自定义歌词颜色'**
-  String get settingsFloatingLyricsCustomColor;
+  /// **'有译文时标题显示为「原文 / 译文」'**
+  String get settingsBluetoothLyricsTranslationSubtitle;
 
-  /// No description provided for @settingsFloatingLyricsFontSize.
+  /// No description provided for @settingsBluetoothPermission.
   ///
   /// In zh, this message translates to:
-  /// **'歌词字号'**
-  String get settingsFloatingLyricsFontSize;
+  /// **'允许识别蓝牙设备'**
+  String get settingsBluetoothPermission;
+
+  /// No description provided for @settingsBluetoothPermissionSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'识别车载设备需要「附近的设备」权限'**
+  String get settingsBluetoothPermissionSubtitle;
+
+  /// No description provided for @settingsBluetoothPermissionGrant.
+  ///
+  /// In zh, this message translates to:
+  /// **'授权'**
+  String get settingsBluetoothPermissionGrant;
+
+  /// No description provided for @settingsBluetoothDevices.
+  ///
+  /// In zh, this message translates to:
+  /// **'已连接的蓝牙设备'**
+  String get settingsBluetoothDevices;
+
+  /// No description provided for @settingsBluetoothDevicesEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前没有连接蓝牙音频设备'**
+  String get settingsBluetoothDevicesEmpty;
+
+  /// No description provided for @bluetoothDeviceUnnamed.
+  ///
+  /// In zh, this message translates to:
+  /// **'未命名设备'**
+  String get bluetoothDeviceUnnamed;
+
+  /// No description provided for @bluetoothDeviceCar.
+  ///
+  /// In zh, this message translates to:
+  /// **'已识别为车载设备，自动显示歌词'**
+  String get bluetoothDeviceCar;
+
+  /// No description provided for @bluetoothDeviceAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'所有设备模式下自动显示歌词'**
+  String get bluetoothDeviceAll;
+
+  /// No description provided for @bluetoothDeviceManual.
+  ///
+  /// In zh, this message translates to:
+  /// **'在此设备上也显示歌词'**
+  String get bluetoothDeviceManual;
+
+  /// No description provided for @settingsFlymeLyrics.
+  ///
+  /// In zh, this message translates to:
+  /// **'Flyme 状态栏歌词'**
+  String get settingsFlymeLyrics;
+
+  /// No description provided for @settingsFlymeLyricsSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放时在魅族 Flyme 的状态栏显示当前歌词行'**
+  String get settingsFlymeLyricsSubtitle;
+
+  /// No description provided for @audioOutputTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机音频设备'**
+  String get audioOutputTitle;
+
+  /// No description provided for @audioOutputSystemDefault.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统默认设备'**
+  String get audioOutputSystemDefault;
+
+  /// No description provided for @audioOutputSelected.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在输出'**
+  String get audioOutputSelected;
+
+  /// No description provided for @audioOutputSystemSwitcher.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择输出设备'**
+  String get audioOutputSystemSwitcher;
+
+  /// No description provided for @audioOutputSystemSwitcherSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开系统输出面板：手机扬声器、蓝牙、有线耳机'**
+  String get audioOutputSystemSwitcherSubtitle;
+
+  /// No description provided for @audioOutputSystemUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'此系统没有可用的输出切换面板'**
+  String get audioOutputSystemUnavailable;
+
+  /// No description provided for @audioOutputWebViewNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前由浏览器内核播放，暂不支持切换，使用系统默认设备'**
+  String get audioOutputWebViewNote;
+
+  /// 设备面板里显示当前实际出声的播放引擎
+  ///
+  /// In zh, this message translates to:
+  /// **'当前播放引擎：{engine}'**
+  String playbackEngineCurrent(String engine);
+
+  /// No description provided for @playbackEngineLocal.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机播放器'**
+  String get playbackEngineLocal;
+
+  /// No description provided for @playbackEngineWebView.
+  ///
+  /// In zh, this message translates to:
+  /// **'WebView（浏览器内核）'**
+  String get playbackEngineWebView;
+
+  /// No description provided for @playbackEngineAndroid.
+  ///
+  /// In zh, this message translates to:
+  /// **'Android 原生播放'**
+  String get playbackEngineAndroid;
+
+  /// No description provided for @backupTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'歌单备份'**
+  String get backupTitle;
+
+  /// No description provided for @backupFooter.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看各帐号的已点赞歌曲和歌单，可勾选其中一部分一键导入当前帐号。'**
+  String get backupFooter;
+
+  /// No description provided for @backupUnsyncedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'同步本机歌单到 Spotify'**
+  String get backupUnsyncedTitle;
+
+  /// No description provided for @backupUnsyncedSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {count} 个歌单只保存在本机，尚未写入帐号音乐库'**
+  String backupUnsyncedSubtitle(int count);
+
+  /// No description provided for @backupEnable.
+  ///
+  /// In zh, this message translates to:
+  /// **'启用歌单备份'**
+  String get backupEnable;
+
+  /// No description provided for @backupEnableSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动备份本机帐号，也可通过独立 WebView 备份其他帐号的收藏歌单'**
+  String get backupEnableSubtitle;
+
+  /// No description provided for @backupAutoCurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动备份本机帐号'**
+  String get backupAutoCurrent;
+
+  /// No description provided for @backupAutoCurrentSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'收藏变动后立即保存，不等定时备份'**
+  String get backupAutoCurrentSubtitle;
+
+  /// No description provided for @backupInterval.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份频率'**
+  String get backupInterval;
+
+  /// No description provided for @backupIntervalSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'最短 20 分钟，避免触发服务端限流'**
+  String get backupIntervalSubtitle;
+
+  /// No description provided for @backupIntervalMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'{minutes} 分钟'**
+  String backupIntervalMinutes(int minutes);
+
+  /// No description provided for @backupIntervalHours.
+  ///
+  /// In zh, this message translates to:
+  /// **'{hours} 小时'**
+  String backupIntervalHours(int hours);
+
+  /// No description provided for @backupIntervalDays.
+  ///
+  /// In zh, this message translates to:
+  /// **'{days} 天'**
+  String backupIntervalDays(int days);
+
+  /// No description provided for @backupAddAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加要同步歌单的帐号'**
+  String get backupAddAccount;
+
+  /// No description provided for @backupAddAccountSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'在独立 WebView 中登录 open.spotify.com，读取其收藏的歌单'**
+  String get backupAddAccountSubtitle;
+
+  /// No description provided for @backupSyncToAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'一键同步已备份的歌单到本帐号'**
+  String get backupSyncToAccount;
+
+  /// No description provided for @backupSyncToAccountSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'把已勾选帐号的已点赞歌曲并入本帐号，歌单同步到本帐号'**
+  String get backupSyncToAccountSubtitle;
+
+  /// No description provided for @backupNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即备份全部帐号'**
+  String get backupNow;
+
+  /// No description provided for @backupNowSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'拉取各帐号最新收藏并保存到本地'**
+  String get backupNowSubtitle;
+
+  /// No description provided for @backupAccountAdded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已备份帐号「{title}」（{liked}，{playlists}）'**
+  String backupAccountAdded(String title, String liked, String playlists);
+
+  /// No description provided for @backupAccountAddFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加备份帐号失败：{error}'**
+  String backupAccountAddFailed(String error);
+
+  /// No description provided for @backupSynced.
+  ///
+  /// In zh, this message translates to:
+  /// **'已同步 {playlists}，并入 {liked}'**
+  String backupSynced(String playlists, String liked);
+
+  /// No description provided for @backupImporting.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在后台导入 {playlists}…'**
+  String backupImporting(String playlists);
+
+  /// No description provided for @backupImported.
+  ///
+  /// In zh, this message translates to:
+  /// **'已导入 {playlists}，并入 {liked}'**
+  String backupImported(String playlists, String liked);
+
+  /// No description provided for @backupSavedAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存全部帐号的收藏歌单'**
+  String get backupSavedAll;
+
+  /// No description provided for @backupSelectedHeader.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存的歌单（已选 {selected} / {total}）'**
+  String backupSelectedHeader(int selected, int total);
+
+  /// No description provided for @backupImportSelected.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入所选歌单（{count}）'**
+  String backupImportSelected(int count);
+
+  /// No description provided for @backupBadgePrevious.
+  ///
+  /// In zh, this message translates to:
+  /// **'以前登录的帐号'**
+  String get backupBadgePrevious;
+
+  /// No description provided for @backupBadgeExternal.
+  ///
+  /// In zh, this message translates to:
+  /// **'外部备份帐号'**
+  String get backupBadgeExternal;
+
+  /// No description provided for @backupAccountTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'{title}（{badge}）'**
+  String backupAccountTitle(String title, String badge);
+
+  /// No description provided for @backupAccountSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存 {liked} · {playlists}'**
+  String backupAccountSubtitle(String liked, String playlists);
+
+  /// No description provided for @backupIncludeInSync.
+  ///
+  /// In zh, this message translates to:
+  /// **'参与一键同步'**
+  String get backupIncludeInSync;
+
+  /// No description provided for @backupRemoveAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除该备份帐号'**
+  String get backupRemoveAccount;
+
+  /// No description provided for @backupExitMultiSelect.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出多选'**
+  String get backupExitMultiSelect;
+
+  /// No description provided for @backupPickTracksImport.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择部分歌曲导入'**
+  String get backupPickTracksImport;
+
+  /// No description provided for @backupPickTracks.
+  ///
+  /// In zh, this message translates to:
+  /// **'多选收藏歌曲'**
+  String get backupPickTracks;
+
+  /// No description provided for @backupDialogImportTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择要导入的歌曲 · {name}'**
+  String backupDialogImportTitle(String name);
+
+  /// No description provided for @backupDialogPickTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择要收藏的歌曲 · {name}'**
+  String backupDialogPickTitle(String name);
+
+  /// No description provided for @backupDeselectAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消全选'**
+  String get backupDeselectAll;
+
+  /// No description provided for @backupSelectedCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已选 {selected} / {total} 首'**
+  String backupSelectedCount(int selected, int total);
+
+  /// No description provided for @backupImportedAsPlaylist.
+  ///
+  /// In zh, this message translates to:
+  /// **'已将所选 {songs} 导入为歌单「{name}」'**
+  String backupImportedAsPlaylist(String songs, String name);
+
+  /// No description provided for @backupImportAsPlaylist.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入为歌单（{count}）'**
+  String backupImportAsPlaylist(int count);
+
+  /// No description provided for @backupImportAsPlaylistShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入为本帐号歌单'**
+  String get backupImportAsPlaylistShort;
+
+  /// No description provided for @backupLikedMerged.
+  ///
+  /// In zh, this message translates to:
+  /// **'已将 {songs} 并入「已点赞的歌曲」（新增 {added} 首）'**
+  String backupLikedMerged(String songs, int added);
+
+  /// No description provided for @backupLikedSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已收藏 {songs}（新增 {added} 首）'**
+  String backupLikedSaved(String songs, int added);
+
+  /// No description provided for @backupMergeLiked.
+  ///
+  /// In zh, this message translates to:
+  /// **'并入已点赞歌曲（{count}）'**
+  String backupMergeLiked(int count);
+
+  /// No description provided for @backupMergeLikedShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'并入已点赞歌曲'**
+  String get backupMergeLikedShort;
+
+  /// No description provided for @backupSaveSelected.
+  ///
+  /// In zh, this message translates to:
+  /// **'收藏所选歌曲（{count}）'**
+  String backupSaveSelected(int count);
+
+  /// No description provided for @backupLoginTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录要备份的 Spotify 帐号'**
+  String get backupLoginTitle;
+
+  /// No description provided for @playlistSyncTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'同步歌单到 Spotify'**
+  String get playlistSyncTitle;
+
+  /// No description provided for @playlistSyncIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'旧版本中收藏、新建或从备份导入的歌单只保存在本机，官方客户端和网页版看不到。勾选后写入当前帐号：他人的歌单加入音乐库，本机歌单在帐号中新建同名歌单。'**
+  String get playlistSyncIntro;
+
+  /// No description provided for @playlistSyncDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'同步完成：{count} 个歌单已写入帐号。'**
+  String playlistSyncDone(int count);
+
+  /// No description provided for @playlistSyncPartial.
+  ///
+  /// In zh, this message translates to:
+  /// **'同步完成：成功 {done} 个，失败 {failed} 个，可重试。'**
+  String playlistSyncPartial(int done, int failed);
+
+  /// No description provided for @playlistSyncAllDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'所有歌单都已同步到 Spotify。'**
+  String get playlistSyncAllDone;
+
+  /// No description provided for @playlistSyncRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在同步，请勿关闭此页面…'**
+  String get playlistSyncRunning;
+
+  /// No description provided for @playlistSyncSelected.
+  ///
+  /// In zh, this message translates to:
+  /// **'已选 {count} 个'**
+  String playlistSyncSelected(int count);
+
+  /// No description provided for @playlistSyncStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'开始同步'**
+  String get playlistSyncStart;
+
+  /// No description provided for @playlistSyncCreate.
+  ///
+  /// In zh, this message translates to:
+  /// **'在帐号中新建歌单（{songs}）'**
+  String playlistSyncCreate(String songs);
+
+  /// No description provided for @playlistSyncAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加到音乐库'**
+  String get playlistSyncAdd;
+
+  /// No description provided for @playlistSyncStateRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在同步…'**
+  String get playlistSyncStateRunning;
+
+  /// No description provided for @playlistSyncStateDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已同步'**
+  String get playlistSyncStateDone;
+
+  /// No description provided for @playlistSyncStateFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'失败：{error}'**
+  String playlistSyncStateFailed(String error);
+
+  /// No description provided for @playlistSyncPromptTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {count} 个歌单未同步到 Spotify'**
+  String playlistSyncPromptTitle(int count);
+
+  /// No description provided for @playlistSyncPromptBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'旧版本中收藏、新建或从备份导入的歌单只保存在本机，官方客户端和网页版看不到。现在收藏 / 取消收藏会同步到帐号，之前遗留的歌单可补同步。\n\n之后也可在「设置 → 存储与备份 → 歌单备份」找到入口。'**
+  String get playlistSyncPromptBody;
+
+  /// No description provided for @playlistSyncPromptLater.
+  ///
+  /// In zh, this message translates to:
+  /// **'以后再说'**
+  String get playlistSyncPromptLater;
+
+  /// No description provided for @playlistSyncPromptGo.
+  ///
+  /// In zh, this message translates to:
+  /// **'去同步'**
+  String get playlistSyncPromptGo;
+
+  /// No description provided for @playerCanvasPlay.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放 Canvas'**
+  String get playerCanvasPlay;
+
+  /// No description provided for @playerCanvasStop.
+  ///
+  /// In zh, this message translates to:
+  /// **'停止 Canvas'**
+  String get playerCanvasStop;
+
+  /// No description provided for @playlistCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 个歌单'**
+  String playlistCount(int count);
+
+  /// No description provided for @likedSongCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 首已点赞歌曲'**
+  String likedSongCount(int count);
+
+  /// No description provided for @authErrorSessionInvalidated.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录已失效，请重新登录'**
+  String get authErrorSessionInvalidated;
+
+  /// No description provided for @authErrorSessionExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录已过期，请重新登录'**
+  String get authErrorSessionExpired;
+
+  /// No description provided for @authErrorNetwork.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法连接到 Spotify，请检查网络或代理'**
+  String get authErrorNetwork;
+
+  /// No description provided for @authErrorFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录失败：{detail}'**
+  String authErrorFailed(String detail);
+
+  /// No description provided for @webLoginSaveSessionFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存 Web 会话失败：{detail}'**
+  String webLoginSaveSessionFailed(String detail);
+
+  /// No description provided for @webLoginSessionRejected.
+  ///
+  /// In zh, this message translates to:
+  /// **'Spotify 拒绝了这次登录（HTTP 401），请重试；反复出现多半是代理或 VPN 出口被拦截。'**
+  String get webLoginSessionRejected;
+
+  /// No description provided for @webLoginTlsIntercepted.
+  ///
+  /// In zh, this message translates to:
+  /// **'TLS 证书验证失败，无法连接 Spotify（{detail}）。若有代理或安全软件在拦截 HTTPS，请为其配置公共证书，或先关闭。'**
+  String webLoginTlsIntercepted(String detail);
+
+  /// No description provided for @webLoginTokenPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'Web token 暂未取到（{detail}），稍后会自动重试'**
+  String webLoginTokenPending(String detail);
+
+  /// No description provided for @webLoginPreparationFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'WebView Cookie 清理失败，请重试'**
+  String get webLoginPreparationFailed;
+
+  /// No description provided for @radioFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法开始歌曲电台，请稍后重试'**
+  String get radioFailed;
+
+  /// No description provided for @startupFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'启动失败：{stage}'**
+  String startupFailed(String stage);
+
+  /// No description provided for @startupTimeout.
+  ///
+  /// In zh, this message translates to:
+  /// **'{stage} 这一步等得太久了。应用还在继续尝试，好了会自动进入。'**
+  String startupTimeout(String stage);
+
+  /// No description provided for @startupCopyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'请复制诊断信息反馈，然后关闭并重新打开应用。'**
+  String get startupCopyHint;
+
+  /// No description provided for @startupCopyDiagnostics.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制诊断信息'**
+  String get startupCopyDiagnostics;
+
+  /// 启动失败 / 超时页的按钮：结束整个进程后重新打开应用（安卓）
+  ///
+  /// In zh, this message translates to:
+  /// **'重新启动'**
+  String get startupRestart;
+
+  /// No description provided for @startupRestartHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'可以先点「重新启动」再试一次；还不行的话，请复制诊断信息反馈。'**
+  String get startupRestartHint;
+
+  /// No description provided for @hyperGlassPresetLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'通用大卡'**
+  String get hyperGlassPresetLarge;
+
+  /// No description provided for @hyperGlassPresetPurple.
+  ///
+  /// In zh, this message translates to:
+  /// **'着色紫'**
+  String get hyperGlassPresetPurple;
+
+  /// No description provided for @hyperGlassPresetBlue.
+  ///
+  /// In zh, this message translates to:
+  /// **'着色蓝'**
+  String get hyperGlassPresetBlue;
+
+  /// No description provided for @hyperGlassPresetBionic.
+  ///
+  /// In zh, this message translates to:
+  /// **'仿生玻璃'**
+  String get hyperGlassPresetBionic;
+
+  /// No description provided for @hyperGlassPreviewHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'{name} · 按住体验折射高光'**
+  String hyperGlassPreviewHint(String name);
+
+  /// No description provided for @libraryErrorNotSignedIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'未登录，无法同步到 Spotify 帐号'**
+  String get libraryErrorNotSignedIn;
+
+  /// No description provided for @libraryErrorRead.
+  ///
+  /// In zh, this message translates to:
+  /// **'读取失败：{detail}'**
+  String libraryErrorRead(String detail);
+
+  /// No description provided for @libraryErrorWrite.
+  ///
+  /// In zh, this message translates to:
+  /// **'同步失败：{detail}'**
+  String libraryErrorWrite(String detail);
+
+  /// No description provided for @libraryErrorBadResponse.
+  ///
+  /// In zh, this message translates to:
+  /// **'Spotify 返回的数据格式异常：{detail}'**
+  String libraryErrorBadResponse(String detail);
+
+  /// No description provided for @libraryErrorPartial.
+  ///
+  /// In zh, this message translates to:
+  /// **'歌单已建好，但写入曲目失败：{detail}'**
+  String libraryErrorPartial(String detail);
+
+  /// No description provided for @libraryErrorSaveToLibrary.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入音乐库失败：{detail}'**
+  String libraryErrorSaveToLibrary(String detail);
+
+  /// No description provided for @libraryErrorCreatePlaylist.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建歌单失败：{detail}'**
+  String libraryErrorCreatePlaylist(String detail);
+
+  /// No description provided for @libraryErrorAddNewToLibrary.
+  ///
+  /// In zh, this message translates to:
+  /// **'歌单已建好，但加入音乐库失败：{detail}'**
+  String libraryErrorAddNewToLibrary(String detail);
+
+  /// No description provided for @backupFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份帐号失败：{detail}'**
+  String backupFailed(String detail);
+
+  /// No description provided for @backupAccountFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'帐号「{title}」备份失败：{detail}'**
+  String backupAccountFailed(String title, String detail);
+
+  /// No description provided for @creditsFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法加载制作人员信息，请重试'**
+  String get creditsFailed;
+
+  /// No description provided for @lyricsShowTranslation.
+  ///
+  /// In zh, this message translates to:
+  /// **'译文'**
+  String get lyricsShowTranslation;
+
+  /// No description provided for @lyricsShowPronunciation.
+  ///
+  /// In zh, this message translates to:
+  /// **'发音'**
+  String get lyricsShowPronunciation;
+
+  /// 歌词辅助按钮（译文 / 发音 / 歌词来源菜单）的提示
+  ///
+  /// In zh, this message translates to:
+  /// **'歌词选项'**
+  String get lyricsOptions;
+
+  /// 歌词菜单里切换本曲歌词来源的入口与列表标题
+  ///
+  /// In zh, this message translates to:
+  /// **'歌词来源'**
+  String get lyricsSource;
+
+  /// 歌词来源：不指定，按设置里的优先级自动选
+  ///
+  /// In zh, this message translates to:
+  /// **'自动'**
+  String get lyricsSourceAuto;
+
+  /// 「自动」选项的说明
+  ///
+  /// In zh, this message translates to:
+  /// **'按设置中的来源优先级'**
+  String get lyricsSourceAutoSubtitle;
+
+  /// 该来源的歌词带逐字时间轴
+  ///
+  /// In zh, this message translates to:
+  /// **'逐字'**
+  String get lyricsSourceSyllable;
+
+  /// 该来源的歌词只有逐行时间轴
+  ///
+  /// In zh, this message translates to:
+  /// **'逐行'**
+  String get lyricsSourceLine;
+
+  /// 该来源只有纯文本歌词
+  ///
+  /// In zh, this message translates to:
+  /// **'不随播放滚动'**
+  String get lyricsSourceUnsynced;
+
+  /// 该来源找不到这首歌的歌词
+  ///
+  /// In zh, this message translates to:
+  /// **'没有这首歌的歌词'**
+  String get lyricsSourceNone;
+
+  /// 试查该来源时网络出错
+  ///
+  /// In zh, this message translates to:
+  /// **'查找失败'**
+  String get lyricsSourceFailed;
+
+  /// 当前显示的歌词来自该来源
+  ///
+  /// In zh, this message translates to:
+  /// **'正在使用'**
+  String get lyricsSourceInUse;
+
+  /// No description provided for @lyricsRichFeatureTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'Apple Music 逐句 / 逐字歌词'**
+  String get lyricsRichFeatureTitle;
+
+  /// No description provided for @lyricsRichFeatureSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'按需开启逐句推进扫光、弹簧上浮、对唱排布、伴唱与多源富歌词；关闭时使用经典歌词'**
+  String get lyricsRichFeatureSubtitle;
+
+  /// No description provided for @lyricsKaraokeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'逐字卡拉 OK 与富动效'**
+  String get lyricsKaraokeTitle;
+
+  /// No description provided for @lyricsKaraokeSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启逐字羽化扫光、弹簧上浮、对唱左右声部与伴唱展开动效；关闭后按逐行模式显示'**
+  String get lyricsKaraokeSubtitle;
+
+  /// No description provided for @lyricsPreferRichTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'优先获取逐字富歌词'**
+  String get lyricsPreferRichTitle;
+
+  /// No description provided for @lyricsPreferRichSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'当首个来源仅返回普通逐行歌词时，自动继续向 AMLL、QQ 音乐、网易云与 LRCLIB 查询逐字歌词并平滑升级'**
+  String get lyricsPreferRichSubtitle;
+
+  /// No description provided for @lyricsAutoPronunciationTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动显示发音与罗马音'**
+  String get lyricsAutoPronunciationTitle;
+
+  /// No description provided for @lyricsAutoPronunciationSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'当歌词包含罗马音、拼音等发音轨时默认显示，并在缺少发音时尝试从 QQ 音乐或网易云补齐'**
+  String get lyricsAutoPronunciationSubtitle;
+
+  /// No description provided for @lyricsAmllMirrorTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'AMLL TTML 镜像地址'**
+  String get lyricsAmllMirrorTitle;
+
+  /// No description provided for @lyricsAmllMirrorHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认：第三方镜像 amll-ttml-db.stevexmh.net，失败时改用 GitHub'**
+  String get lyricsAmllMirrorHint;
+
+  /// No description provided for @lyricsAmllMirrorSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'留空时曲目 ID 发往第三方镜像 amll-ttml-db.stevexmh.net（AMLL 作者在仓库说明中提供，国内更易访问），失败时改用 GitHub 原始仓库；也可填写其他镜像前缀或带 trackId 占位符的模板地址'**
+  String get lyricsAmllMirrorSubtitle;
+
+  /// No description provided for @lyricsAmllMirrorInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入有效的 http:// 或 https:// 地址，留空可恢复默认源'**
+  String get lyricsAmllMirrorInvalid;
+
+  /// No description provided for @lyricsAmllMirrorReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复默认'**
+  String get lyricsAmllMirrorReset;
+
+  /// No description provided for @settingsLyricsCacheTtl.
+  ///
+  /// In zh, this message translates to:
+  /// **'歌词智能缓存期限'**
+  String get settingsLyricsCacheTtl;
+
+  /// No description provided for @settingsLyricsCacheTtlSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认缓存每首歌的歌词，超过设定时间未播放将自动删除'**
+  String get settingsLyricsCacheTtlSubtitle;
+
+  /// No description provided for @settingsLyricsCacheTtlSubtitleWithCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认缓存每首歌的歌词，超时未播放自动删除 · 已缓存 {count} 首'**
+  String settingsLyricsCacheTtlSubtitleWithCount(int count);
+
+  /// No description provided for @settingsLyricsCacheTtlDays.
+  ///
+  /// In zh, this message translates to:
+  /// **'{days} 天'**
+  String settingsLyricsCacheTtlDays(int days);
+
+  /// No description provided for @settingsLyricsCacheTtlNever.
+  ///
+  /// In zh, this message translates to:
+  /// **'永不'**
+  String get settingsLyricsCacheTtlNever;
+
+  /// No description provided for @settingsClearLyricsCacheCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已缓存 {count} 首歌词，清除后将重新获取'**
+  String settingsClearLyricsCacheCount(int count);
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'跳过'**
+  String get onboardingSkip;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'下一步'**
+  String get onboardingNext;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'上一步'**
+  String get onboardingBack;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'开始使用'**
+  String get onboardingStart;
+
+  /// 入门引导的步骤读屏标签
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {current} 步，共 {total} 步'**
+  String onboardingStepLabel(int current, int total);
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'选个顺眼的外观'**
+  String get onboardingAppearanceTitle;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'主题、材质和强调色随时能在设置里换。柔光玻璃是仿 HyperOS 的磨砂玻璃效果，还在测试中。'**
+  String get onboardingAppearanceBody;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'Spotify 畅联功能'**
+  String get onboardingConnectTitle;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'打开后，同一帐号的手机、电脑和音箱都能看到 Flutify，可以互相接力播放、遥控。'**
+  String get onboardingConnectBody;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'本机状态'**
+  String get onboardingConnectStatus;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'已出现在其他设备的设备列表里'**
+  String get onboardingConnectOnline;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'正在加入设备列表，稍等一下'**
+  String get onboardingConnectPending;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时连不上 Spotify，联网后会自动重试'**
+  String get onboardingConnectOffline;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'登录后，本机就会出现在其他设备的设备列表里'**
+  String get onboardingConnectSignedOut;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'已关闭，其他设备看不到本机'**
+  String get onboardingConnectOff;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'播放'**
+  String get onboardingPlaybackTitle;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'每次打开用什么循环方式，列表放完要不要接着放相似的歌，都在这里定。'**
+  String get onboardingPlaybackBody;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'歌词'**
+  String get onboardingLyricsTitle;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'Apple Music 富歌词带逐字扫光和对唱排布，默认关着，想要可以在这里打开。歌词的对齐、字号和来源顺序也能先挑好。'**
+  String get onboardingLyricsBody;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'这台设备上的功能'**
+  String get onboardingDeviceTitle;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'下面这些只在这台设备上有，用不到就直接下一步。'**
+  String get onboardingDeviceBody;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'都设好了'**
+  String get onboardingDoneTitle;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'这些随时都能在设置里改。想再走一遍引导，可以在设置的「启动」里点「入门引导」。'**
+  String get onboardingDoneBody;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'入门引导'**
+  String get settingsOnboarding;
+
+  /// 入门引导 / 设置页入口文案
+  ///
+  /// In zh, this message translates to:
+  /// **'重新走一遍首次使用时的设置引导'**
+  String get settingsOnboardingSubtitle;
 }
 
 class _AppLocalizationsDelegate

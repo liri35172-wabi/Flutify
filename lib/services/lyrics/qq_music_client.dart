@@ -1,12 +1,21 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../../core/rust_core.dart';
+import '../../src/rust/api/backend.dart' as rust;
+import '../auth/auth_constants.dart';
 import '../network/retry_after_cooldown.dart';
+import '../rust_backend_bridge.dart';
 
 class QqMusicSong {
   final int id;
+
+  /// QQ Music songmid (AMLL TTML DB indexes QQ tracks by it); empty string when
+  /// the API doesn't provide one.
+  final String mid;
   final String title;
   final String artists;
   final int durationMs;
@@ -14,6 +23,7 @@ class QqMusicSong {
 
   const QqMusicSong({
     required this.id,
+    this.mid = '',
     required this.title,
     required this.artists,
     this.durationMs = 0,
@@ -47,8 +57,10 @@ class QqMusicSong {
         (interval is! int || interval <= 0 || type is! int || type < 0)) {
       return null;
     }
+    final mid = value['mid'] ?? value['songmid'];
     return QqMusicSong(
       id: id,
+      mid: mid is String ? mid.trim() : '',
       title: title,
       artists: artists,
       durationMs: interval is int ? interval * 1000 : 0,
@@ -60,10 +72,45 @@ class QqMusicSong {
 class QqMusicLyrics {
   final String lrc;
   final String tlyric;
+  final String roma;
+  final String qrcHex;
+  final String transHex;
+  final String romaHex;
 
-  const QqMusicLyrics({this.lrc = '', this.tlyric = ''});
+  /// songmid of the QQ track these lyrics belong to (empty string if unknown).
+  final String mid;
 
-  String encode() => jsonEncode({'lrc': lrc, 'tlyric': tlyric});
+  const QqMusicLyrics({
+    this.lrc = '',
+    this.tlyric = '',
+    this.roma = '',
+    this.qrcHex = '',
+    this.transHex = '',
+    this.romaHex = '',
+    this.mid = '',
+  });
+
+  bool get hasQrc => qrcHex.isNotEmpty;
+
+  QqMusicLyrics withMid(String mid) => QqMusicLyrics(
+    lrc: lrc,
+    tlyric: tlyric,
+    roma: roma,
+    qrcHex: qrcHex,
+    transHex: transHex,
+    romaHex: romaHex,
+    mid: mid,
+  );
+
+  String encode() => jsonEncode({
+    'lrc': lrc,
+    'tlyric': tlyric,
+    if (roma.isNotEmpty) 'roma': roma,
+    if (qrcHex.isNotEmpty) 'qrcHex': qrcHex,
+    if (transHex.isNotEmpty) 'transHex': transHex,
+    if (romaHex.isNotEmpty) 'romaHex': romaHex,
+    if (mid.isNotEmpty) 'mid': mid,
+  });
 
   static QqMusicLyrics? decode(String raw) {
     try {
@@ -71,7 +118,16 @@ class QqMusicLyrics {
       if (json is! Map || json['lrc'] is! String || json['tlyric'] is! String) {
         return null;
       }
-      return QqMusicLyrics(lrc: json['lrc'], tlyric: json['tlyric']);
+      String opt(String key) => json[key] is String ? json[key] as String : '';
+      return QqMusicLyrics(
+        lrc: json['lrc'] as String,
+        tlyric: json['tlyric'] as String,
+        roma: opt('roma'),
+        qrcHex: opt('qrcHex'),
+        transHex: opt('transHex'),
+        romaHex: opt('romaHex'),
+        mid: opt('mid'),
+      );
     } catch (_) {
       return null;
     }
@@ -94,12 +150,14 @@ class QqMusicClient {
   final Duration requestTimeout;
   final DateTime Function() _now;
   final RetryAfterCooldown _rateLimit;
+  final bool useRustBackend;
   DateTime? _blockedUntil;
 
   QqMusicClient(
     this._client, {
     this.requestTimeout = timeout,
     DateTime Function()? now,
+    this.useRustBackend = false,
   }) : _now = now ?? DateTime.now,
        _rateLimit = RetryAfterCooldown(now: now);
 
@@ -133,6 +191,74 @@ class QqMusicClient {
       return const QqMusicResult(null, networkError: true);
     }
     return QqMusicResult(song);
+  }
+
+  static final RegExp _hexOnly = RegExp(r'^[0-9A-Fa-f]+$');
+
+  static bool _looksLikeQrcHex(String raw) {
+    final t = raw.trim();
+    return t.length >= 16 && t.length % 16 == 0 && _hexOnly.hasMatch(t);
+  }
+
+  /// Fetches encrypted QRC word-synced lyrics + translation + romanization; if
+  /// the track has no QRC (empty string), falls back cleanly to [lyric]
+  /// (`crypt: 0` plain Base64 LRC).
+  Future<QqMusicResult<QqMusicLyrics>> lyricRich(
+    int songId, {
+    int songType = 0,
+  }) async {
+    final data =
+        await _rpc('music.musichallSong.PlayLyricInfo', 'GetPlayLyricInfo', {
+          'songId': songId,
+          'type': songType,
+          'crypt': 1,
+          'qrc': 1,
+          'qrc_t': 0,
+          'lrc_t': 0,
+          'trans': 1,
+          'trans_t': 0,
+          'roma': 1,
+          'roma_t': 0,
+        });
+    if (data == null) return const QqMusicResult(null, networkError: true);
+    final rawLyric = data['lyric'];
+    final rawTrans = data['trans'];
+    final rawRoma = data['roma'];
+    if (rawLyric is! String ||
+        (rawTrans != null && rawTrans is! String) ||
+        (rawRoma != null && rawRoma is! String)) {
+      return const QqMusicResult(null, networkError: true);
+    }
+    final lyricStr = rawLyric.trim();
+    final transStr = (rawTrans as String? ?? '').trim();
+    final romaStr = (rawRoma as String? ?? '').trim();
+
+    // No encrypted QRC: fall back cleanly to plain Base64 LRC (crypt: 0)
+    if (lyricStr.isEmpty) {
+      return lyric(songId, songType: songType);
+    }
+
+    if (_looksLikeQrcHex(lyricStr)) {
+      return QqMusicResult(
+        QqMusicLyrics(qrcHex: lyricStr, transHex: transStr, romaHex: romaStr),
+      );
+    }
+
+    // Handle songs or servers that return Base64 LRC directly, so no second
+    // RPC is needed
+    try {
+      String decodeBase64(String value) =>
+          value.isEmpty ? '' : utf8.decode(base64Decode(value));
+      return QqMusicResult(
+        QqMusicLyrics(
+          lrc: decodeBase64(lyricStr),
+          tlyric: decodeBase64(transStr),
+          roma: decodeBase64(romaStr),
+        ),
+      );
+    } catch (_) {
+      return const QqMusicResult(null, networkError: true);
+    }
   }
 
   Future<QqMusicResult<QqMusicLyrics>> lyric(
@@ -205,16 +331,44 @@ class QqMusicClient {
     final abort = Completer<void>();
     try {
       return await (() async {
+        final reqHeaders = <String, String>{
+          'User-Agent': SpotifyAuthConstants.webUserAgent,
+          'Referer': 'https://y.qq.com/',
+          'Accept': 'application/json',
+          if (body != null) 'Content-Type': 'application/json',
+        };
+        if (useRustBackend && RustCore.ready) {
+          final proxy = await RustBackendBridge.proxyForUrl(url.toString());
+          if (proxy != null) {
+            final raw = await rust.rustLyricsHttpRequest(
+              method: method,
+              url: url.toString(),
+              headers: [for (final e in reqHeaders.entries) (e.key, e.value)],
+              body: body != null
+                  ? Uint8List.fromList(utf8.encode(jsonEncode(body)))
+                  : null,
+              proxy: proxy,
+            );
+            final fakeRes = http.Response.bytes(raw.body, raw.status);
+            if (_rateLimit.observe(fakeRes)) return null;
+            if (raw.status == 403) {
+              _blockedUntil = _now().add(const Duration(minutes: 1));
+            }
+            if (raw.status != 200) return null;
+            if (raw.body.length > maxResponseBytes) return null;
+            final json = jsonDecode(utf8.decode(raw.body));
+            if (json is Map && json['code'] is num && json['code'] != 0) {
+              _blockedUntil = _now().add(const Duration(minutes: 1));
+            }
+            if (json is! Map || json['code'] != 0) return null;
+            return json;
+          }
+        }
         final request =
             http.AbortableRequest(method, url, abortTrigger: abort.future)
               ..followRedirects = false
-              ..headers.addAll({
-                'User-Agent': 'Mozilla/5.0 Flutify (lyrics translation)',
-                'Referer': 'https://y.qq.com/',
-                'Accept': 'application/json',
-              });
+              ..headers.addAll(reqHeaders);
         if (body != null) {
-          request.headers['Content-Type'] = 'application/json';
           request.body = jsonEncode(body);
         }
         final response = await _client.send(request);

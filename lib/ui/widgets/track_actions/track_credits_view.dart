@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:provider/provider.dart';
 
 import '../../../l10n/l10n.dart';
@@ -9,17 +8,24 @@ import '../../../models/track_credits.dart';
 import '../../../services/spotify_api_service.dart';
 import '../../navigation/app_routes.dart';
 import '../../shell/shell_breakpoints.dart';
+import '../app_button.dart';
+import '../app_modal.dart';
+import '../cover_image.dart';
+import '../flutify_progress.dart';
 
-import 'package:flutify_app/ui/widgets/control_tooltip.dart';
-
-/// 「查看制作人员」：按角色分组列出参与者（表演者、作曲和作词、制作兼工程…）与版权来源。
+/// `查看制作人员` (show credits): lists contributors grouped by role
+/// (performers, composition and lyrics, production and engineering...) along
+/// with the copyright sources.
 ///
-/// 桌面端为居中的大圆角对话框，移动端为底部面板，内容相同。
-/// 在 Spotify 上有艺人页的参与者可点击进入艺人页（先关闭弹窗）。
+/// A centered dialog with large rounded corners on desktop, a bottom sheet on
+/// mobile, with the same content.
+/// Contributors who have a Spotify artist page can be tapped to open it
+/// (closing the dialog first).
 class TrackCreditsView extends StatefulWidget {
   final SpotifyTrack track;
 
-  /// 打开弹窗前的页面 context，用于关闭弹窗后导航到艺人页。
+  /// The page context from before the dialog opened, used to navigate to the
+  /// artist page after the dialog closes.
   final BuildContext hostContext;
 
   const TrackCreditsView({
@@ -31,13 +37,10 @@ class TrackCreditsView extends StatefulWidget {
   static Future<void> show(BuildContext context, SpotifyTrack track) {
     final view = TrackCreditsView(track: track, hostContext: context);
     if (ShellBreakpoints.isDesktop(MediaQuery.sizeOf(context).width)) {
-      return showDialog(
+      return showAppDialog(
         context: context,
-        builder: (_) => Dialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(28),
-          ),
-          clipBehavior: Clip.antiAlias,
+        builder: (_) => AppDialog(
+          borderRadius: BorderRadius.circular(28),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480, maxHeight: 640),
             child: view,
@@ -45,7 +48,7 @@ class TrackCreditsView extends StatefulWidget {
         ),
       );
     }
-    return showModalBottomSheet(
+    return showAppBottomSheet(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
@@ -65,20 +68,64 @@ class TrackCreditsView extends StatefulWidget {
 
 class _TrackCreditsViewState extends State<TrackCreditsView> {
   late Future<TrackCredits> _future = _load();
+  final Map<String, String> _avatars = {};
+  bool _avatarsRequested = false;
 
-  Future<TrackCredits> _load() =>
-      context.read<SpotifyApiService>().getTrackCredits(widget.track.id);
+  @override
+  void initState() {
+    super.initState();
+    for (final artist in widget.track.artists) {
+      if (artist.id.isNotEmpty && artist.avatarUrl.isNotEmpty) {
+        _avatars[artist.id] = artist.avatarUrl;
+      }
+    }
+  }
 
-  void _retry() => setState(() => _future = _load());
+  Future<TrackCredits> _load() async {
+    final credits = await context.read<SpotifyApiService>().getTrackCredits(
+      widget.track.id,
+    );
+    _fetchMissingAvatars(credits);
+    return credits;
+  }
+
+  void _fetchMissingAvatars(TrackCredits credits) {
+    if (_avatarsRequested) return;
+    _avatarsRequested = true;
+    final ids = <String>{
+      for (final group in credits.groups)
+        for (final person in group.people)
+          if (person.hasArtistPage && !_avatars.containsKey(person.artistId))
+            person.artistId,
+    };
+    if (ids.isEmpty || !mounted) return;
+    final api = context.read<SpotifyApiService>();
+    Future.wait(
+      ids.map((id) async {
+        try {
+          final artist = await api.getArtist(id);
+          if (artist.avatarUrl.isNotEmpty && mounted) {
+            setState(() => _avatars[id] = artist.avatarUrl);
+          }
+        } catch (_) {}
+      }),
+    );
+  }
+
+  void _retry() => setState(() {
+    _avatarsRequested = false;
+    _future = _load();
+  });
 
   void _openArtist(CreditPerson person) {
     Navigator.of(context).pop();
     final host = widget.hostContext;
-    if (host.mounted)
+    if (host.mounted) {
       AppRoutes.openArtist(
         host,
         SpotifyArtist(id: person.artistId, name: person.name),
       );
+    }
   }
 
   @override
@@ -102,7 +149,7 @@ class _TrackCreditsViewState extends State<TrackCreditsView> {
                     Text(
                       l10n.creditsTitle,
                       style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                         letterSpacing: -0.4,
                       ),
                     ),
@@ -118,15 +165,10 @@ class _TrackCreditsViewState extends State<TrackCreditsView> {
                   ],
                 ),
               ),
-              ControlTooltip(
-                message: MaterialLocalizations.of(context).closeButtonTooltip,
-                placement: ControlTooltipPlacement.below,
-                hitboxSize: 40,
-                child: IconButton(
-                  icon: const Icon(Icons.close_rounded),
-
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
+              IconButton(
+                icon: const Icon(Icons.close_rounded),
+                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                onPressed: () => Navigator.of(context).pop(),
               ),
             ],
           ),
@@ -138,13 +180,13 @@ class _TrackCreditsViewState extends State<TrackCreditsView> {
               if (snapshot.connectionState != ConnectionState.done) {
                 return const Padding(
                   padding: EdgeInsets.symmetric(vertical: 48),
-                  child: Center(child: M3ELoadingIndicator()),
+                  child: Center(child: FlutifyLoadingIndicator()),
                 );
               }
               if (snapshot.hasError) {
                 return _Message(
-                  text: snapshot.error.toString(),
-                  action: TextButton(
+                  text: l10n.creditsFailed,
+                  action: AppButton.text(
                     onPressed: _retry,
                     child: Text(l10n.commonRetry),
                   ),
@@ -161,6 +203,9 @@ class _TrackCreditsViewState extends State<TrackCreditsView> {
                     for (final person in group.people)
                       _PersonRow(
                         person: person,
+                        avatarUrl: person.hasArtistPage
+                            ? _avatars[person.artistId]
+                            : null,
                         onTap: person.hasArtistPage
                             ? () => _openArtist(person)
                             : null,
@@ -193,7 +238,7 @@ class _TrackCreditsViewState extends State<TrackCreditsView> {
   }
 }
 
-/// 分组标题：强调色、粗体小标题。
+/// Group heading: a small bold heading in the accent color.
 class _SectionTitle extends StatelessWidget {
   final String text;
 
@@ -208,25 +253,28 @@ class _SectionTitle extends StatelessWidget {
         text,
         style: theme.textTheme.titleSmall?.copyWith(
           color: theme.colorScheme.primary,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
   }
 }
 
-/// 一位参与者：首字母圆章 + 姓名 + 角色；有艺人页时整行可点、右侧带箭头。
+/// One contributor: initial badge + name + roles; when there is an artist
+/// page, the whole row is tappable with an arrow on the right.
 class _PersonRow extends StatelessWidget {
   final CreditPerson person;
+  final String? avatarUrl;
   final VoidCallback? onTap;
 
-  const _PersonRow({required this.person, this.onTap});
+  const _PersonRow({required this.person, this.avatarUrl, this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final initial = person.name.characters.first.toUpperCase();
+    final url = avatarUrl;
 
     return Material(
       type: MaterialType.transparency,
@@ -240,15 +288,23 @@ class _PersonRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: colorScheme.secondaryContainer,
-                foregroundColor: colorScheme.onSecondaryContainer,
-                child: Text(
-                  initial,
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+              if (url != null && url.isNotEmpty)
+                CoverImage(
+                  url: url,
+                  size: 40,
+                  circular: true,
+                  placeholderIcon: Icons.person_rounded,
+                )
+              else
+                CircleAvatar(
+                  radius: 20,
+                  backgroundColor: colorScheme.secondaryContainer,
+                  foregroundColor: colorScheme.onSecondaryContainer,
+                  child: Text(
+                    initial,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
                 ),
-              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -287,7 +343,8 @@ class _PersonRow extends StatelessWidget {
   }
 }
 
-/// 加载失败 / 无数据时的居中说明（可带操作按钮）。
+/// Centered message for load failure / no data (optionally with an action
+/// button).
 class _Message extends StatelessWidget {
   final String text;
   final Widget? action;

@@ -1,20 +1,24 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../protocol/progressive_download.dart';
 
-/// 一首 DRM 曲目的可播放内容（协议下载的加密 fMP4 + 本地化 HLS 清单 + 密钥反代）。
+/// Playable content for a DRM track (encrypted fMP4 downloaded via the
+/// protocol + a localized HLS manifest + a key reverse proxy).
 ///
-/// 由 EME 引擎（WebView2 + Widevine）播放，just_audio 无法解这种文件。
+/// Played by the EME engine (WebView2 + Widevine); just_audio cannot decode
+/// such files.
 class EmeTrackContent {
-  /// 加密 fMP4 的本地路径。
+  /// Local path of the encrypted fMP4.
   final String m4aPath;
 
-  /// sneaktables policy=1 原始 HLS 清单（含 EXT-X-KEY/MAP/BYTERANGE）。
+  /// Raw sneaktables policy=1 HLS manifest (with EXT-X-KEY/MAP/BYTERANGE).
   final String m3u8;
 
-  /// 该文件的 file_id（hex）。macOS FairPlay 的 FPS content ID 就是它（见 fairplay.dart）。
+  /// The file's file_id (hex). It is also the FPS content ID for macOS
+  /// FairPlay (see fairplay.dart).
   final String fileIdHex;
 
   const EmeTrackContent({
@@ -24,27 +28,37 @@ class EmeTrackContent {
   });
 }
 
-/// EME 播放的运行期错误（license 换取失败 / HLS.js 致命错误 / Widevine 不可用等）。
+/// A runtime error during EME playback (license exchange failed / fatal
+/// HLS.js error / Widevine unavailable, etc.).
 ///
-/// 与加载失败不同，这类错误在音源就位后才暴露，经 [AudioEngine.emeErrors]
-/// 冒泡给 PlaybackProvider，转成用户可见的提示（不再静默停在 0:00）。
+/// Unlike load failures, these errors only surface after the source is in
+/// place. They bubble up to PlaybackProvider through [AudioEngine.emeErrors]
+/// and become a user-visible message (instead of silently sitting at 0:00).
 class EmePlaybackException implements Exception {
-  /// 错误细节（HLS.js details / license 失败原因），主要用于排查与归类。
+  /// Error details (HLS.js details / license failure reason), mainly for
+  /// troubleshooting and classification.
   final String message;
 
-  /// 设备缺 Widevine / CDM：解密无从谈起，重试无意义。
+  /// The device lacks Widevine / a CDM: decryption is impossible and retrying
+  /// is pointless.
   final bool isWidevineMissing;
 
-  /// 缺少 Web 登录态，或依赖 Web token 的认证端点明确返回 401：建议重新登录。
+  /// Web sign-in state is missing, or an auth endpoint that relies on the Web
+  /// token explicitly returned 401: suggest signing in again.
   final bool webSignInSuggested;
 
-  /// 原始错误，仅用于日志排查。
+  /// Spotify rate-limited the DRM license request (HTTP 429). Nothing is
+  /// wrong with the track or the connection; trying again later works.
+  final bool licenseThrottled;
+
+  /// The original error, for log troubleshooting only.
   final Object? cause;
 
   const EmePlaybackException(
     this.message, {
     this.isWidevineMissing = false,
     this.webSignInSuggested = false,
+    this.licenseThrottled = false,
     this.cause,
   });
 
@@ -52,41 +66,65 @@ class EmePlaybackException implements Exception {
   String toString() => message;
 }
 
-/// 统一音频引擎抽象：PlaybackProvider 只依赖它，不关心底层是 just_audio 还是 EME。
+/// The playback engine actually producing sound (shown in the UI; decides
+/// whether the local output device can be switched).
+enum PlaybackEngineKind {
+  /// just_audio local player (libmpv on Windows / Linux; local files,
+  /// podcasts, non-DRM streams).
+  localPlayer,
+
+  /// WebView2 / Chrome EME playback (sound comes from the browser engine).
+  webView,
+
+  /// Native Android Media3 / MediaDrm playback.
+  androidDrm,
+}
+
+/// The engine currently producing sound; null if nothing has played yet.
+/// Each engine updates it when its source is in place.
+final ValueNotifier<PlaybackEngineKind?> activePlaybackEngine = ValueNotifier(
+  null,
+);
+
+/// Unified audio engine abstraction: PlaybackProvider depends only on this
+/// and does not care whether just_audio or EME is underneath.
 ///
-/// 流与方法对齐 just_audio 的语义（PlayerState / ProcessingState 复用 just_audio 的类型），
-/// 便于测试用 Fake 实现、也便于在两种引擎间切换。
+/// Streams and methods follow just_audio's semantics (PlayerState /
+/// ProcessingState reuse just_audio's types), which makes fake
+/// implementations easy in tests and switching between the two engines easy.
 abstract class AudioEngine {
   Stream<Duration> get positionStream;
   Stream<Duration?> get durationStream;
   Stream<PlayerState> get playerStateStream;
 
-  /// EME 运行期错误流（license 换取失败 / HLS 致命错误 / Widevine 不可用）。
-  /// 仅 EME 引擎产生事件；本地（just_audio）引擎保持空流。
+  /// Stream of EME runtime errors (license exchange failed / fatal HLS error
+  /// / Widevine unavailable). Only the EME engine emits events; the local
+  /// (just_audio) engine keeps an empty stream.
   Stream<EmePlaybackException> get emeErrors;
 
   Duration get position;
   Duration? get duration;
   bool get isPlaying;
 
-  /// 是否已加载音源。
+  /// Whether a source has been loaded.
   bool get hasSource;
 
-  /// 播放本地已解密音频文件（OGG/MP3 等）。
+  /// Plays a local, already decrypted audio file (OGG/MP3, etc.).
   Future<void> playFile(
     String path, {
     Duration? initialPosition,
     bool autoplay = true,
   });
 
-  /// 边下边播（仍在下载的曲目）。
+  /// Streams while downloading (a track that is still downloading).
   Future<void> playStream(
     ProgressiveAudio audio, {
     Duration? initialPosition,
     bool autoplay = true,
   });
 
-  /// 播放 DRM 曲目（EME / Widevine）。默认不支持（仅 EME 引擎实现）。
+  /// Plays a DRM track (EME / Widevine). Unsupported by default (only the
+  /// EME engine implements it).
   Future<void> playEme(
     EmeTrackContent content, {
     Duration? initialPosition,
@@ -102,4 +140,11 @@ abstract class AudioEngine {
   Future<void> stop();
 
   void dispose();
+}
+
+/// Optional capability: actively syncs the current playback position to the
+/// underlying engine (e.g. after WebView2 EME is throttled in the
+/// background).
+abstract interface class PositionSyncable {
+  Future<void> syncPosition();
 }

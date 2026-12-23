@@ -1,30 +1,46 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../core/theme/flutify_tokens.dart';
 import '../../../../l10n/l10n.dart';
 import '../../../../models/playback_context.dart';
 import '../../../../models/track.dart';
 import '../../../../providers/playback_provider.dart';
-import '../../auth/login_screen.dart';
+import '../../../../theme/flutify_tokens.dart';
 import '../../../widgets/empty_state.dart';
 import '../../../widgets/player_controls.dart';
 import '../../../widgets/skeleton.dart';
+import '../../auth/login_screen.dart';
 
-import 'package:flutify_app/ui/widgets/control_tooltip.dart';
-// 歌单 / 专辑 / 艺人详情页共用的操作行组件（头部见 collection_hero.dart）。
+// Action row components shared by the playlist / album / artist detail pages
+// (for the header, see collection_hero.dart).
 
-/// 详情页大号播放按钮：
-/// 正在播放该上下文 → 暂停；该上下文已暂停 → 继续；否则从头播放整个上下文。
+/// Large play button on detail pages:
+/// this context is playing -> pause; this context is paused -> resume;
+/// otherwise play the whole context from the start.
+/// When the page takes over playback ([onPlay]) and is waiting for the
+/// playlist to refresh ([loading]), shows a spinner.
 ///
-/// 与 Spotify 一致，深浅色主题下都是强调色底 + 自动黑 / 白图标（浅色主题的 primary 是加深色，不用它）。
+/// As in Spotify, in both dark and light themes it uses an accent background
+/// with an automatic black / white icon (the light theme's primary is the
+/// darkened variant, so it is not used).
 class ContextPlayButton extends StatelessWidget {
   final List<SpotifyTrack> tracks;
   final PlaybackContext playbackContext;
   final double size;
 
-  /// 吸顶标题栏里的小号按钮不需要投影。
+  /// The small button in the pinned title bar needs no shadow.
   final bool elevated;
+
+  /// When non-null, "play from the start" calls this instead (pause /
+  /// resume are unchanged), letting the page decide what to play: when the
+  /// playlist page's saved sort does not have all tracks yet, it waits for
+  /// them to finish fetching, then plays the full list.
+  final VoidCallback? onPlay;
+
+  /// Play was tapped and is waiting for the playlist refresh: the icon
+  /// becomes a spinner and tapping again does not start a second playback
+  /// (what is playing can still be paused / resumed).
+  final bool loading;
 
   const ContextPlayButton({
     super.key,
@@ -32,16 +48,22 @@ class ContextPlayButton extends StatelessWidget {
     required this.playbackContext,
     this.size = 56,
     this.elevated = true,
+    this.onPlay,
+    this.loading = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final uri = playbackContext.uri;
     final tokens = context.tokens;
+    final hyper = tokens.hyperMaterial;
+    final scheme = Theme.of(context).colorScheme;
     final (isPlayingThis, isThisContext) = context
         .select<PlaybackProvider, (bool, bool)>(
           (p) => (p.isPlayingContext(uri), p.playbackContext.uri == uri),
         );
+    final waiting = loading && !isPlayingThis && !isThisContext;
+    final iconColor = hyper ? scheme.onPrimary : tokens.onAccent;
 
     return Container(
       width: size,
@@ -49,7 +71,7 @@ class ContextPlayButton extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         boxShadow: [
-          if (elevated)
+          if (elevated && !hyper)
             BoxShadow(
               color: Colors.black.withAlpha(70),
               blurRadius: 16,
@@ -58,7 +80,7 @@ class ContextPlayButton extends StatelessWidget {
         ],
       ),
       child: Material(
-        color: tokens.accent,
+        color: hyper ? scheme.primary : tokens.accent,
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
@@ -71,31 +93,68 @@ class ContextPlayButton extends StatelessWidget {
                   final playback = context.read<PlaybackProvider>();
                   if (isPlayingThis || isThisContext) {
                     playback.togglePlayPause();
+                  } else if (waiting) {
+                    return;
+                  } else if (onPlay != null) {
+                    onPlay!();
                   } else {
                     playback.playContext(tracks, playbackContext);
                   }
                 },
-          child: Icon(
-            isPlayingThis ? Icons.pause_rounded : Icons.play_arrow_rounded,
-            color: tokens.onAccent,
-            size: size * 0.6,
-          ),
+          child: waiting
+              ? Center(
+                  child: SizedBox.square(
+                    dimension: size * 0.4,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: iconColor,
+                    ),
+                  ),
+                )
+              : Icon(
+                  isPlayingThis
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
+                  color: iconColor,
+                  size: size * 0.6,
+                ),
         ),
       ),
     );
   }
 }
 
-/// 操作行。
-/// - 宽（≥ 600，桌面端）：大播放键 → 随机 → 自定义按钮（收藏 / 更多），全部靠左；
-/// - 窄（手机）：自定义按钮靠左，随机 + 大播放键靠右。
-class CollectionActionRow extends StatelessWidget {
+/// Action row.
+/// - Wide (>= 600, desktop): large play button -> shuffle -> custom buttons
+///   (save / more) on the left, tools on the right;
+/// - Narrow (phone): custom buttons on the left, shuffle + large play button
+///   on the right; tools sit in the gap in the middle of the button row, and
+///   when expanded (typing an in-playlist search, see [trailingExpanded])
+///   they take a whole row of their own.
+class CollectionActionRow extends StatefulWidget {
   final List<Widget> leading;
   final List<SpotifyTrack> tracks;
   final PlaybackContext playbackContext;
 
-  /// 靠右的工具（歌单页的搜索 / 排序）；可被压缩，空间不够时自身省略。
+  /// Tools (search / sort on the playlist page); compressible, eliding
+  /// themselves when space runs short.
   final Widget? trailing;
+
+  /// In the narrow layout the tools are expanded (typing an in-playlist
+  /// search): they take a whole row of their own; otherwise they sit on the
+  /// left of the button row.
+  final bool trailingExpanded;
+
+  /// Button right after the large play button (the discovery feed entry in
+  /// the desktop layout, matching the official desktop position); hidden in
+  /// the narrow layout.
+  final Widget? afterPlay;
+
+  /// Passed to the large play button's [ContextPlayButton.onPlay].
+  final VoidCallback? onPlay;
+
+  /// Passed to the large play button's [ContextPlayButton.loading].
+  final bool playLoading;
 
   const CollectionActionRow({
     super.key,
@@ -103,7 +162,21 @@ class CollectionActionRow extends StatelessWidget {
     required this.tracks,
     required this.playbackContext,
     this.trailing,
+    this.afterPlay,
+    this.trailingExpanded = false,
+    this.onPlay,
+    this.playLoading = false,
   });
+
+  @override
+  State<CollectionActionRow> createState() => _CollectionActionRowState();
+}
+
+class _CollectionActionRowState extends State<CollectionActionRow> {
+  /// The tools hang under a fixed key: when they change slot (button row <->
+  /// own row, crossing the 600 breakpoint) their State is preserved (the
+  /// input's text / focus / expanded state).
+  final _trailingKey = GlobalKey();
 
   @override
   Widget build(BuildContext context) {
@@ -113,10 +186,16 @@ class CollectionActionRow extends StatelessWidget {
       inactiveColor: colorScheme.onSurfaceVariant,
     );
     final play = ContextPlayButton(
-      tracks: tracks,
-      playbackContext: playbackContext,
+      tracks: widget.tracks,
+      playbackContext: widget.playbackContext,
+      onPlay: widget.onPlay,
+      loading: widget.playLoading,
     );
-    final trailing = this.trailing;
+    final trailing = widget.trailing == null
+        ? null
+        : KeyedSubtree(key: _trailingKey, child: widget.trailing!);
+    final afterPlay = widget.afterPlay;
+    final leading = widget.leading;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -124,20 +203,48 @@ class CollectionActionRow extends StatelessWidget {
           return Row(
             children: [
               play,
+              if (afterPlay != null) ...[const SizedBox(width: 14), afterPlay],
               const SizedBox(width: 20),
               shuffle,
               const SizedBox(width: 4),
               ...leading,
               const SizedBox(width: 16),
-              // 占满剩余宽度并靠右：工具内部的输入框需要有界宽度
+              // Fill the remaining width and align right: the input inside
+              // the tools needs a bounded width
               Expanded(
                 child: Align(alignment: Alignment.centerRight, child: trailing),
               ),
             ],
           );
         }
-        // 窄（手机竖屏）：按钮一行，工具（搜索 / 排序）单独一行铺满宽度——
-        // 挤在同一行时输入框只剩几十像素（前缀 / 后缀图标都不够放），手指点不进去
+        // Narrow (phone portrait): the collapsed tools (search icon + sort
+        // button) share a row with the custom buttons, shuffle, and play
+        // button, placed in the gap between the buttons and vertically
+        // centered with the play button
+        if (trailing == null || !widget.trailingExpanded) {
+          return Row(
+            children: [
+              ...leading,
+              if (trailing != null)
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: trailing,
+                  ),
+                )
+              else
+                const Spacer(),
+              const SizedBox(width: 8),
+              shuffle,
+              const SizedBox(width: 8),
+              play,
+            ],
+          );
+        }
+        // Tools expanded (typing an in-playlist search): the input takes its
+        // own full-width row. Squeezed into the button row it would get only
+        // a few dozen pixels (not even room for the prefix / suffix icons)
+        // and be impossible to tap into
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -150,10 +257,8 @@ class CollectionActionRow extends StatelessWidget {
                 play,
               ],
             ),
-            if (trailing != null) ...[
-              const SizedBox(height: 8),
-              Align(alignment: Alignment.centerLeft, child: trailing),
-            ],
+            const SizedBox(height: 8),
+            Align(alignment: Alignment.centerLeft, child: trailing),
           ],
         );
       },
@@ -161,7 +266,7 @@ class CollectionActionRow extends StatelessWidget {
   }
 }
 
-/// 收藏按钮（歌单 / 专辑 / 播客通用的描边爱心）。
+/// Save button (the outlined heart shared by playlists / albums / podcasts).
 class SaveToggleButton extends StatelessWidget {
   final bool saved;
   final VoidCallback onPressed;
@@ -175,31 +280,28 @@ class SaveToggleButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final primary = Theme.of(context).colorScheme.primary;
-    return ControlTooltip(
-      message: saved ? context.l10n.libraryRemove : context.l10n.libraryAdd,
-      placement: ControlTooltipPlacement.above,
-      hitboxSize: 32,
-      child: IconButton(
-        icon: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 200),
-          transitionBuilder: (child, anim) =>
-              ScaleTransition(scale: anim, child: child),
-          child: Icon(
-            saved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-            key: ValueKey(saved),
-            size: 28,
-            color: saved ? primary : null,
-          ),
+    return IconButton(
+      tooltip: saved ? context.l10n.libraryRemove : context.l10n.libraryAdd,
+      icon: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 200),
+        transitionBuilder: (child, anim) =>
+            ScaleTransition(scale: anim, child: child),
+        child: Icon(
+          saved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+          key: ValueKey(saved),
+          size: 28,
+          color: saved ? primary : null,
         ),
-        onPressed: onPressed,
       ),
+      onPressed: onPressed,
     );
   }
 }
 
-/// 列表为空 / 加载中的占位（Sliver）。
+/// Placeholder for an empty / loading list (Sliver).
 ///
-/// 加载中显示与 TrackTile 等高的骨架行，加载完成时列表不会跳动。
+/// While loading it shows skeleton rows as tall as a TrackTile, so the list
+/// does not jump when loading completes.
 class CollectionPlaceholder extends StatelessWidget {
   final bool loading;
   final String message;
@@ -241,9 +343,11 @@ class CollectionPlaceholder extends StatelessWidget {
   }
 }
 
-/// 详情页拿不到数据时的占位（Sliver）：
-/// - 未登录：说明需要登录，按钮打开登录页，登录成功后调用 [onRetry] 重新加载；
-/// - 其他失败：说明检查网络，按钮直接 [onRetry]。
+/// Placeholder when a detail page cannot get data (Sliver):
+/// - Not signed in: explains that sign-in is needed; the button opens the
+///   sign-in page and calls [onRetry] to reload after a successful sign-in;
+/// - Other failures: suggests checking the network; the button calls
+///   [onRetry] directly.
 class CollectionErrorPlaceholder extends StatelessWidget {
   final bool signedOut;
   final VoidCallback onRetry;
@@ -263,7 +367,7 @@ class CollectionErrorPlaceholder extends StatelessWidget {
         icon: Icons.lock_outline_rounded,
         actionLabel: l10n.shellSignIn,
         onAction: () async {
-          if (await LoginScreen.open(context)) onRetry();
+          if (await LoginScreen.open(context) && context.mounted) onRetry();
         },
       );
     }

@@ -1,26 +1,37 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
-/// 统一的封面/头像图片组件。
+/// Shared image widget for covers / avatars.
 ///
-/// 性能要点：按实际显示尺寸 × 设备像素比设置 memCacheWidth，
-/// 让 44dp 的缩略图不再解码整张 600px 原图，显著降低内存与解码耗时。
+/// Performance: sets memCacheWidth to the actual display size x device pixel
+/// ratio, so a 44dp thumbnail no longer decodes the full 600px original,
+/// noticeably cutting memory use and decode time.
 class CoverImage extends StatelessWidget {
   final String url;
 
-  /// 显示边长（dp）。为空时通过 LayoutBuilder 取父约束宽度。
+  /// Display side length (dp). When null, the parent's width constraint is
+  /// taken via LayoutBuilder.
   final double? size;
+
+  /// Reference side length (dp) for the decode cache. Pin it while a cover
+  /// animates its scale (flights, lyrics thumbnail switches) so changing layout
+  /// sizes don't trigger repeated decodes; large covers (>= 240dp) keep the
+  /// original resolution.
+  final double? cacheSize;
   final BorderRadius? borderRadius;
   final bool circular;
   final IconData placeholderIcon;
+  final FilterQuality? filterQuality;
 
   const CoverImage({
     super.key,
     required this.url,
     this.size,
+    this.cacheSize,
     this.borderRadius,
     this.circular = false,
     this.placeholderIcon = Icons.music_note_rounded,
+    this.filterQuality,
   });
 
   @override
@@ -56,16 +67,31 @@ class CoverImage extends StatelessWidget {
 
     if (url.isEmpty) return placeholder;
 
-    // 淡入由 Ticker 驱动。封面所在子树被 TickerMode 暂停时（例如歌词视图里的小封面），
-    // 淡入动画停在透明、旧图又立刻移除，换歌后就只剩深色占位。暂停时直接显示新图。
+    // The fade-in is driven by a Ticker. When the cover's subtree is paused by
+    // TickerMode (e.g. the small cover in the lyrics view), the fade-in stops
+    // at transparent while the old image is removed immediately, leaving only
+    // the dark placeholder after a track change. Show the new image directly
+    // while paused.
     final fadeIn = TickerMode.valuesOf(context).enabled
         ? const Duration(milliseconds: 150)
         : Duration.zero;
 
+    // CachedNetworkImage defaults to FilterQuality.low (single bilinear
+    // sampling without mipmaps): large covers (e.g. the expanded player screen
+    // scaling a 640px original to 1000+ physical pixels) look noticeably
+    // blurry, so use bicubic sampling. Thumbnails and shrinking animations use
+    // medium with hardware mipmaps to avoid jaggies and blur.
+    final effectiveQuality =
+        filterQuality ??
+        ((logicalWidth == null || logicalWidth >= 160)
+            ? FilterQuality.high
+            : FilterQuality.medium);
+
     return CachedNetworkImage(
       imageUrl: url,
       fit: BoxFit.cover,
-      memCacheWidth: _cacheWidth(context, logicalWidth),
+      filterQuality: effectiveQuality,
+      memCacheWidth: _cacheWidth(context, cacheSize ?? logicalWidth),
       fadeInDuration: fadeIn,
       fadeOutDuration: Duration.zero,
       placeholder: (_, _) =>
@@ -74,10 +100,14 @@ class CoverImage extends StatelessWidget {
     );
   }
 
-  /// 只限制宽度以保持宽高比；乘 1.5 余量，保证非正方形图片在 BoxFit.cover
-  /// 裁切后依旧清晰。结果按 64px 取整，减少同一张图的缓存变体数量。
+  /// Small thumbnails decode at 1.5x display pixels rounded to 64px; large
+  /// covers (>= 240dp) decode the original directly (e.g. Spotify's 640px),
+  /// keeping all the detail and letting the album page, cover flights and the
+  /// player screen hit the same memory cache without decoding again.
   int? _cacheWidth(BuildContext context, double? logicalWidth) {
-    if (logicalWidth == null || logicalWidth <= 0) return null;
+    if (logicalWidth == null || logicalWidth <= 0 || logicalWidth >= 240) {
+      return null;
+    }
     final px = logicalWidth * MediaQuery.devicePixelRatioOf(context) * 1.5;
     return ((px / 64).ceil() * 64);
   }

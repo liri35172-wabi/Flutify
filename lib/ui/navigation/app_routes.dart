@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../models/album.dart';
@@ -6,39 +7,61 @@ import '../../models/category.dart';
 import '../../models/home_feed.dart';
 import '../../models/playlist.dart';
 import '../../models/track.dart';
+import '../../models/watch_feed.dart';
 import '../screens/detail/album_detail_screen.dart';
-import '../screens/detail/artist_detail_screen.dart';
 import '../screens/detail/artist_catalog_screen.dart';
+import '../screens/detail/artist_detail_screen.dart';
 import '../screens/detail/playlist_detail_screen.dart';
 import '../screens/detail/podcast_detail_screen.dart';
 import '../screens/home/home_section_screen.dart';
 import '../screens/search/category_screen.dart';
+import '../screens/watchfeed/desktop/desktop_watch_feed.dart';
+import '../screens/watchfeed/watch_feed_screen.dart';
 import '../shell/desktop/desktop_window.dart';
+import '../shell/shell_breakpoints.dart';
 
-/// 详情页导航入口。
+/// Navigation entry points for detail pages.
 ///
-/// - 详情页压入「当前 Tab 的嵌套 Navigator」（由 MainShell 注册），播放器常驻可见。
-/// - 从播放器中跳转时，关闭根级弹层及播放器页面，但保留内容区的返回历史，
-///   与 Spotify 的「Go to album / Go to artist」行为一致。
+/// - Detail pages are pushed onto the "current tab's nested Navigator"
+///   (registered by MainShell), so the player stays visible.
+/// - When navigating from the player, root-level overlays and the player page
+///   are closed, but the content area's back history is kept, matching
+///   Spotify's "Go to album / Go to artist" behavior.
 class AppRoutes {
   AppRoutes._();
 
-  // 播放器的 PageRoute 也是覆盖层，不能只按 PopupRoute 判断。
+  // The player's PageRoute is also an overlay, so checking PopupRoute alone
+  // is not enough.
   static const fullPlayerRouteName = '/player';
   static const immersiveLyricsRouteName = '/immersive-lyrics';
 
-  /// MainShell 注册：返回当前 Tab 的 NavigatorState。
+  /// Registered by MainShell: returns the current tab's NavigatorState.
   static NavigatorState? Function()? contentNavigator;
 
-  /// MainShell 注册：当前 Tab 的后退 / 前进（顶栏 ‹ ›、快捷键与鼠标侧键共用）。
+  /// Registered by MainShell: back / forward for the current tab (shared by
+  /// the top bar ‹ ›, shortcuts, and mouse side buttons).
   static VoidCallback? navigateBack;
   static VoidCallback? navigateForward;
 
-  static void openPlaylist(BuildContext context, SpotifyPlaylist playlist) =>
-      _push(context, PlaylistDetailScreen(playlist: playlist));
+  /// Playlist page; when [radioSeedName] is non-empty this is a radio
+  /// playlist (track radio or artist radio), and playing from it shows
+  /// "Playing radio · seed name" in the top bar.
+  static void openPlaylist(
+    BuildContext context,
+    SpotifyPlaylist playlist, {
+    String? radioSeedName,
+  }) => _push(
+    context,
+    PlaylistDetailScreen(playlist: playlist, radioSeedName: radioSeedName),
+  );
 
-  static void openAlbum(BuildContext context, SpotifyAlbum album) =>
-      _push(context, AlbumDetailScreen(album: album));
+  /// Album page; when [focusTrack] is non-empty, scrolls to that track on
+  /// entry and briefly highlights it.
+  static void openAlbum(
+    BuildContext context,
+    SpotifyAlbum album, {
+    SpotifyTrack? focusTrack,
+  }) => _push(context, AlbumDetailScreen(album: album, focusTrack: focusTrack));
 
   static void openArtist(BuildContext context, SpotifyArtist artist) =>
       _push(context, ArtistDetailScreen(artist: artist));
@@ -62,7 +85,35 @@ class AppRoutes {
     ),
   );
 
-  /// 播客节目页。[showUri] 为 `spotify:show:xxx`；[initialTitle] / [initialCover] 来自卡片，加载前先展示。
+  /// Official vertical-swipe discovery feed; [feedUri] is
+  /// `spotify:watch-feed:…`, [title] is the entry card title (shown before
+  /// loading).
+  ///
+  /// On mobile it is pushed into the tab content area like other detail
+  /// pages, and while it is the current page the shell hides the bottom
+  /// navigation and the mini player bar (see ShellChrome); on desktop it is a
+  /// modal layer covering the whole window instead (matching the official
+  /// desktop web player, see DesktopWatchFeed).
+  static void openWatchFeed(
+    BuildContext context,
+    String feedUri, {
+    String title = '',
+    WatchFeedEntityPage? initialPage,
+  }) {
+    if (ShellBreakpoints.isDesktop(MediaQuery.sizeOf(context).width)) {
+      DesktopWatchFeed.open(
+        context,
+        feedUri: feedUri,
+        title: title,
+        initialPage: initialPage,
+      );
+      return;
+    }
+    _push(context, WatchFeedScreen(feedUri: feedUri, title: title));
+  }
+
+  /// Podcast show page. [showUri] is `spotify:show:xxx`; [initialTitle] /
+  /// [initialCover] come from the card and are shown before loading.
   static void openPodcast(
     BuildContext context,
     String showUri, {
@@ -79,14 +130,14 @@ class AppRoutes {
     ),
   );
 
-  /// 主页分区的「显示全部」。
+  /// "Show all" for a home section.
   static void openHomeSection(
     BuildContext context,
     HomeSection section, {
     String facet = '',
   }) => _push(context, HomeSectionScreen(section: section, facet: facet));
 
-  /// 分类页（browsePage）。
+  /// Category page (browsePage).
   static void openCategory(BuildContext context, SpotifyCategory category) =>
       _push(context, CategoryScreen(category: category));
 
@@ -97,7 +148,8 @@ class AppRoutes {
           route.settings.name == immersiveLyricsRouteName);
 
   static Future<void> _push(BuildContext context, Widget page) async {
-    // 先取出两个 Navigator：关闭弹层后 context 可能已失效
+    // Grab both Navigators first: the context may be invalid after the
+    // overlays close
     final root = Navigator.of(context, rootNavigator: true);
     final target = contentNavigator?.call() ?? Navigator.of(context);
     Route<dynamic>? immersive;
@@ -109,11 +161,20 @@ class AppRoutes {
       return !_isPlayerOverlay(route);
     });
     if (immersive != null) {
-      // 与沉浸式页面的关闭按钮一致：先移除玻璃模糊再淡出，保护桌面合成器。
+      // Same as the close button on immersive pages: remove the glass blur
+      // first, then fade out, to protect the desktop compositor.
       await DesktopWindow.dropGlassForExit();
       if (!root.mounted || !target.mounted || !immersive!.isCurrent) return;
       root.popUntil((route) => !_isPlayerOverlay(route));
     }
-    target.push(MaterialPageRoute(builder: (_) => page));
+    // A full-screen page is still on the root Navigator (the mobile
+    // discovery feed, settings): keep pushing on top of it; otherwise the
+    // new page would go into the tab content area, hidden under the
+    // full-screen page. Going back also returns to the full-screen page.
+    unawaited(
+      (root.canPop() ? root : target).push(
+        MaterialPageRoute(builder: (_) => page),
+      ),
+    );
   }
 }

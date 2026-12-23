@@ -8,9 +8,14 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../models/share_target.dart';
+import '../../../services/auth/auth_constants.dart';
 import '../../../services/eme/eme_player.dart';
+import '../app_button.dart';
+import '../flutify_progress.dart';
+import '../route_settled.dart';
 
-/// 系统 WebView 中加载官方嵌入页。不可用时明确提示，iframe 代码仍可复制。
+/// Loads the official embed page in the system WebView. When unavailable,
+/// says so clearly; the iframe code can still be copied.
 class EmbedWebView extends StatefulWidget {
   final ShareTarget target;
   final EmbedSize size;
@@ -30,6 +35,21 @@ class EmbedWebView extends StatefulWidget {
           Platform.isIOS ||
           Platform.isMacOS) &&
       !Platform.environment.containsKey('FLUTTER_TEST');
+
+  /// Settings for the embed page WebView. Android defaults to hybrid
+  /// composition: while the WebView is on screen, the whole Flutter frame is
+  /// composited on the main thread, and the share sheet's background blur,
+  /// dragging and scrolling all slow down every frame, so it renders into a
+  /// texture instead and is composited with the rest of the UI.
+  static InAppWebViewSettings settings() => InAppWebViewSettings(
+    transparentBackground: true,
+    disableContextMenu: true,
+    supportZoom: false,
+    useShouldOverrideUrlLoading: true,
+    mediaPlaybackRequiresUserGesture: true,
+    userAgent: SpotifyAuthConstants.webUserAgent,
+    useHybridComposition: false,
+  );
 
   @override
   State<EmbedWebView> createState() => _EmbedWebViewState();
@@ -60,7 +80,8 @@ class _EmbedWebViewState extends State<EmbedWebView> {
         if (mounted) setState(() => _unavailable = true);
         return;
       }
-      // 分享可以先于播放器打开：等待共享环境，避免与默认环境争用数据目录。
+      // Sharing can open before the player: wait for the shared environment
+      // so it does not fight the default environment for the data directory.
       await EmePlayer.ensureEnvironment();
       if (!mounted || attempt != _attempt) return;
       setState(() => _ready = true);
@@ -99,8 +120,9 @@ class _EmbedWebViewState extends State<EmbedWebView> {
       (uri.host == 'open.spotify.com' && uri.path.startsWith('/embed/'));
 
   void _openExternally(WebUri? uri) {
-    if (uri == null || !['https', 'http', 'spotify'].contains(uri.scheme))
+    if (uri == null || !['https', 'http', 'spotify'].contains(uri.scheme)) {
       return;
+    }
     unawaited(
       launchUrl(
         uri,
@@ -134,7 +156,7 @@ class _EmbedWebViewState extends State<EmbedWebView> {
                             textAlign: TextAlign.center,
                           ),
                         ),
-                        TextButton(
+                        AppButton.text(
                           onPressed: _retry,
                           child: Text(l10n.commonRetry),
                         ),
@@ -147,48 +169,49 @@ class _EmbedWebViewState extends State<EmbedWebView> {
                 fit: StackFit.expand,
                 children: [
                   if (_ready)
-                    InAppWebView(
-                      key: ValueKey(attempt),
-                      webViewEnvironment: EmePlayer.cachedEnvironment,
-                      initialUrlRequest: URLRequest(url: WebUri(_url)),
-                      initialSettings: InAppWebViewSettings(
-                        transparentBackground: true,
-                        disableContextMenu: true,
-                        supportZoom: false,
-                        useShouldOverrideUrlLoading: true,
-                        mediaPlaybackRequiresUserGesture: true,
+                    // Add the WebView only after the share sheet settles and
+                    // remove it before closing, so sliding does not drop
+                    // frames
+                    RouteSettled(
+                      child: InAppWebView(
+                        key: ValueKey(attempt),
+                        webViewEnvironment: EmePlayer.cachedEnvironment,
+                        initialUrlRequest: URLRequest(url: WebUri(_url)),
+                        initialSettings: EmbedWebView.settings(),
+                        onLoadStop: (_, _) {
+                          if (!mounted || attempt != _attempt) return;
+                          _timeout?.cancel();
+                          setState(() => _loaded = true);
+                        },
+                        onReceivedError: (_, request, _) {
+                          if (request.isForMainFrame ?? true) _fail(attempt);
+                        },
+                        onReceivedHttpError: (_, request, response) {
+                          if ((request.isForMainFrame ?? true) &&
+                              (response.statusCode ?? 0) >= 400) {
+                            _fail(attempt);
+                          }
+                        },
+                        shouldOverrideUrlLoading: (_, action) async {
+                          if (action.isForMainFrame == false ||
+                              _isEmbedPage(action.request.url)) {
+                            return NavigationActionPolicy.ALLOW;
+                          }
+                          _openExternally(action.request.url);
+                          return NavigationActionPolicy.CANCEL;
+                        },
+                        onCreateWindow: (_, action) async {
+                          _openExternally(action.request.url);
+                          return false;
+                        },
                       ),
-                      onLoadStop: (_, _) {
-                        if (!mounted || attempt != _attempt) return;
-                        _timeout?.cancel();
-                        setState(() => _loaded = true);
-                      },
-                      onReceivedError: (_, request, _) {
-                        if (request.isForMainFrame ?? true) _fail(attempt);
-                      },
-                      onReceivedHttpError: (_, request, response) {
-                        if ((request.isForMainFrame ?? true) &&
-                            (response.statusCode ?? 0) >= 400)
-                          _fail(attempt);
-                      },
-                      shouldOverrideUrlLoading: (_, action) async {
-                        if (action.isForMainFrame == false ||
-                            _isEmbedPage(action.request.url)) {
-                          return NavigationActionPolicy.ALLOW;
-                        }
-                        _openExternally(action.request.url);
-                        return NavigationActionPolicy.CANCEL;
-                      },
-                      onCreateWindow: (_, action) async {
-                        _openExternally(action.request.url);
-                        return false;
-                      },
                     ),
-                  // 保持 WebView 绘制，加载条仅覆盖顶部。
+                  // Keep the WebView drawing; the loading bar only covers the
+                  // top.
                   if (!_loaded)
                     const Align(
                       alignment: Alignment.topCenter,
-                      child: LinearProgressIndicator(),
+                      child: FlutifyLinearProgress(),
                     ),
                 ],
               ),

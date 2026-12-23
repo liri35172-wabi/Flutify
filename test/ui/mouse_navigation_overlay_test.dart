@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutify_app/core/utils/artwork_palette.dart';
@@ -61,7 +62,7 @@ Future<void> _pumpApp(WidgetTester tester, TargetPlatform platform) async {
       storageService: storage,
       audioEngine: FakeAudioPlayerService(),
       emePlayer: EmePlayer(),
-      spotifyApiService: FakeSpotifyApiService(storage),
+      spotifyApiService: FakeSpotifyApiService(storage.auth),
     ),
   );
   await _settle(tester);
@@ -71,24 +72,30 @@ Future<Finder> _openOverlay(WidgetTester tester, _Overlay overlay) async {
   final shell = tester.element(find.byType(MainShell));
   switch (overlay) {
     case _Overlay.dialog:
-      showDialog<void>(
-        context: shell,
-        builder: (_) => const AlertDialog(content: Text('Navigation modal')),
+      unawaited(
+        showDialog<void>(
+          context: shell,
+          builder: (_) => const AlertDialog(content: Text('Navigation modal')),
+        ),
       );
       await _settle(tester);
       return find.text('Navigation modal');
     case _Overlay.fullPlayer:
-      FullPlayerSheet.show(shell);
+      unawaited(FullPlayerSheet.show(shell));
       await _settle(tester);
       return find.byType(FullPlayerSheet);
     case _Overlay.immersive:
-      ImmersiveLyricsScreen.open(shell);
+      unawaited(ImmersiveLyricsScreen.open(shell));
       await _settle(tester);
       return find.byType(ImmersiveLyricsScreen);
     case _Overlay.stacked:
-      FullPlayerSheet.show(shell);
+      unawaited(FullPlayerSheet.show(shell));
       await _settle(tester);
-      ImmersiveLyricsScreen.open(tester.element(find.byType(FullPlayerSheet)));
+      unawaited(
+        ImmersiveLyricsScreen.open(
+          tester.element(find.byType(FullPlayerSheet)),
+        ),
+      );
       await _settle(tester);
       return find.byType(ImmersiveLyricsScreen);
   }
@@ -149,7 +156,10 @@ void main() {
         expectHistoryUntouched();
 
         if (Platform.isMacOS) {
-          installMacOSMouseNavigation();
+          installMacOSMouseNavigation(
+            onBack: () => AppRoutes.navigateBack?.call(),
+            onForward: () => AppRoutes.navigateForward?.call(),
+          );
           addTearDown(() => _channel.setMethodCallHandler(null));
           for (final method in ['back', 'forward']) {
             await _fromNative(tester, method);

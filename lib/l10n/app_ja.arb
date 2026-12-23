@@ -2,6 +2,7 @@
   "@@locale": "ja",
   "playbackRetryWaiting": "接続できません。{seconds} 秒後に再試行 {attempt}/{total}",
   "playbackRetryRunning": "再接続中… 再試行 {attempt}/{total}",
+  "playbackRetryThrottled": "Spotify がリクエストを制限しています。{seconds} 秒後に再試行 {attempt}/{total}",
   "appTitle": "Flutify",
   "shellBack": "戻る",
   "shellForward": "進む",
@@ -28,11 +29,11 @@
   "commonClear": "クリア",
   "commonRemove": "削除",
   "commonRetry": "再試行",
-  "commonLoadMore": "さらに読み込む",
+  "commonLoadMore": "さらに表示",
   "commonMoreOptions": "その他のオプション",
   "commonShowAll": "すべて表示",
   "commonSeeMore": "もっと見る",
-  "commonShowLess": "表示を減らす",
+  "commonShowLess": "折りたたむ",
   "commonSettings": "設定",
   "commonShare": "シェア",
   "subtitleJoin": "{first} • {second}",
@@ -59,21 +60,23 @@
   "filterPlaylists": "プレイリスト",
   "filterAlbums": "アルバム",
   "songCount": "{count} 曲",
+  "songCountLoaded": "{count} 曲読み込み済み",
   "followerCount": "フォロワー {count} 人",
   "durationHoursMinutes": "{hours} 時間 {minutes} 分",
   "durationMinutesSeconds": "{minutes} 分 {seconds} 秒",
   "countAndDuration": "{count}、{duration}",
-  "greetingMorning": "おはようございます",
+  "greetingMorning": "おはよう",
   "greetingAfternoon": "こんにちは",
   "greetingEvening": "こんばんは",
   "likedSongs": "お気に入りの曲",
   "likedSongsDescription": "お気に入りの曲をまとめて楽しもう。",
+  "playlistPlayingCachedCopy": "プレイリストを更新できなかったため、保存済みの内容で再生します。",
   "likeAdd": "お気に入りの曲に追加",
   "likeRemove": "お気に入りの曲から削除",
   "libraryAdd": "マイライブラリに保存",
   "libraryRemove": "マイライブラリから削除",
   "homeLoadFailedTitle": "おすすめを読み込めませんでした",
-  "homeLoadFailedMessage": "おすすめを読み込めませんでした。しばらくしてから再試行してください。",
+  "homeLoadFailedMessage": "接続を確認して再試行してください。",
   "authSessionExpiredTitle": "ログインの有効期限が切れました",
   "authSessionExpiredMessage": "すべてのデバイスからのログアウトやパスワード変更などにより、Spotify のログインが終了しました。もう一度ログインしてください。",
   "authSignInAgain": "再ログイン",
@@ -89,6 +92,15 @@
   "searchRecent": "最近の検索",
   "searchClearAll": "すべて削除",
   "searchBrowseAll": "すべてのジャンル",
+  "watchFeedDiscoverTitle": "新しい音楽を発見",
+  "watchFeedBadge": "ディスカバリー",
+  "watchFeedPaused": "一時停止中。タップで再開",
+  "watchFeedMute": "ミュート",
+  "watchFeedUnmute": "ミュート解除",
+  "watchFeedMonthlyListeners": "月間リスナー {count} 人",
+  "@watchFeedMonthlyListeners": {"placeholders": {"count": {"type": "String"}}},
+  "watchFeedEntityTooltip": "ショート動画で「{name}」を探索",
+  "@watchFeedEntityTooltip": {"placeholders": {"name": {"type": "String"}}},
   "searchCategoriesFailedTitle": "カテゴリーを読み込めませんでした",
   "searchCategoriesFailedMessage": "接続を確認して再試行してください。",
   "searchFailedTitle": "検索結果を読み込めませんでした",
@@ -120,29 +132,46 @@
   "artistNoPopular": "人気の曲はまだありません。",
   "artistNoAlbums": "表示できるアルバムはまだありません。",
   "artistNoSongs": "表示できる曲はまだありません。",
-  "artistDiscography": "ディスコグラフィー",
-  "artistFollow": "フォロー",
+  "artistDiscography": "ディスコグラフィ",
+  "artistFollow": "フォローする",
   "artistFollowing": "フォロー中",
+  "artistLatestRelease": "最新リリース",
+  "artistAlbums": "アルバム",
+  "artistSingles": "シングル & EP",
+  "artistRelated": "ファンの間で人気",
+  "artistAbout": "詳細情報",
+  "artistGoToRadio": "アーティストラジオに移動",
+  "artistFeaturing": "ここでも聴ける {name}",
+  "artistDiscoveredOn": "ここで聴ける",
+  "artistRadioUnavailable": "このアーティストのアーティストラジオはありません",
+  "artistRadioFailed": "アーティストラジオを開始できませんでした。しばらくしてからもう一度お試しください。",
+  "artistMonthlyListeners": "月間リスナー {count} 人",
   "playingFromPlaylist": "プレイリストから再生中",
   "playingFromAlbum": "アルバムから再生中",
   "playingFromArtist": "アーティストから再生中",
   "playingFromSearch": "検索結果から再生中",
   "playingFromLibrary": "マイライブラリから再生中",
+  "playingSong": "曲を再生中",
+  "playingFromPodcast": "ポッドキャストから再生中",
+  "playingFromRadio": "ラジオから再生中",
+  "playingFromQueue": "キューから再生中",
+  "playingFromFeed": "ディスカバリーから再生中",
+  "playingAutoplay": "あなたへのおすすめ",
   "nowPlaying": "再生中",
   "openNowPlaying": "再生画面を開く",
   "playerNothingPlayingTitle": "再生していません",
   "playerNothingPlayingMessage": "曲、アルバム、プレイリストを選んで再生しましょう。",
   "playerIdleHint": "再生していません。聴きたい曲を選んでください",
   "playerThisDevice": "このデバイスで再生中",
-  "playerShuffleOn": "シャッフルをオン",
-  "playerShuffleOff": "シャッフルをオフ",
-  "playerRepeatOn": "リピートをオン",
-  "playerRepeatOneOn": "1 曲リピートをオン",
-  "playerRepeatOff": "リピートをオフ",
+  "playerShuffleOn": "シャッフルを有効にする",
+  "playerShuffleOff": "シャッフルを無効にする",
+  "playerRepeatOn": "リピートを有効にする",
+  "playerRepeatOneOn": "1曲リピートを有効",
+  "playerRepeatOff": "リピートを無効にする",
   "playerNext": "次へ",
   "playerPrevious": "前へ",
   "playerMute": "ミュート",
-  "playerUnmute": "ミュートを解除",
+  "playerUnmute": "ミュート解除",
   "playerLyricsFullscreen": "歌詞を全画面表示",
   "playerSwipeHint": "アートワークをスワイプして曲を切り替え",
   "playbackErrorSignIn": "音楽を再生するにはログインしてください",
@@ -152,6 +181,7 @@
   "playbackErrorUnavailable": "「{track}」は現在再生できません",
   "playbackErrorSkipped": "「{track}」は現在再生できないためスキップしました",
   "playbackErrorNetwork": "「{track}」を読み込めませんでした。接続を確認してください",
+  "playbackErrorThrottled": "Spotify がリクエストを制限しているため「{track}」を再生できませんでした。数分後にもう一度お試しください",
   "playbackErrorRegionBlocked": "ネットワークの出口が中国本土のため、Spotify を再生できません。海外ノードに切り替えて再試行してください",
   "regionCheckSectionTitle": "ネットワーク地域の確認",
   "regionCheckSectionSubtitle": "ログインと再生の前にネットワークの出口を確認し、中国本土なら一覧を停止します",
@@ -161,27 +191,28 @@
   "regionCheckOnNetworkChangeHint": "Wi-Fi やプロキシの切り替え後に再検出します。オフの場合は起動時の結果を使い続けます",
   "regionCheckSkipThisRun": "次回起動まで確認しない",
   "regionCheckSkipThisRunHint": "今回の起動中だけ有効で、次回起動時に確認を再開します",
+  "playbackErrorRegionSkipAction": "今回はスキップ",
   "playbackErrorWidevine": "「{track}」を復号できません。このデバイスでは Widevine DRM を利用できません",
   "playbackErrorAutoPaused": "{count} 曲連続で再生できなかったため、一時停止しました",
   "detailSignInRequired": "ログインしてコンテンツを表示",
   "detailLoadFailed": "読み込めませんでした。接続を確認して再試行してください。",
-  "queueTitle": "再生キュー",
-  "queueNextInQueue": "キュー内の次の曲",
-  "queueClear": "キューをクリア",
+  "queueTitle": "次に再生",
+  "queueNextInQueue": "次に再生される曲",
+  "queueClear": "[次に再生]をクリア",
   "queueNextUp": "次に再生",
   "queueNextFrom": "「{name}」から次に再生",
   "queueEmpty": "次に再生する曲はありません",
   "lyricsTitle": "歌詞",
-  "playerShowArtwork": "アルバムアートワークを表示",
   "lyricsNotPlaying": "再生していません",
   "lyricsNothingPlayingMessage": "曲を再生すると、ここに歌詞が表示されます。",
   "lyricsUnavailableTitle": "歌詞がありません",
   "lyricsUnavailableMessage": "この曲の歌詞はまだありません。\n音楽をお楽しみください！",
-  "lyricsUnsynced": "この歌詞は曲と同期していません。",
+  "lyricsUnsynced": "この歌詞はまだ曲と同期されていません。",
   "lyricsFromLrclib": "歌詞の提供：LRCLIB",
 
   "lyricsFromQqMusic": "歌詞の提供：QQ Music",
   "lyricsFromNetease": "歌詞の提供：NetEase Music",
+  "lyricsFromAmllTtml": "歌詞の提供：AMLL TTML",
   "lyricsFromSpotify": "歌詞の提供：Spotify",
   "lyricsImmersive": "歌詞に集中",
   "lyricsExpand": "歌詞を展開",
@@ -210,19 +241,22 @@
   "connectVolumeUnsupported": "{device} はリモートでの音量調整に対応していません",
   "connectVolume": "デバイスの音量",
   "trackAddToPlaylist": "プレイリストに追加",
-  "trackAddToQueue": "再生キューに追加",
-  "trackGoToAlbum": "アルバムを表示",
-  "trackGoToRadio": "ソングラジオを表示",
-  "trackViewCredits": "クレジットを表示",
+  "trackAddToQueue": "[次に再生] に追加",
+  "trackGoToAlbum": "アルバムに移動",
+  "trackGoToRadio": "ソングラジオに移動",
+  "trackViewCredits": "楽曲クレジットを表示",
   "creditsTitle": "クレジット",
-  "creditsSources": "提供元",
+  "creditsSources": "出典",
   "creditsEmpty": "この曲のクレジットはありません",
   "radioUnavailable": "この曲のソングラジオはありません",
-  "trackGoToArtist": "{count, plural, other{アーティストを表示}}",
-  "trackNewPlaylist": "新しいプレイリスト",
+  "trackGoToArtist": "{count, plural, other{アーティストに移動}}",
+  "trackNewPlaylist": "新規プレイリスト",
+  "trackQuickAdd": "追加",
+  "trackQuickLike": "いいね！",
+  "trackQuickLiked": "お気に入り済み",
   "toastLikeAdded": "お気に入りの曲に追加しました",
   "toastLikeRemoved": "お気に入りの曲から削除しました",
-  "toastAddedToQueue": "再生キューに追加しました",
+  "toastAddedToQueue": "[次に再生] に追加しました",
   "shareCopyLink": "リンクをコピー",
   "shareCopyUri": "URI をコピー",
   "shareOpenWeb": "ブラウザーで開く",
@@ -230,12 +264,13 @@
   "shareEmbedTitle": "埋め込み",
   "shareEmbedSubtitle": "ページの HTML に貼り付けて Spotify プレーヤーを表示",
   "shareEmbedStandard": "標準",
-  "shareEmbedCompact": "コンパクト",
+  "shareEmbedCompact": "縮小版",
   "shareEmbedDark": "ダーク",
   "shareEmbedCopy": "コードをコピー",
   "shareEmbedUnavailable": "システムの WebView を利用できません。下の埋め込みコードはコピーできます。",
   "shareEmbedFailed": "Spotify の埋め込みを読み込めませんでした。接続を確認して再試行してください。",
   "toastAddedTo": "{name} に追加しました",
+  "toastAddToPlaylistFailed": "{name} に追加できませんでした。しばらくしてからもう一度お試しください。",
   "toastAlreadyIn": "{name} に追加済みです",
   "createPlaylistTitle": "プレイリストに名前を付ける",
   "createPlaylistHint": "プレイリスト名",
@@ -251,10 +286,16 @@
   "settingsAccentCustom": "カスタムカラー",
   "settingsDynamicAccent": "アルバムアートに合わせる",
   "settingsDynamicAccentSubtitle": "再生中のアートワークに合わせてアクセントカラーを変更します",
-  "settingsGlassSection": "リキッドガラス",
+  "settingsGlassSection": "マテリアル",
   "settingsGlassPreview": "ガラス効果のプレビュー",
   "settingsGlassBlur": "ぼかし",
   "settingsGlassOpacity": "不透明度",
+  "settingsGlassMaterial": "マテリアル",
+  "settingsGlassMaterialLiquid": "MD3E",
+  "settingsGlassMaterialHyper": "ソフトライトガラス（Beta）",
+  "settingsHyperGlassPreview": "ソフトライトガラス",
+  "settingsHyperBlurPreview": "ぼかし",
+  "settingsHyperGlassNote": "ソフトライトガラス（ベータ）：メニュー、ダイアログ、ボトムシート、通知、ボトムバー、プレーヤーに HyperOS の質感を使います。シェーダーは起動後にバックグラウンドでコンパイルします。",
   "settingsTextShapeSection": "文字と形",
   "settingsFontScale": "文字サイズ",
   "settingsFontPreview": "夜空でいちばん明るい星",
@@ -263,11 +304,36 @@
   "settingsCornerStandard": "標準",
   "settingsCornerSquare": "四角",
   "settingsPlaybackSection": "再生",
+  "settingsAutoplay": "自動再生",
+  "settingsAutoplaySubtitle": "リストの再生が終わったら似た曲を自動で再生します",
+  "settingsGestureSection": "スワイプ操作",
+  "settingsCategoryAccount": "アカウントと接続",
+  "settingsCategoryPlayback": "再生と歌詞",
+  "settingsCategoryAppearance": "外観と言語",
+  "settingsCategoryStorage": "ストレージとバックアップ",
+  "settingsCategoryStartup": "起動とショートカット",
+  "settingsCategoryAbout": "アプリ情報",
+  "settingsSmartPrevious": "スマート前の曲",
+  "settingsSmartPreviousSubtitle": "再生開始から 3.5 秒以内は前の曲へ、それ以降は今の曲を最初から再生します",
+  "settingsSwipePlayNext": "右スワイプで次に再生",
+  "settingsSwipePlayNextSubtitle": "プレイリストやアルバムで曲を右にスワイプすると次に再生します",
+  "settingsSwipeLibrary": "左スワイプでライブラリに追加",
+  "settingsSwipeLibrarySubtitle": "プレイリストやアルバムで曲を左にスワイプすると Spotify のお気に入りの曲に追加・削除します",
+  "settingsLyricsKeepAwake": "歌詞画面で画面をオンのままにする",
+  "settingsLyricsKeepAwakeSubtitle": "歌詞を開いている間は画面が自動で消えません。OLED 画面で同じ表示が長く続くと焼き付きが起きることがあります",
+  "settingsLyricsKeepAwakeWarningTitle": "歌詞画面で画面をオンのままにしますか？",
+  "settingsLyricsKeepAwakeWarningMessage": "歌詞を開いている間は画面が点灯したままになり、自動で消えません。電池の消費も増えます。\n\nOLED / AMOLED 画面で同じ表示（歌詞の背景やボタンなど）が長く続くと、残像が残る「焼き付き」が起きることがあります。使わないときは歌詞を閉じるか画面をロックしてください。",
+  "settingsLyricsKeepAwakeEnable": "オンにする",
+  "settingsLyricsRhythm": "歌詞の背景をビートに合わせて動かす",
+  "settingsLyricsRhythmSubtitle": "再生中は曲のビートごとに、歌詞の背景の違う場所がジャケットの色で光り、渦を巻きます。一時停止中はこれまでどおり自由に流れます",
+  "toastPlayNext": "次に再生",
   "settingsPauseAfterFailures": "再生に失敗し続けたら一時停止",
   "settingsPauseAfterFailuresSubtitle": "{count} 曲連続で再生できなかったら、自動スキップを停止します",
   "settingsMotionSection": "アニメーション",
   "settingsReduceMotion": "動きを減らす",
   "settingsReduceMotionSubtitle": "動く背景、画面切り替え、ホバー時のアニメーションを無効にします",
+  "settingsIncreaseContrast": "コントラストを上げる",
+  "settingsIncreaseContrastSubtitle": "前景と背景の色のコントラストを高めます。オンにするとアルバムページは通常の背景色になります。",
   "settingsPowerSaving": "省電力モード",
   "settingsPowerSavingSubtitle": "ガラスをすりガラス風の塗りに切り替え、歌詞画面の背景を静止します。歌詞のスクロールと演出はそのまま",
   "settingsFrameRate": "フレームレート上限",
@@ -303,6 +369,7 @@
   "settingsLyricsFocusPositionSubtitle": "表示領域内で現在の歌詞行の位置を調整します。値を大きくすると下に移動します。",
   "lyricsTranslationFromNetease": "訳詞提供：NetEase Music コミュニティ",
   "lyricsTranslationFromQqMusic": "訳詞提供：QQ Music",
+  "lyricsTranslationFromAmllTtml": "訳詞提供：AMLL TTML",
   "settingsLyricsSize": "歌詞の文字サイズ",
   "settingsLyricsAlign": "配置",
   "settingsLyricsAlignLeft": "左揃え",
@@ -313,18 +380,18 @@
   "settingsLyricsFallbackSubtitle": "Spotify に同期歌詞がない場合、公開ライブラリ LRCLIB から曲の原語の歌詞を取得します",
   "settingsLyricsSourceOrder": "歌詞ソースの優先順位",
   "settingsLyricsSourceOrderSubtitle": "右側のハンドルをドラッグして順番を変更します。上にあるほど優先されます。原文も中国語訳詞も、この順に各ソースから検索します。",
+  "settingsLyricsSourceAmllTtml": "AMLL TTML",
   "settingsLyricsSourceSpotify": "Spotify",
   "settingsLyricsSourceQqMusic": "QQ Music",
   "settingsLyricsSourceNetease": "NetEase Music",
   "settingsLyricsSourceLrclib": "LRCLIB",
+  "settingsLyricsSourceRoleAmllTtml": "ワード同期歌詞・訳詞・発音",
   "settingsLyricsSourceRoleSpotify": "原文、内蔵の訳詞",
   "settingsLyricsSourceRoleLrclib": "原文と訳詞",
-  "settingsLyricsSourceRoleCommunity": "原文と中国語訳詞",
+  "settingsLyricsSourceRoleCommunity": "単語同期歌詞・中国語訳詞・発音",
   "settingsLyricsSourceDisabled": "「見つからない歌詞を補完」でオフ",
   "settingsLyricsSourceDrag": "ドラッグで並べ替え",
   "settingsTaskbarLyricsSection": "タスクバー歌詞",
-  "settingsFloatingLyrics": "フローティング歌詞",
-  "settingsFloatingLyricsSubtitle": "再生中の歌詞を他のアプリの上に表示します。ドラッグして移動できます。",
   "settingsTaskbarLyrics": "タスクバーに歌詞を表示",
   "settingsTaskbarLyricsSubtitle": "アイコンが中央揃えの場合は左端、左揃えの場合は通知領域の左に表示します。縦型タスクバーでは停止します。ホバーで再生操作、クリックで Flutify を開き、右クリックで歌詞を再読み込みできます",
   "settingsTaskbarLyricsColor": "文字色",
@@ -332,10 +399,27 @@
   "settingsTaskbarLyricsChangeColor": "変更",
   "settingsTaskbarLyricsOpacity": "不透明度",
   "settingsTaskbarLyricsFontSize": "文字サイズ",
+  "settingsHomeWidgetsSection": "ホーム画面ウィジェット",
+  "settingsHomeWidgetsSubtitle": "HyperOS ではウィジェット一覧の最下部「Android ウィジェット」に Flutify があります。ここで「追加」をタップして直接配置することもでき、長押しでサイズを変更できます",
+  "homeWidgetNowPlaying": "再生中バー",
+  "homeWidgetNowPlayingDesc": "アートワーク、曲名と前へ / 再生 / 次へを表示する細長いバー。標準 4×1",
+  "homeWidgetAlbumCard": "アルバムカード",
+  "homeWidgetAlbumCardDesc": "大きなアートワーク。背景はジャケットの色から生成。標準 4×2",
+  "homeWidgetCover": "カバー",
+  "homeWidgetCoverDesc": "ジャケットを全面に表示し、再生ボタン付き。標準 2×2",
+  "homeWidgetUpNext": "次に再生",
+  "homeWidgetUpNextDesc": "再生中の曲と次に再生の一覧。行をタップするとその曲を再生。標準 4×3",
+  "homeWidgetAdd": "追加",
+  "homeWidgetPinUnsupported": "このランチャーはアプリからのウィジェット追加に対応していません。ホーム画面を長押ししてウィジェット一覧から追加してください",
   "settingsCopyLog": "診断ログをコピー",
   "settingsCopyLogSubtitle": "問題の報告時に貼り付けてください。実行記録が含まれますが、パスワードは含まれません",
   "settingsCopyLogDone": "ログをクリップボードにコピーしました",
   "settingsCopyLogEmpty": "ログはまだありません",
+  "settingsExportLog": "診断ログをエクスポート",
+  "settingsExportLogSubtitle": "実行ログを .log または .txt ファイルとして保存",
+  "settingsExportLogFormat": "出力形式を選択",
+  "settingsExportLogDone": "ログをエクスポートしました: {path}",
+  "settingsExportLogFailed": "ログのエクスポートに失敗しました",
   "taskbarLyricsColorAuto": "自動",
   "taskbarLyricsColorWhite": "白",
   "taskbarLyricsColorBlack": "黒",
@@ -350,6 +434,10 @@
   "settingsOff": "オフ",
   "settingsNormalize": "音量を均一にする",
   "settingsNormalizeSubtitle": "Spotify の音量データを使い、大きな音の曲の音量を下げて揃えます",
+  "settingsVolumeGain": "音量ゲイン",
+  "settingsVolumeGainSubtitle": "ヘッドホンなどで全体の音が大きすぎるときにオンにすると、出力全体を下げられます",
+  "settingsVolumeGainAmount": "ゲインの大きさ",
+  "settingsDecibels": "{value} dB",
   "settingsFade": "曲間のフェード",
   "settingsFadeSubtitle": "曲の終わりにフェードアウトし、次の曲をフェードインします",
   "settingsSeconds": "{count} 秒",
@@ -365,6 +453,10 @@
   "settingsRepeatTrack": "1曲リピート",
   "settingsRememberWindow": "ウィンドウのサイズと位置を記憶",
   "settingsRememberWindowSubtitle": "次回起動時に復元します。前回の画面がない場合は中央に表示します",
+  "settingsSpotifyLinks": "Spotify リンクを Flutify で開く",
+  "settingsSpotifyLinksSubtitle": "ブラウザや他のアプリで spotify: リンクを開くと Flutify で再生します",
+  "settingsSpotifyLinksOther": "現在は {app} で開きます",
+  "settingsSpotifyLinksSystem": "Windows の「既定のアプリ」で spotify: リンクに別のアプリが選ばれています。設定で Flutify を選んでください",
   "settingsConnectSection": "Spotify Connect",
   "settingsConnectEnabled": "Spotify Connect を有効にする",
   "settingsConnectEnabledSubtitle": "他のデバイスの再生を表示・操作します",
@@ -393,7 +485,7 @@
   "settingsProxyTesting": "Spotify に接続中…",
   "settingsProxyTestOk": "{ms} ms で接続しました",
   "settingsProxyTestFailed": "接続に失敗しました：{error}",
-  "settingsProxyFootnote": "HTTP プロキシに対応しています（Clash、v2rayN などの mixed ポートも利用可能）。ログインページは常にシステムのプロキシ設定に従います。",
+  "settingsProxyFootnote": "HTTP プロキシのみ対応しています（Clash や v2rayN の mixed ポートも利用可）。手動プロキシにはユーザー名とパスワードを設定でき、認証付きの自前リレーに便利です。ログインページは常にシステムのプロキシに従います。",
   "settingsPrivacySection": "プライバシー",
   "settingsClearSearchHistory": "検索履歴を削除",
   "settingsSearchHistoryCount": "検索履歴 {count} 件",
@@ -403,6 +495,20 @@
   "settingsCleared": "削除しました",
   "settingsAboutSection": "アプリについて",
   "settingsVersion": "バージョン",
+  "shortcutEditHint": "キーをクリックして変更し、新しい組み合わせを押します。Esc で取り消し、Backspace で解除。",
+  "shortcutPressKeys": "キーを押してください…",
+  "shortcutNone": "未設定",
+  "shortcutNeedsModifier": "Ctrl、Alt、Win のいずれかが必要です（F1～F24 を除く）。",
+  "shortcutUnsupportedKey": "このキーはグローバルショートカットとして登録できません。別のキーをお試しください。",
+  "shortcutConflict": "「{action}」で使用中です。",
+  "shortcutGlobalSection": "グローバルショートカット",
+  "shortcutGlobalHint": "ウィンドウがバックグラウンドでも再生を操作できます。",
+  "shortcutGlobalFailed": "次のグローバルショートカットを登録できません。他のアプリが使用中の可能性があります：{actions}",
+  "shortcutResetAll": "既定に戻す",
+  "settingsCloseToTray": "閉じるときにトレイへ最小化",
+  "settingsCloseToTraySubtitle": "ウィンドウを閉じてもシステムトレイで動作を続け、音楽は止まりません。",
+  "trayShow": "Flutify を表示",
+  "trayQuit": "終了",
   "settingsShortcuts": "キーボードショートカット",
   "settingsLicenses": "オープンソースライセンス",
   "shortcutPlayPause": "再生 / 一時停止",
@@ -423,13 +529,13 @@
   "accountSignIn": "ログイン",
   "accountSignOut": "ログアウト",
   "accountSignOutTitle": "ログアウトしますか？",
-  "accountSignOutMessage": "このデバイスのログイン情報とライブラリのキャッシュを削除します。音楽の再生やマイライブラリの表示には再ログインが必要です。",
+  "accountSignOutMessage": "このデバイスのログイン情報とライブラリのキャッシュを削除します。再ログインが必要です。",
   "accountSignOutConfirm": "ログアウト",
   "sleepTimer": "スリープタイマー",
   "sleepTimerMinutes": "{count} 分",
   "sleepTimerHour": "1 時間",
-  "sleepTimerEndOfTrack": "曲の終わりまで",
-  "sleepTimerOff": "タイマーをオフ",
+  "sleepTimerEndOfTrack": "曲の終了時",
+  "sleepTimerOff": "タイマーをオフにする",
   "sleepTimerRemaining": "スリープタイマー：残り {time}",
   "sleepTimerEndOfTrackActive": "スリープタイマー：曲の終わりで一時停止",
   "toastSleepTimerSet": "スリープタイマーを設定しました：{label}",
@@ -439,12 +545,12 @@
   "trackColumnArtist": "アーティスト",
   "trackColumnAlbum": "アルバム",
   "trackColumnAddedAt": "追加日",
-  "trackColumnDuration": "再生時間",
+  "trackColumnDuration": "長さ",
   "trackSortBy": "並べ替え",
   "trackSortCustom": "カスタム順",
   "trackViewAs": "表示形式",
   "trackViewList": "リスト",
-  "trackViewCompact": "コンパクト",
+  "trackViewCompact": "縮小版",
   "trackSearchHint": "プレイリスト内を検索",
   "trackSearchClose": "検索を閉じる",
   "trackSearchNoResults": "「{query}」が見つかりませんでした",
@@ -476,9 +582,9 @@
   "settingsCacheChooseDirectory": "フォルダーを選択",
   "settingsCachePickerFailed": "フォルダー選択を開けませんでした。再試行するか、パスを入力してください。",
   "settingsGatewayAutomatic": "ゲートウェイを自動切り替え",
-  "settingsGatewayAutomaticHelp": "起動時、ネットワーク変更時、復帰時、および 2 分ごとに Cloudflare で接続元の国・地域を確認します。選択したシステム / 手動プロキシを使います。確認に失敗した場合は現在の経路を保持します。",
+  "settingsGatewayAutomaticHelp": "起動時、ネットワーク変更時、復帰時、および 2 分ごとに Cloudflare で接続元の国・地域を確認します（現在のプロキシ設定を使用）。確認に失敗した場合は現在の経路を維持します。",
   "settingsGatewayDirectCountries": "直接接続を許可する国・地域",
-  "settingsGatewayDirectCountriesHelp": "2 文字のコードをカンマかスペースで区切って指定します。空欄の場合は CN のみゲートウェイ経由で、それ以外は直接接続します。指定した場合は一覧内のみ直接接続し、それ以外はゲートウェイ経由になります。",
+  "settingsGatewayDirectCountriesHelp": "2 文字の国・地域コードをカンマまたはスペースで区切って指定します（任意）。空欄の場合は CN のみゲートウェイ経由で、それ以外は直接接続します。指定した場合は一覧内のみ直接接続し、それ以外はゲートウェイ経由になります。",
   "settingsGatewayCountriesInvalid": "US、JP、HK などの 2 文字の国・地域コードを入力してください。",
   "settingsGatewayLookupFailed": "国・地域を確認できませんでした。現在の経路を保持します。",
   "settingsGatewayCountryPending": "ネットワークの国・地域を確認中です。現在の経路を保持します。",
@@ -491,13 +597,15 @@
   "lyricsTranslationFailed": "訳詞を検索できませんでした。タップして再試行",
   "lyricsTranslating": "訳詞を検索中 · タップしてキャンセル",
   "settingsLyricsAutoTranslate": "訳詞を自動表示",
-  "settingsLyricsAutoTranslateSubtitle": "既存の訳詞を検索します。中国語の訳詞は曲名とアーティスト名で QQ Music を優先し、不足時は NetEase、補完が有効なら最後に LRCLIB を検索します。既存の訳詞行を失わず、より完全な結果のみ採用します。簡体字・繁体字は表示言語に従います。",
+  "settingsLyricsAutoTranslateSubtitle": "既存の訳詞を曲名とアーティスト名で検索します。QQ Music、NetEase、補完が有効なら最後に LRCLIB の順です。訳済みの行を失わない、より完全な結果のみ採用し、簡体字・繁体字は表示言語に従います。",
   "settingsLyricsExcludeInterface": "アプリと同じ言語の曲は除外",
   "settingsLyricsExcluded": "他に除外する言語",
   "settingsLyricsExcludedHint": "カンマ区切り：en、ja、zh-Hans（簡体字）、zh-Hant（繁体字）。zh は両方を除外します。空欄で解除します。",
   "settingsLyricsExcludedInvalid": "en、ja、zh-Hans、zh-Hant などの言語コードを入力してください",
   "settingsCanvas": "Spotify Canvas",
   "settingsCanvasSubtitle": "再生中に公式のループ動画を表示します。利用できない場合や「動きを減らす」が有効な場合は静止画を表示します。",
+  "settingsAppleMusicArtist": "Apple Music のアーティスト動画",
+  "settingsAppleMusicArtistSubtitle": "利用可能な場合に Apple Music のアーティスト動画を再生し、それ以外は Spotify の元のアーティスト写真を表示します。アーティスト名が Apple に送信されます。",
   "lyricsTranslationUnavailable": "この言語の訳詞はありません",
   "@playbackRetryWaiting": {
     "placeholders": {
@@ -533,6 +641,26 @@
       },
       "total": {
         "type": "int"
+      }
+    }
+  },
+  "@playbackRetryThrottled": {
+    "placeholders": {
+      "attempt": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "@playbackErrorThrottled": {
+    "placeholders": {
+      "track": {
+        "type": "String"
       }
     }
   },
@@ -598,7 +726,24 @@
   "webLoginAuthorizing": "アカウントの認証を完了しています…",
   "webLoginFinishing": "ログインを完了しています…",
   "webLoginBackgroundHint": "ログインが完了しました。残りの手順は自動的に実行されます。",
-  "webLoginGoogleHint": "Google で登録した場合は、ここでメールアドレスとパスワードを使ってログインしてください。パスワードがない場合は、Spotify 公式サイトの「パスワードを忘れた場合」から設定できます。",
+  "webLoginSocialHint": "Google または Apple で登録した場合は、ここでメールアドレスとパスワードでログインしてください。パスワードがない場合は、Spotify 公式サイトの「パスワードを忘れた場合」から設定できます。",
+  "webLoginOldWebViewHint": "システムの WebView が古いため（Chrome {version}）、Apple などのログインページが動作しない場合があります。先にブラウザで Spotify のパスワードを設定し（Apple でメールを非公開にした場合は Apple が作成したアドレスを使用）、ここでメールアドレスとパスワードでログインしてください。アプリストアで「Android System WebView」を更新してから再試行することもできます。",
+  "webLoginSetPassword": "パスワードを設定",
+  "manualLoginEntry": "手動ログイン",
+  "manualLoginTitle": "手動ログイン",
+  "manualLoginIntro": "ログインページが開かない・止まる場合（車載機の WebView が古いときなど）は、正常にログインできるブラウザで open.spotify.com にログインし、sp_dc という Cookie をここにコピーしてください。パソコンでもスマホのブラウザでも使えます。",
+  "manualLoginSteps": "パソコンの Chrome / Edge：open.spotify.com にログインしたら F12 を押し、「アプリケーション」（Application）→「Cookie」→ https://open.spotify.com を開いて sp_dc の値をコピーします。Cookie 全体を貼り付けても sp_dc を自動で取り出します。",
+  "manualLoginWarning": "sp_dc はアカウントのログイン状態そのものです。ここ以外に貼り付けたり、人に送ったりしないでください。そのブラウザでログアウトすると無効になることがあります。",
+  "manualLoginSpDcLabel": "sp_dc",
+  "manualLoginSpDcHint": "sp_dc の値または Cookie 全体を貼り付け",
+  "manualLoginUaLabel": "User-Agent（任意）",
+  "manualLoginUaHint": "そのブラウザのコンソールで navigator.userAgent を実行して結果をコピー。空欄なら内蔵のものを使います",
+  "manualLoginSubmit": "ログイン",
+  "manualLoginInvalidSpDc": "有効な sp_dc が見つかりません。貼り付けた内容を確認してください",
+  "manualLoginInvalidUa": "User-Agent は 1 行の英数字のみです",
+  "manualLoginRejected": "Spotify がこの sp_dc を受け付けませんでした。期限切れかログアウト済みの可能性があります。ブラウザからもう一度コピーしてください",
+  "manualLoginFailed": "ログインが完了しませんでした：{detail}",
+  "webLoginPopupTitle": "ログイン",
   "loginBrowserFallback": "ブラウザーを開けませんでした。コピーしたログインリンクをブラウザーに貼り付けてください。",
   "loginBrowserTitle": "ブラウザーでログインを完了してください",
   "loginBrowserSubtitle": "ログインしてアクセスを許可すると、自動的に続行します。",
@@ -625,18 +770,27 @@
   "menuSettings": "設定…",
   "playbackErrorFairPlay": "「{track}」を復号できません：このデバイスで FairPlay セッションを作成できませんでした",
   "settingsLyricsBilingual": "コミュニティの歌詞翻訳",
-  "settingsLyricsBilingualSubtitle": "歌詞の読み込み時に QQ Music を優先して中国語の訳詞を取得し、不足時は NetEase、補完が有効なら最後に LRCLIB を検索します。タスクバー歌詞にも使用します。オフでも手動・自動検索は利用でき、曲名とアーティスト名を検索先に送信します。",
+  "settingsLyricsBilingualSubtitle": "歌詞の読み込み時に中国語訳を先読みします。QQ Music、NetEase、補完が有効なら最後に LRCLIB の順に検索し、タスクバー歌詞でも使います。オフでも手動・自動検索は利用でき、曲名とアーティスト名が検索先に送信されます。",
   "settingsProxyAuth": "プロキシ認証（任意）",
   "settingsProxyUsernameHint": "ユーザー名",
   "settingsProxyPasswordHint": "パスワード",
   "settingsProxyUsernameInvalid": "ユーザー名にコロン（:）は使用できません。ユーザー名とパスワードの区切り文字として扱われるため、認証に失敗します",
   "settingsProxyAuthIncomplete": "HTTPS では片方だけでも使用できます。HTTP プロキシ認証には両方の入力が必要です",
   "updatesTitle": "ソフトウェア更新",
+  "updatesChannel": "更新チャンネル",
+  "updatesChannelHint": "ビルド番号が大きいバージョンにのみ更新されます。チャンネルを切り替えてもダウングレードされません。",
+  "updatesChannelRelease": "正式版（安定）",
+  "updatesChannelBeta": "ベータ版",
+  "updatesChannelSelfTest": "セルフテスト版（開発者向け）",
+  "updatesSelfTestWarningTitle": "セルフテスト版に切り替えますか？",
+  "updatesSelfTestWarning": "セルフテスト版はコミットごとに自動生成され、検証は一切行われていません。起動しない、データが失われる、設定が壊れるなどの可能性があるため、日常使用はしないでください。バージョンは上げることしかできず、セルフテスト版を入れた後は、より大きいビルド番号の正式版が出るまで正式版に戻れません。",
+  "updatesSelfTestConfirm": "開発者です。切り替える",
+  "updatesBuild": "ビルド {build}",
   "updatesMode": "更新方法",
   "updatesManual": "手動更新",
   "updatesAutomatic": "自動ダウンロード",
   "updatesDisabled": "更新を確認しない",
-  "updatesHint": "新しいバージョンと更新内容を自動確認します。自動モードはバックグラウンドでダウンロードし、再生を中断せず、確認後にインストールします。",
+  "updatesHint": "新しいバージョンを自動確認します。自動モードはバックグラウンドでダウンロードし、再生を中断せず、確認後にインストールします。",
   "updatesCheck": "更新を確認",
   "updatesChecking": "更新を確認中…",
   "updatesCurrent": "現在のバージョン",
@@ -667,7 +821,7 @@
   "webLoginRegionForceSkip": "確認せず続行",
   "webLoginRegionSkipThisRun": "次回起動まで確認しない",
   "settingsAnimDebugSection": "アニメーションのデバッグ（一時）",
-  "settingsAnimDebugFooter": "今回の起動中のみ有効で、アプリを再起動すると元に戻ります。コマ落ちの原因特定に使います。1 つずつオフにして、どれで滑らかになるか確認してください。",
+  "settingsAnimDebugFooter": "今回の起動中のみ有効で、再起動すると元に戻ります。コマ落ちの原因特定に使います。1 つずつオフにして、どれで滑らかになるか確認してください。",
   "settingsAnimDebugResetAll": "すべて元に戻す",
   "settingsAnimDebugAllMotion": "すべてのトランジションをオフ",
   "settingsAnimDebugAllMotionSubtitle": "システムの「アニメーションを削除」と同じで、画面遷移と流れる背景が止まります",
@@ -681,13 +835,574 @@
   "settingsAnimDebugGlassSubtitle": "ガラスのカードやボタンが毎フレーム背面をぼかさなくなります",
   "settingsAnimDebugBackground": "流れる背景をオフ",
   "settingsAnimDebugBackgroundSubtitle": "歌詞の背景が静止画のままになります",
-  "settingsFloatingLyricsClickThrough": "タッチを透過",
-  "settingsFloatingLyricsClickThroughSubtitle": "オンにするとタッチ操作を下のゲームに渡します。歌詞ウィンドウを動かすには、先にオフにしてからドラッグしてください。",
-  "settingsFloatingLyricsTransparent": "背景を透明にする",
-  "settingsFloatingLyricsTransparentSubtitle": "暗い背景パネルを隠し、歌詞だけを表示します。",
-  "settingsFloatingLyricsColor": "歌詞の色",
-  "settingsFloatingLyricsAutoColorSubtitle": "自動では白い歌詞に控えめな影を付けます。他のアプリの画面は読み取りません。",
-  "settingsFlymeLyricsUnavailable": "ステータスバー歌詞は対応する Meizu/Flyme 端末でのみ使えます。フローティング歌詞は別途利用できます。",
-  "settingsFloatingLyricsCustomColor": "カスタム歌詞色",
-  "settingsFloatingLyricsFontSize": "歌詞の文字サイズ"
+  "settingsExternalLyricsSection": "車載・ステータスバー歌詞",
+  "settingsBluetoothLyrics": "Bluetooth 歌詞",
+  "settingsBluetoothLyricsSubtitle": "Bluetooth オーディオ機器の接続中は、タイトルに現在の歌詞行、アーティストとアルバムに「曲名 - アーティスト」を表示し、車載ディスプレイで歌詞を 1 行ずつ表示できます",
+  "bluetoothLyricsOff": "オフ",
+  "bluetoothLyricsCar": "車載機器",
+  "bluetoothLyricsAll": "すべての機器",
+  "settingsBluetoothLyricsTranslation": "訳文を含める",
+  "settingsBluetoothLyricsTranslationSubtitle": "訳文がある場合、タイトルを「原文 / 訳文」で表示します",
+  "settingsBluetoothPermission": "Bluetooth 機器の識別を許可",
+  "settingsBluetoothPermissionSubtitle": "車載機器の識別には「付近のデバイス」権限が必要です",
+  "settingsBluetoothPermissionGrant": "許可",
+  "settingsBluetoothDevices": "接続中の Bluetooth 機器",
+  "settingsBluetoothDevicesEmpty": "接続中の Bluetooth オーディオ機器はありません",
+  "bluetoothDeviceUnnamed": "名前のない機器",
+  "bluetoothDeviceCar": "車載機器として認識済み。歌詞を自動表示します",
+  "bluetoothDeviceAll": "すべての機器モードで歌詞を自動表示します",
+  "bluetoothDeviceManual": "この機器でも歌詞を表示",
+  "settingsFlymeLyrics": "Flyme ステータスバー歌詞",
+  "settingsFlymeLyricsSubtitle": "再生中、Meizu Flyme のステータスバーに現在の歌詞行を表示します",
+  "audioOutputTitle": "このデバイスの音声出力",
+  "audioOutputSystemDefault": "システムの既定",
+  "audioOutputSelected": "出力中",
+  "audioOutputSystemSwitcher": "出力デバイスを選択",
+  "audioOutputSystemSwitcherSubtitle": "システムの出力パネルを開く：スピーカー、Bluetooth、有線イヤホン",
+  "audioOutputSystemUnavailable": "このシステムには出力切り替えパネルがありません",
+  "audioOutputWebViewNote": "ブラウザエンジンで再生中のため切り替えできません。システムの既定を使用します",
+  "playbackEngineCurrent": "再生エンジン：{engine}",
+  "playbackEngineLocal": "ローカルプレーヤー",
+  "playbackEngineWebView": "WebView（ブラウザエンジン）",
+  "playbackEngineAndroid": "Android ネイティブ",
+  "backupTitle": "プレイリストのバックアップ",
+  "backupFooter": "各アカウントのお気に入りの曲とプレイリストを確認し、選んだ分をこのアカウントに取り込めます。",
+  "backupUnsyncedTitle": "ローカルのプレイリストを Spotify に同期",
+  "backupUnsyncedSubtitle": "{count} 件のプレイリストはこのデバイスにのみ保存されており、アカウントのライブラリには未登録です",
+  "@backupUnsyncedSubtitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backupEnable": "プレイリストのバックアップを有効にする",
+  "backupEnableSubtitle": "このデバイスのアカウントを自動でバックアップし、別の WebView 経由で他のアカウントもバックアップできます",
+  "backupAutoCurrent": "このアカウントを自動バックアップ",
+  "backupAutoCurrentSubtitle": "お気に入りの変更を、定期バックアップを待たずにすぐ保存します",
+  "backupInterval": "バックアップの頻度",
+  "backupIntervalSubtitle": "サーバーのレート制限を避けるため、最短 20 分です",
+  "backupIntervalMinutes": "{minutes} 分",
+  "@backupIntervalMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "backupIntervalHours": "{hours} 時間",
+  "@backupIntervalHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "backupIntervalDays": "{days} 日",
+  "@backupIntervalDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "backupAddAccount": "同期するアカウントを追加",
+  "backupAddAccountSubtitle": "別の WebView で open.spotify.com にログインし、保存済みのプレイリストを読み込みます",
+  "backupSyncToAccount": "バックアップ済みのプレイリストをこのアカウントに同期",
+  "backupSyncToAccountSubtitle": "チェックしたアカウントのお気に入りの曲をこのアカウントに統合し、プレイリストを同期します",
+  "backupNow": "すべてのアカウントを今すぐバックアップ",
+  "backupNowSubtitle": "各アカウントの最新のお気に入りを取得し、ローカルに保存します",
+  "backupAccountAdded": "「{title}」をバックアップしました（{liked}、{playlists}）",
+  "@backupAccountAdded": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "liked": {
+        "type": "String"
+      },
+      "playlists": {
+        "type": "String"
+      }
+    }
+  },
+  "backupAccountAddFailed": "バックアップ用アカウントを追加できませんでした: {error}",
+  "@backupAccountAddFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "backupSynced": "{playlists}を同期し、{liked}を統合しました",
+  "@backupSynced": {
+    "placeholders": {
+      "playlists": {
+        "type": "String"
+      },
+      "liked": {
+        "type": "String"
+      }
+    }
+  },
+  "backupImporting": "{playlists}をバックグラウンドで取り込み中…",
+  "@backupImporting": {
+    "placeholders": {
+      "playlists": {
+        "type": "String"
+      }
+    }
+  },
+  "backupImported": "{playlists}を取り込み、{liked}を統合しました",
+  "@backupImported": {
+    "placeholders": {
+      "playlists": {
+        "type": "String"
+      },
+      "liked": {
+        "type": "String"
+      }
+    }
+  },
+  "backupSavedAll": "すべてのアカウントのプレイリストを保存しました",
+  "backupSelectedHeader": "保存済みのプレイリスト（{selected} / {total} 件を選択）",
+  "@backupSelectedHeader": {
+    "placeholders": {
+      "selected": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "backupImportSelected": "選択を取り込む（{count}）",
+  "@backupImportSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backupBadgePrevious": "以前ログインしたアカウント",
+  "backupBadgeExternal": "外部バックアップアカウント",
+  "backupAccountTitle": "{title}（{badge}）",
+  "@backupAccountTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "badge": {
+        "type": "String"
+      }
+    }
+  },
+  "backupAccountSubtitle": "{liked} · {playlists}を保存済み",
+  "@backupAccountSubtitle": {
+    "placeholders": {
+      "liked": {
+        "type": "String"
+      },
+      "playlists": {
+        "type": "String"
+      }
+    }
+  },
+  "backupIncludeInSync": "同期の対象にする",
+  "backupRemoveAccount": "このバックアップアカウントを削除",
+  "backupExitMultiSelect": "複数選択を終了",
+  "backupPickTracksImport": "インポートする曲を選択",
+  "backupPickTracks": "保存する曲を選択",
+  "backupDialogImportTitle": "取り込む曲を選択 · {name}",
+  "@backupDialogImportTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "backupDialogPickTitle": "保存する曲を選択 · {name}",
+  "@backupDialogPickTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "backupDeselectAll": "すべて選択解除",
+  "backupSelectedCount": "{selected} / {total} 曲を選択",
+  "@backupSelectedCount": {
+    "placeholders": {
+      "selected": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "backupImportedAsPlaylist": "選んだ {songs} をプレイリスト「{name}」として取り込みました",
+  "@backupImportedAsPlaylist": {
+    "placeholders": {
+      "songs": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "backupImportAsPlaylist": "プレイリストとして取り込む（{count}）",
+  "@backupImportAsPlaylist": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backupImportAsPlaylistShort": "プレイリストとして取り込む",
+  "backupLikedMerged": "{songs}を「お気に入りの曲」に統合しました（新規 {added} 曲）",
+  "@backupLikedMerged": {
+    "placeholders": {
+      "songs": {
+        "type": "String"
+      },
+      "added": {
+        "type": "int"
+      }
+    }
+  },
+  "backupLikedSaved": "{songs}を保存しました（新規 {added} 曲）",
+  "@backupLikedSaved": {
+    "placeholders": {
+      "songs": {
+        "type": "String"
+      },
+      "added": {
+        "type": "int"
+      }
+    }
+  },
+  "backupMergeLiked": "お気に入りの曲に統合（{count}）",
+  "@backupMergeLiked": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backupMergeLikedShort": "お気に入りの曲に統合",
+  "backupSaveSelected": "選択した曲を保存（{count}）",
+  "@backupSaveSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backupLoginTitle": "バックアップする Spotify アカウントにログイン",
+  "playlistSyncTitle": "プレイリストを Spotify に同期",
+  "playlistSyncIntro": "以前のバージョンで保存・作成・バックアップから取り込んだプレイリストはこのデバイスにしか保存されておらず、公式アプリや Web プレーヤーには表示されませんでした。選択したものをアカウントに書き込みます。他の人のプレイリストはライブラリに追加し、自分のプレイリストは同じ名前で作り直します。",
+  "playlistSyncDone": "同期が完了しました。{count} 件のプレイリストをアカウントに書き込みました。",
+  "@playlistSyncDone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistSyncPartial": "同期が完了しました。成功 {done} 件、失敗 {failed} 件。失敗分は再試行できます。",
+  "@playlistSyncPartial": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistSyncAllDone": "すべてのプレイリストが Spotify に同期済みです。",
+  "playlistSyncRunning": "同期中です。このページを閉じないでください…",
+  "playlistSyncSelected": "{count} 件を選択",
+  "@playlistSyncSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistSyncStart": "同期を開始",
+  "playlistSyncCreate": "アカウントに作成（{songs}）",
+  "@playlistSyncCreate": {
+    "placeholders": {
+      "songs": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistSyncAdd": "マイライブラリに追加",
+  "playlistSyncStateRunning": "同期中…",
+  "playlistSyncStateDone": "同期済み",
+  "playlistSyncStateFailed": "失敗: {error}",
+  "@playlistSyncStateFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistSyncPromptTitle": "{count} 件のプレイリストが Spotify に未同期です",
+  "@playlistSyncPromptTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistSyncPromptBody": "以前のバージョンで保存・作成・バックアップから取り込んだプレイリストはこのデバイスにしか保存されておらず、公式アプリや Web プレーヤーには表示されませんでした。現在は保存・解除がアカウントに同期されます。残っているプレイリストもここで同期できます。\n\n後から「設定 → ストレージとバックアップ → プレイリストのバックアップ」でも開けます。",
+  "playlistSyncPromptLater": "後で",
+  "playlistSyncPromptGo": "同期する",
+  "playerCanvasPlay": "Canvas を再生",
+  "playerCanvasStop": "Canvas を停止",
+  "playlistCount": "{count} 件のプレイリスト",
+  "@playlistCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "likedSongCount": "お気に入り {count} 曲",
+  "@likedSongCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "authErrorSessionInvalidated": "ログインの有効期限が切れました。もう一度ログインしてください。",
+  "authErrorSessionExpired": "ログインの有効期限が切れました。もう一度ログインしてください。",
+  "authErrorNetwork": "Spotify に接続できません。ネットワークまたはプロキシを確認してください。",
+  "authErrorFailed": "ログインに失敗しました: {detail}",
+  "@authErrorFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "webLoginSaveSessionFailed": "Web セッションを保存できませんでした: {detail}",
+  "@webLoginSaveSessionFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "webLoginSessionRejected": "Spotify がこのログインを拒否しました（HTTP 401）。再試行してください。繰り返し発生する場合は、プロキシや VPN の出口がブロックされている可能性があります。",
+  "webLoginTlsIntercepted": "TLS 証明書の検証に失敗し、Spotify に接続できません（{detail}）。プロキシやセキュリティソフトが HTTPS を傍受している場合は、公開証明書を設定するか、一時的に無効にしてください。",
+  "@webLoginTlsIntercepted": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "webLoginTokenPending": "Web トークンをまだ取得できません（{detail}）。自動で再試行します。",
+  "@webLoginTokenPending": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "webLoginPreparationFailed": "WebView の Cookie を消去できませんでした。もう一度お試しください。",
+  "radioFailed": "曲のラジオを開始できませんでした。しばらくしてからもう一度お試しください。",
+  "startupFailed": "起動に失敗しました: {stage}",
+  "@startupFailed": {
+    "placeholders": {
+      "stage": {
+        "type": "String"
+      }
+    }
+  },
+  "startupTimeout": "{stage} に時間がかかっています。アプリは処理を続けており、終わり次第自動で開きます。",
+  "@startupTimeout": {
+    "placeholders": {
+      "stage": {
+        "type": "String"
+      }
+    }
+  },
+  "startupCopyHint": "診断情報をコピーして報告し、アプリを閉じて開き直してください。",
+  "startupCopyDiagnostics": "診断情報をコピー",
+  "startupRestart": "再起動",
+  "startupRestartHint": "「再起動」でもう一度試してください。それでも失敗する場合は、診断情報をコピーして報告してください。",
+  "hyperGlassPresetLarge": "汎用の大型カード",
+  "hyperGlassPresetPurple": "パープル",
+  "hyperGlassPresetBlue": "ブルー",
+  "hyperGlassPresetBionic": "バイオニックガラス",
+  "hyperGlassPreviewHint": "{name} · 長押しで屈折ハイライトを体験",
+  "@hyperGlassPreviewHint": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryErrorNotSignedIn": "ログインしていないため、Spotify アカウントに同期できません。",
+  "libraryErrorRead": "ライブラリを読み込めませんでした: {detail}",
+  "@libraryErrorRead": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryErrorWrite": "同期に失敗しました: {detail}",
+  "@libraryErrorWrite": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryErrorBadResponse": "Spotify から予期しない形式のデータが返されました: {detail}",
+  "@libraryErrorBadResponse": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryErrorPartial": "プレイリストは作成されましたが、曲の追加に失敗しました: {detail}",
+  "@libraryErrorPartial": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryErrorSaveToLibrary": "マイライブラリへの追加に失敗しました: {detail}",
+  "@libraryErrorSaveToLibrary": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryErrorCreatePlaylist": "プレイリストの作成に失敗しました: {detail}",
+  "@libraryErrorCreatePlaylist": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryErrorAddNewToLibrary": "プレイリストは作成されましたが、マイライブラリへの追加に失敗しました: {detail}",
+  "@libraryErrorAddNewToLibrary": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "backupFailed": "バックアップに失敗しました: {detail}",
+  "@backupFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "backupAccountFailed": "「{title}」をバックアップできませんでした: {detail}",
+  "@backupAccountFailed": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "creditsFailed": "クレジットを読み込めませんでした。もう一度お試しください。",
+  "lyricsShowTranslation": "翻訳",
+  "lyricsShowPronunciation": "発音",
+  "lyricsOptions": "歌詞オプション",
+  "lyricsSource": "歌詞のソース",
+  "lyricsSourceAuto": "自動",
+  "lyricsSourceAutoSubtitle": "設定の優先順位に従う",
+  "lyricsSourceSyllable": "単語ごと",
+  "lyricsSourceLine": "行ごと",
+  "lyricsSourceUnsynced": "同期なし",
+  "lyricsSourceNone": "この曲の歌詞はありません",
+  "lyricsSourceFailed": "取得できませんでした",
+  "lyricsSourceInUse": "使用中",
+  "lyricsRichFeatureTitle": "Apple Music 逐語・逐句リッチ歌詞",
+  "lyricsRichFeatureSubtitle": "必要に応じて単語ごとのスイープ演出、スプリング浮上、デュエット配置、コーラス、マルチソースリッチ歌詞を有効にします。オフ時はクラシック歌詞を使用します",
+  "lyricsKaraokeTitle": "単語ごとのカラオケとリッチモーション",
+  "lyricsKaraokeSubtitle": "単語単位のスイープ演出、スプリング浮上、デュエット左右配置、コーラス展開を有効にします。オフにすると行単位で表示します",
+  "lyricsPreferRichTitle": "単語同期リッチ歌詞を優先",
+  "lyricsPreferRichSubtitle": "最初のソースが行同期歌詞のみの場合、AMLL・QQ Music・NetEase・LRCLIB から単語同期歌詞を探してシームレスにアップグレードします",
+  "lyricsAutoPronunciationTitle": "発音・ローマ字を自動表示",
+  "lyricsAutoPronunciationSubtitle": "ローマ字やピンインなどの発音トラックがある場合に自動表示し、不足時は QQ Music や NetEase から補完します",
+  "lyricsAmllMirrorTitle": "AMLL TTML ミラー URL",
+  "lyricsAmllMirrorHint": "既定：サードパーティのミラー amll-ttml-db.stevexmh.net（失敗時は GitHub）",
+  "lyricsAmllMirrorSubtitle": "空欄の場合、曲の ID はサードパーティのミラー amll-ttml-db.stevexmh.net（AMLL リポジトリの README に記載、中国本土から接続しやすい）に送信され、失敗時は GitHub のリポジトリに切り替えます。他のミラーのプレフィックスや trackId プレースホルダー付きのテンプレート URL も設定できます",
+  "lyricsAmllMirrorInvalid": "有効な http:// または https:// の URL を入力するか、空欄にして既定に戻してください",
+  "lyricsAmllMirrorReset": "既定に戻す",
+  "settingsLyricsCacheTtl": "歌詞スマートキャッシュの保持期間",
+  "settingsLyricsCacheTtlSubtitle": "すべての曲の歌詞を自動でキャッシュし、この期間再生されない曲は自動削除します",
+  "settingsLyricsCacheTtlSubtitleWithCount": "曲ごとに歌詞をキャッシュし未再生の曲を自動削除 · {count}曲キャッシュ済み",
+  "@settingsLyricsCacheTtlSubtitleWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsLyricsCacheTtlDays": "{days}日",
+  "@settingsLyricsCacheTtlDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsLyricsCacheTtlNever": "無期限",
+  "settingsClearLyricsCacheCount": "{count}曲の歌詞をキャッシュ中 — 削除後に再取得します",
+  "@settingsClearLyricsCacheCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingSkip": "スキップ",
+  "onboardingNext": "次へ",
+  "onboardingBack": "戻る",
+  "onboardingStart": "はじめる",
+  "onboardingStepLabel": "ステップ {current} / {total}",
+  "onboardingAppearanceTitle": "好きな見た目を選びましょう",
+  "onboardingAppearanceBody": "テーマ、素材、アクセントカラーは設定からいつでも変更できます。ソフトライトガラスは HyperOS 風のすりガラス効果で、まだベータ版です。",
+  "onboardingConnectTitle": "Spotify Connect",
+  "onboardingConnectBody": "オンにすると、同じアカウントのスマホ、パソコン、スピーカーから Flutify が見え、再生の引き継ぎやリモート操作ができます。",
+  "onboardingConnectStatus": "このデバイス",
+  "onboardingConnectOnline": "ほかのデバイスのデバイス一覧に表示されています",
+  "onboardingConnectPending": "デバイス一覧に追加しています。少しお待ちください",
+  "onboardingConnectOffline": "Spotify に接続できません。オンラインになると自動で再試行します",
+  "onboardingConnectSignedOut": "ログインすると、ほかのデバイスのデバイス一覧に表示されます",
+  "onboardingConnectOff": "オフです。ほかのデバイスからは見えません",
+  "onboardingPlaybackTitle": "再生",
+  "onboardingPlaybackBody": "起動時のリピート方法と、リストの再生が終わったら似た曲を続けて流すかをここで決めます。",
+  "onboardingLyricsTitle": "歌詞",
+  "onboardingLyricsBody": "Apple Music のリッチ歌詞は、1 語ずつのハイライトやデュエット表示に対応しています。初期設定はオフで、ここでオンにできます。歌詞の配置、文字サイズ、取得元の順番もここで選べます。",
+  "onboardingDeviceTitle": "このデバイスの機能",
+  "onboardingDeviceBody": "以下はこのデバイスでのみ使える機能です。不要なら次へ進んでください。",
+  "onboardingDoneTitle": "準備ができました",
+  "onboardingDoneBody": "これらは設定からいつでも変更できます。もう一度このガイドを見るには、設定の「起動」から「はじめてガイド」を開いてください。",
+  "settingsOnboarding": "はじめてガイド",
+  "settingsOnboardingSubtitle": "初回のセットアップガイドをもう一度表示します"
 }

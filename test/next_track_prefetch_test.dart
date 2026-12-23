@@ -74,7 +74,7 @@ void main() {
     loader = _ControlledSource();
     playback = PlaybackProvider(
       audio,
-      await StorageService.init(),
+      (await StorageService.init()).playback,
       random: Random(42),
       audioLoader: loader,
     );

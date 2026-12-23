@@ -1,17 +1,26 @@
 import 'package:flutter/material.dart';
 
 import '../../../../l10n/l10n.dart';
+import '../../../widgets/app_button.dart';
 
-/// 主页分区标题行：[leading]（艺人头像）+ 标题 / 副标题 + 右侧「显示全部」。
+/// Home section header row: [leading] (artist avatar) + title / subtitle +
+/// "Show all" on the right.
 ///
-/// 标题最多两行、副标题一行，窄屏与大字号下自动截断，不会挤压「显示全部」。
+/// The title takes at most two lines and the subtitle one; both truncate on
+/// narrow screens and at large font sizes without squeezing "Show all".
 class HomeSectionHeader extends StatelessWidget {
   final String title;
   final String subtitle;
   final Widget? leading;
   final VoidCallback? onShowAll;
 
-  const HomeSectionHeader({super.key, required this.title, this.subtitle = '', this.leading, this.onShowAll});
+  const HomeSectionHeader({
+    super.key,
+    required this.title,
+    this.subtitle = '',
+    this.leading,
+    this.onShowAll,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -29,9 +38,9 @@ class HomeSectionHeader extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  title,
+                  context.l10n.homeSectionTitle(title),
                   style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                     color: colorScheme.onSurface,
                   ),
                   maxLines: 2,
@@ -41,7 +50,9 @@ class HomeSectionHeader extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -50,11 +61,15 @@ class HomeSectionHeader extends StatelessWidget {
             ),
           ),
           if (onShowAll != null)
-            TextButton(
+            AppButton.text(
               onPressed: onShowAll,
               child: Text(
                 context.l10n.commonShowAll,
-                style: TextStyle(color: colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700, fontSize: 13),
+                style: TextStyle(
+                  color: colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w500,
+                  fontSize: 13,
+                ),
               ),
             ),
         ],

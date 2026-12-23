@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/theme/flutify_tokens.dart';
 import '../../core/utils/artwork_palette.dart';
 import '../../l10n/l10n.dart';
 import '../../models/track.dart';
 import '../../providers/connect_provider.dart';
 import '../../providers/playback_provider.dart';
+import '../../theme/flutify_tokens.dart';
 import '../screens/player/device_picker_sheet.dart';
 import '../screens/player/full_player_sheet.dart';
 import '../screens/player/player_expansion.dart';
@@ -14,30 +14,83 @@ import 'connect/connect_actions.dart';
 import 'connect/remote_mini_player.dart';
 import 'cover_image.dart';
 import 'marquee_text.dart';
+import 'mini_player_frame.dart';
 import 'playback_scrubber.dart';
 import 'player_controls.dart';
 
-import 'package:flutify_app/ui/widgets/control_tooltip.dart';
-
-/// 移动端悬浮胶囊迷你播放器（位于毛玻璃底部导航上方）。
+/// Floating capsule mini player on mobile (above the frosted-glass bottom
+/// navigation).
 ///
-/// - 胶囊形、背景色取自专辑封面并压暗（与 Spotify 一致），切歌时平滑过渡；
-/// - 底部内缩的 2px 细进度线；
-/// - 左右滑动切换上一首 / 下一首，点击展开全屏播放器；
-/// - 只在切歌时重建；进度线与播放按钮各自局部订阅。
+/// - Capsule shaped, with a background color taken from the album cover and
+///   darkened (as in Spotify), transitioning smoothly on track change;
+/// - A 2px thin progress line inset at the bottom;
+/// - Swipe left / right for previous / next track; tap to expand the
+///   full-screen player;
+/// - Rebuilds only on track change; the progress line and play button each
+///   subscribe locally.
 class MiniPlayer extends StatelessWidget {
   const MiniPlayer({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // 正在遥控其他设备时换成远程胶囊
+    // Switch to the remote capsule while controlling another device
     if (ConnectActions.showRemote(context)) return const RemoteMiniPlayer();
     final track = context.select<PlaybackProvider, SpotifyTrack?>(
       (p) => p.currentTrack,
     );
-    if (track == null) return const SizedBox.shrink();
+    // T1.2 appear/disappear: size grow/shrink (AnimatedSize) + slide in /
+    // fade out (AnimatedSwitcher).
+    // Apple feel: ~0.5s slide in, almost no overshoot (near critical
+    // damping).
+    // Reduce Motion / animations disabled: a zero-duration animation swaps the
+    // child instantly during layout (RenderAnimatedSize mutated in its own
+    // performLayout), so bypass it entirely.
+    final appearDuration = context.motion(const Duration(milliseconds: 420));
+    final fadeDuration = context.motion(const Duration(milliseconds: 380));
+    if (appearDuration <= Duration.zero || fadeDuration <= Duration.zero) {
+      return track == null
+          ? const SizedBox.shrink()
+          : _buildPill(context, track);
+    }
+    return AnimatedSize(
+      duration: appearDuration,
+      curve: PlayerExpansionMotion.curve,
+      alignment: Alignment.bottomCenter,
+      child: AnimatedSwitcher(
+        duration: fadeDuration,
+        switchInCurve: Curves.easeOut,
+        switchOutCurve: Curves.easeIn,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.4),
+              end: Offset.zero,
+            ).animate(animation),
+            child: child,
+          ),
+        ),
+        layoutBuilder: (currentChild, previousChildren) => Stack(
+          alignment: Alignment.bottomCenter,
+          clipBehavior: Clip.none,
+          children: [...previousChildren, ?currentChild],
+        ),
+        child: track == null
+            ? const SizedBox(
+                width: double.infinity,
+                key: ValueKey('mini-player-empty'),
+              )
+            : KeyedSubtree(
+                key: const ValueKey('mini-player-pill'),
+                child: _buildPill(context, track),
+              ),
+      ),
+    );
+  }
 
-    // 方正风格下胶囊换成 16px 圆角矩形，其余风格保持胶囊
+  Widget _buildPill(BuildContext context, SpotifyTrack track) {
+    // In the square style the capsule becomes a 16px rounded rectangle; other
+    // styles keep the capsule
     final tokens = context.tokens;
     final ShapeBorder shape = tokens.squareCorners
         ? RoundedRectangleBorder(borderRadius: tokens.radius(16))
@@ -45,65 +98,56 @@ class MiniPlayer extends StatelessWidget {
 
     return ArtworkColorBuilder(
       imageUrl: track.coverUrl,
-      // 前景固定为白色，取色前 / 无封面时用深石墨色兜底（inverseSurface 在深色主题下是浅色）
+      // Foreground is always white; before color extraction / without a cover,
+      // fall back to a dark graphite (inverseSurface is light in dark themes)
       fallback: const Color(0xFF3A3A42),
       builder: (context, artColor) {
         final background = Color.lerp(artColor, Colors.black, 0.35)!;
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+        return MiniPlayerBounds(
           child: PlayerExpansionSource(
             key: const ValueKey('mini-player-expansion-source'),
             color: background,
-            borderRadius: tokens.squareCorners
-                ? tokens.radius(16)
-                : BorderRadius.circular(32),
-            compactChild: _MiniPlayerRow(track: track, showArtwork: false),
-            child: AnimatedContainer(
-              duration: context.motion(const Duration(milliseconds: 400)),
-              curve: PlayerExpansionMotion.curve,
-              decoration: ShapeDecoration(
-                color: background,
-                shape: shape,
-                shadows: [
-                  BoxShadow(
-                    color: Colors.black.withAlpha(90),
-                    blurRadius: 20,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
+            translucent: tokens.hyperMaterial,
+            borderRadius: MiniPlayerStyle.surfaceRadius(context),
+            // Two copies inside the expanding shell (without the cover, which
+            // flies separately): white text on the cover color, and the
+            // as-is version on glass
+            compactChild: MiniPlayerDock.carry(
+              context,
+              _MiniPlayerFace(
+                track: track,
+                showArtwork: false,
+                onSurface: false,
               ),
-              clipBehavior: Clip.antiAlias,
+            ),
+            material: MiniPlayerStyle.expansionMaterial(
+              context,
+              MiniPlayerDock.carry(
+                context,
+                _MiniPlayerFace(track: track, showArtwork: false),
+              ),
+            ),
+            child: MiniPlayerSurface(
+              background: background,
+              shape: shape,
               child: Material(
                 type: MaterialType.transparency,
-                child: InkWell(
-                  customBorder: shape,
-                  mouseCursor: SystemMouseCursors.click,
-                  onTap: () => FullPlayerSheet.show(context),
-                  child: GestureDetector(
-                    onHorizontalDragEnd: (details) {
-                      final v = details.primaryVelocity ?? 0;
-                      if (v.abs() < 300) return;
-                      final playback = context.read<PlaybackProvider>();
-                      v < 0 ? playback.nextTrack() : playback.previousTrack();
-                    },
-                    child: Stack(
-                      children: [
-                        _MiniPlayerRow(track: track),
-                        // 细进度线：左右内缩到胶囊直线段内，避开两端圆弧
-                        Positioned(
-                          left: 28,
-                          right: 28,
-                          bottom: 3,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(1),
-                            child: PlaybackProgressLine(
-                              height: 2,
-                              color: Colors.white,
-                              backgroundColor: Colors.white.withAlpha(40),
-                            ),
-                          ),
-                        ),
-                      ],
+                // Swipe up to open the player screen following the finger
+                // (Apple Music mini bar behavior); horizontal swipe changes
+                // track and tap works as before
+                child: PlayerOpenDrag(
+                  child: InkWell(
+                    customBorder: shape,
+                    mouseCursor: SystemMouseCursors.click,
+                    onTap: () => FullPlayerSheet.show(context),
+                    child: MiniPlayerSwipe(
+                      onSwipe: (next) {
+                        final playback = context.read<PlaybackProvider>();
+                        next
+                            ? playback.nextTrack()
+                            : playback.previousTrack(allowRestart: false);
+                      },
+                      child: _MiniPlayerFace(track: track),
                     ),
                   ),
                 ),
@@ -116,17 +160,77 @@ class MiniPlayer extends StatelessWidget {
   }
 }
 
+/// Everything drawn on the mini bar: the row + the thin progress line at the
+/// bottom.
+///
+/// The expanding shell uses a copy without the cover ([showArtwork] is
+/// false), with the same layout as the real one, so it lines up pixel for
+/// pixel when the shell lands back on the mini bar; when [onSurface] is
+/// false it is drawn on the cover color (white text).
+class _MiniPlayerFace extends StatelessWidget {
+  final SpotifyTrack track;
+  final bool showArtwork;
+  final bool onSurface;
+
+  const _MiniPlayerFace({
+    required this.track,
+    this.showArtwork = true,
+    this.onSurface = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = MiniPlayerStyle.foreground(
+      context,
+      onSurface: onSurface,
+    );
+    return Stack(
+      children: [
+        _MiniPlayerRow(
+          track: track,
+          showArtwork: showArtwork,
+          onSurface: onSurface,
+        ),
+        // Thin progress line: inset into the capsule's straight segment,
+        // clear of the rounded ends
+        Positioned(
+          left: 28,
+          right: 28,
+          bottom: 3,
+          child: MiniPlayerFoldAway(
+            fold: MiniPlayerDock.maybeOf(context),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(1),
+              child: PlaybackProgressLine(
+                height: 2,
+                color: foreground,
+                backgroundColor: foreground.withAlpha(40),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _MiniPlayerRow extends StatelessWidget {
   final SpotifyTrack track;
   final bool showArtwork;
+  final bool onSurface;
 
-  const _MiniPlayerRow({required this.track, this.showArtwork = true});
+  const _MiniPlayerRow({
+    required this.track,
+    this.showArtwork = true,
+    this.onSurface = true,
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    // 有远程会话（已暂停）时设备键高亮，提示可以转回去
+    // With a remote session (paused), highlight the device button as a hint
+    // that playback can be moved back
     final activeDeviceName = context.select<ConnectProvider?, String?>(
       (c) => (c?.hasRemoteSession ?? false) ? c?.activeDevice?.name : null,
     );
@@ -134,11 +238,23 @@ class _MiniPlayerRow extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final showDevice = width >= 340;
-        final showLike = width >= 260;
+        // Android floating bar: as wide as the navigation, no device button;
+        // the heart folds away as it sinks, regardless of the current width
+        final dock = MiniPlayerDock.maybeOf(context);
+        final showDevice = dock == null && width >= 340;
+        final showLike = dock != null || width >= 260;
+        final artwork = MiniPlayerStyle.artworkSize(context);
+        final foreground = MiniPlayerStyle.foreground(
+          context,
+          onSurface: onSurface,
+        );
+        final secondary = MiniPlayerStyle.secondary(
+          context,
+          onSurface: onSurface,
+        );
 
         return Padding(
-          padding: const EdgeInsets.fromLTRB(7, 7, 8, 9),
+          padding: MiniPlayerStyle.rowPadding(context),
           child: Row(
             children: [
               if (showArtwork)
@@ -146,70 +262,84 @@ class _MiniPlayerRow extends StatelessWidget {
                   imageUrl: track.coverUrl,
                   child: CoverImage(
                     url: track.coverUrl,
-                    size: 44,
+                    size: artwork,
                     circular: true,
                   ),
                 )
               else
-                const SizedBox(width: 44, height: 44),
+                SizedBox(width: artwork, height: artwork),
               const SizedBox(width: 12),
 
-              // 歌名 / 艺人（或当前 Connect 设备）
+              // Track title / artist (or the current Connect device)
+              // The capsule height is fixed, and two lines of text would
+              // overflow it when the system font is enlarged; cap the text
+              // scale at 1.15x here
               Expanded(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  child: Column(
-                    key: ValueKey(track.id),
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      MarqueeText(
-                        key: PlayerExpansionSource.titleKey(context, track.id),
-                        text: track.name,
-                        edgeFadeInset: 4,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
+                child: MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.15,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    child: Column(
+                      key: ValueKey(track.id),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        MarqueeText(
+                          key: PlayerExpansionSource.titleKey(
+                            context,
+                            track.id,
+                          ),
+                          text: track.name,
+                          edgeFadeInset: 4,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: foreground,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        track.artistNames,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: Colors.white70,
+                        const SizedBox(height: 2),
+                        Text(
+                          track.artistNames,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: secondary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
 
               if (showDevice)
-                ControlTooltip(
-                  message: activeDeviceName ?? context.l10n.deviceConnectTitle,
-                  placement: ControlTooltipPlacement.above,
-                  hitboxSize: 32,
-                  child: IconButton(
-                    icon: Icon(
-                      Icons.devices_rounded,
-                      color: activeDeviceName != null
-                          ? colorScheme.primary
-                          : Colors.white70,
-                      size: 20,
-                    ),
-                    onPressed: () => DevicePickerSheet.show(context),
+                IconButton(
+                  tooltip: activeDeviceName ?? context.l10n.deviceConnectTitle,
+                  icon: Icon(
+                    Icons.devices_rounded,
+                    color: activeDeviceName != null
+                        ? colorScheme.primary
+                        : secondary,
+                    size: 20,
+                  ),
+                  onPressed: () => DevicePickerSheet.show(context),
+                ),
+
+              if (showLike)
+                MiniPlayerFoldAway(
+                  fold: dock,
+                  collapse: true,
+                  child: LikeButton(
+                    track: track,
+                    size: 22,
+                    inactiveColor: secondary,
                   ),
                 ),
 
-              if (showLike) LikeButton(track: track, size: 22),
-
-              const PlayPauseButton(
+              PlayPauseButton(
                 size: 40,
                 iconSize: 26,
                 background: Colors.transparent,
-                foreground: Colors.white,
+                foreground: foreground,
               ),
             ],
           ),

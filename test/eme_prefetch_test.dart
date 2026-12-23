@@ -471,7 +471,7 @@ void main() {
       final audio = FakeAudioPlayerService();
       final playback = PlaybackProvider(
         audio,
-        await StorageService.init(),
+        (await StorageService.init()).playback,
         audioLoader: f.source,
       );
       addTearDown(playback.dispose);

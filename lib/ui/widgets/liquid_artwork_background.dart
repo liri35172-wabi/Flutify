@@ -1,31 +1,64 @@
 import 'dart:async';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'liquid_artwork_painter.dart';
 
-/// Apple Music 歌词页的"流动封面"背景。
+import '../../services/audio/audio_rhythm.dart';
+import '../../services/audio/track_rhythm.dart';
+import 'liquid_artwork_painter.dart';
+import 'rhythm_palette.dart';
+
+/// The "flowing cover" background of the Apple Music lyrics page.
 ///
-/// 做法：同一张封面放大成三份，以不同周期缓慢旋转，叠压暗层后整体大半径模糊，
-/// 得到颜色持续流动的液态渐变。配方与 Android 原生背景一致（绘制见 [LiquidArtworkPainter]），
-/// 切歌时新封面在旧封面之上 1 秒淡入，与原生端相同。
+/// How: the same cover is scaled up into three copies rotating slowly at
+/// different periods, a dimming layer is laid on top and the whole thing is
+/// blurred with a large radius, giving a liquid gradient whose colors keep
+/// flowing. The recipe matches the native Android background (drawing in
+/// [LiquidArtworkPainter]); on a track change the new cover fades in over the
+/// old one in 1 second, as on the native side.
 ///
-/// 性能：
-/// - 封面以 128px 解码，模糊半径很大，原图分辨率毫无意义；
-/// - 模糊在 1/8 分辨率的离屏画布上完成再放大，不再每帧做全屏全分辨率的大模糊；
-/// - 整个背景包在 RepaintBoundary 里，前景歌词滚动不会触发它重绘；
-/// - [animate] 为 false（暂停播放）时停止旋转，与 Apple Music 行为一致；
-/// - 旋转周期 70 秒以上、又叠了大模糊，30fps 与 60fps 肉眼无差别，
-///   所以动画只按 30fps 推进：背景每变一帧，上面所有玻璃都要重新采样，帧率减半即 GPU 占用减半。
+/// Performance:
+/// - The cover is decoded at 128px; with such a large blur radius the original
+///   resolution is pointless;
+/// - The blur is done on an offscreen canvas at 1/8 resolution and scaled up,
+///   instead of a full-screen, full-resolution large blur every frame;
+/// - The whole background is wrapped in a RepaintBoundary, so scrolling the
+///   lyrics in front doesn't repaint it;
+/// - When [animate] is false (playback paused) rotation stops, as in Apple
+///   Music;
+/// - With rotation periods of 70 seconds or more plus a large blur, 30fps and
+///   60fps look identical, so the animation only advances at 30fps: every
+///   background frame forces all glass above to resample, so halving the frame
+///   rate halves the GPU load.
+///
+/// Rhythm ([rhythm]): while it's on and [animate], each 30fps tick also reads
+/// the beats of the playing track ([RhythmFollower]): each beat lights up a
+/// place of the background and swirls the covers ahead, and loudness changes
+/// the flow speed. The beats come from what
+/// Flutify is playing ([AudioRhythm], Windows) or, when that gives nothing
+/// (macOS, Linux, older Windows), from Spotify's beat analysis lined up with
+/// the playback position ([trackRhythm]). Without either it eases back to the
+/// plain flow. When off, nothing is captured or computed.
 class LiquidArtworkBackground extends StatefulWidget {
   final String imageUrl;
 
-  /// 封面尚未加载或加载失败时的底色；原生端此时是纯黑。
+  /// Background color while the cover hasn't loaded or failed to load; the
+  /// native side uses pure black here.
   final Color fallback;
   final bool animate;
 
-  /// 压暗层强度：深色主题 50% 黑，浅色主题 30% 黑（与原生端一致）。
+  /// Dimming strength: 50% black in the dark theme, 30% black in the light
+  /// theme (same as native).
   final bool dark;
+
+  /// Follow the beat of the playing track (see the class docs).
+  final bool rhythm;
+
+  /// Spotify's beat analysis lined up with playback, used while the audio
+  /// itself gives no beat.
+  final TrackRhythmClock? trackRhythm;
 
   const LiquidArtworkBackground({
     super.key,
@@ -33,7 +66,23 @@ class LiquidArtworkBackground extends StatefulWidget {
     this.fallback = Colors.black,
     this.animate = true,
     this.dark = true,
+    this.rhythm = false,
+    this.trackRhythm,
   });
+
+  /// Average luminance of the current flowing background (0~1, including the
+  /// dimming layer); null while there is no cover. In soft glass mode the
+  /// player screen's menus use it to pick a dark or light material.
+  static final ValueNotifier<double?> luminance = ValueNotifier<double?>(null);
+
+  /// For tests: replaces how cover pixels are read (default
+  /// [ui.Image.toByteData]) to control the order of async completions.
+  @visibleForTesting
+  static Future<ByteData?> Function(ui.Image image)? debugReadPixels;
+
+  /// For tests: how many backgrounds have their frame timer running.
+  @visibleForTesting
+  static int debugRunningTimers = 0;
 
   @override
   State<LiquidArtworkBackground> createState() =>
@@ -41,27 +90,61 @@ class LiquidArtworkBackground extends StatefulWidget {
 }
 
 class _LiquidArtworkBackgroundState extends State<LiquidArtworkBackground>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   static const Duration _frameInterval = Duration(microseconds: 33333);
   static const Duration _fadeIn = Duration(milliseconds: 1000);
 
-  /// 用定时器而不是 Ticker 推进相位：Ticker 每个 vsync 都会回调并预约下一帧，
-  /// 即使回调里跳过更新，引擎仍会重新合成整个窗口（含所有玻璃），
-  /// 165Hz 屏上就是每秒 165 次整窗重绘。定时器只在相位真正变化时才让引擎出帧。
+  /// The phase is advanced by a timer rather than a Ticker: a Ticker calls back
+  /// on every vsync and schedules the next frame, so even if the callback skips
+  /// updating, the engine still recomposites the whole window (all glass
+  /// included), which on a 165Hz screen is 165 full-window repaints per second.
+  /// A timer only makes the engine produce a frame when the phase actually
+  /// changes.
   Timer? _timer;
   final Stopwatch _clock = Stopwatch();
 
-  /// 所在路由被遮住等情况下 TickerMode 关闭，与 Ticker 一样停止流动。
+  /// TickerMode turns off when the route is covered etc., which stops the flow
+  /// just like a Ticker would.
   bool _tickerEnabled = true;
 
-  /// 已流动的秒数，绘制器按各层周期换算角度。只有这个 notifier 变化才会重绘封面。
+  /// Seconds flowed so far; the painter converts it into angles per layer
+  /// period. Only changes to this notifier repaint the cover. Resuming after
+  /// a pause continues from where it was.
   final ValueNotifier<double> _phase = ValueNotifier<double>(0);
 
-  /// 本次启动前的相位：暂停后继续从原处转，不回到起点。
-  double _resumeFrom = 0;
+  /// Clock reading of the previous tick, in microseconds.
+  int _lastTickMicros = 0;
 
-  /// 封面淡入：1 秒，曲线与原生端 PathInterpolator(0, 0, .3, 1) 相同；
-  /// 首张封面且内存缓存命中时直接显示。
+  /// Motion and light handed to the painter ([RhythmLook.still] while not
+  /// following the rhythm).
+  final ValueNotifier<RhythmLook> _look = ValueNotifier<RhythmLook>(
+    RhythmLook.still,
+  );
+
+  /// Colors of the lights, easing towards those of the current cover.
+  final ValueNotifier<RhythmPalette> _palette = ValueNotifier<RhythmPalette>(
+    RhythmPalette.neutral,
+  );
+  RhythmPalette _coverPalette = RhythmPalette.neutral;
+  final RhythmFollower _follower = RhythmFollower();
+  final AudioRhythmReader _audio = AudioRhythmReader();
+  bool _holdsRhythm = false;
+
+  /// The covers turn. Off outside the lyrics view, where the timer only runs
+  /// on until the last beat has faded.
+  bool _flowing = false;
+  int _paletteSteps = 0;
+
+  /// False while the window is hidden or minimized: no flow, no capture.
+  bool _foreground = true;
+
+  /// Clock reading (microseconds) when the captured audio last had a beat
+  /// reading; after 1.5 s without one the analysis takes over.
+  int _audioLiveMicros = 0;
+
+  /// Cover fade-in: 1 second, with the same curve as the native
+  /// PathInterpolator(0, 0, .3, 1); the first cover is shown directly on a
+  /// memory cache hit.
   late final AnimationController _fade = AnimationController(
     vsync: this,
     duration: _fadeIn,
@@ -71,7 +154,8 @@ class _LiquidArtworkBackgroundState extends State<LiquidArtworkBackground>
     curve: const Cubic(0, 0, 0.3, 1),
   );
 
-  /// 切歌时垫在新封面下面的旧封面，冻结在换歌那一刻的相位，淡入结束后释放。
+  /// The old cover kept under the new one on a track change, frozen at its
+  /// phase at the moment of the change and released once the fade-in ends.
   ImageInfo? _previous;
   double _previousPhase = 0;
 
@@ -82,8 +166,24 @@ class _LiquidArtworkBackgroundState extends State<LiquidArtworkBackground>
     onError: _onImageError,
   );
 
-  /// 正在同步 addListener：此时回调的图片来自内存缓存，不做淡入。
+  /// A synchronous addListener is in progress: images delivered now come from
+  /// the memory cache and aren't faded in.
   bool _resolvingSync = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final foreground =
+        state != AppLifecycleState.hidden && state != AppLifecycleState.paused;
+    if (foreground == _foreground) return;
+    _foreground = foreground;
+    _syncAnimation();
+  }
 
   @override
   void didChangeDependencies() {
@@ -97,10 +197,16 @@ class _LiquidArtworkBackgroundState extends State<LiquidArtworkBackground>
   void didUpdateWidget(LiquidArtworkBackground oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.imageUrl != oldWidget.imageUrl) _resolveImage();
+    // The dimming layer changed, so the published luminance must change too
+    // (menu material and lyrics blend mode depend on it).
+    final artwork = _artwork;
+    if (widget.dark != oldWidget.dark && artwork != null) {
+      _measure(artwork.image);
+    }
     _syncAnimation();
   }
 
-  // ---- 封面加载 ----
+  // ---- Cover loading ----
 
   void _resolveImage() {
     if (widget.imageUrl.isEmpty) {
@@ -118,8 +224,9 @@ class _LiquidArtworkBackgroundState extends State<LiquidArtworkBackground>
     if (stream != null && stream.key == _stream?.key) return;
     _inLifecycle = true;
     _stream?.removeListener(_listener);
-    // 换歌时旧封面留在屏幕上，等新封面到了再交叉淡入（与原生端一致）；
-    // 没有新封面可等（地址为空）才清空。
+    // On a track change the old cover stays on screen until the new one arrives
+    // and then cross-fades (same as native); only clear it when there's no new
+    // cover to wait for (empty URL).
     if (stream == null) {
       _clearPrevious();
       _replaceArtwork(null);
@@ -137,9 +244,11 @@ class _LiquidArtworkBackgroundState extends State<LiquidArtworkBackground>
       info.dispose();
       return;
     }
+    _measure(info.image);
     final shown = _artwork;
     if (shown == null) {
-      // 首张封面：同步命中缓存时直接显示，否则从黑底淡入
+      // First cover: show it directly on a synchronous cache hit, otherwise
+      // fade in from black.
       _replaceArtwork(info);
       if (_resolvingSync || synchronousCall) {
         _fade.value = 1;
@@ -148,7 +257,8 @@ class _LiquidArtworkBackgroundState extends State<LiquidArtworkBackground>
       }
       return;
     }
-    // 换封面：旧封面冻结在此刻的相位，作为底层保持不透明，新封面在其上淡入
+    // Cover change: freeze the old cover at the current phase as the opaque
+    // bottom layer and fade the new cover in over it.
     _clearPrevious();
     _previous = shown;
     _previousPhase = _phase.value;
@@ -157,7 +267,55 @@ class _LiquidArtworkBackgroundState extends State<LiquidArtworkBackground>
     _fade.forward(from: 0);
   }
 
-  /// 加载失败：只显示底色，与原生端 setArtwork(null) 一致。
+  /// Incremented on every sampling; reading pixels is async and only the latest
+  /// sample's result is published, so when a cover change and a dark/light
+  /// switch happen together, an earlier sample finishing later can't overwrite
+  /// the newer luminance.
+  int _measureGeneration = 0;
+
+  /// Samples the average luminance of the cover (the 128px decoded image, every
+  /// other pixel), multiplies in the dimming layer and publishes it to
+  /// [LiquidArtworkBackground.luminance].
+  Future<void> _measure(ui.Image image) async {
+    final generation = ++_measureGeneration;
+    final clone = image.clone();
+    try {
+      final read = LiquidArtworkBackground.debugReadPixels;
+      final data = await (read != null
+          ? read(clone)
+          : clone.toByteData(format: ui.ImageByteFormat.rawRgba));
+      if (data == null || !mounted || generation != _measureGeneration) {
+        return;
+      }
+      var sum = 0.0;
+      var n = 0;
+      for (var i = 0; i + 3 < data.lengthInBytes; i += 4 * 7) {
+        final c = Color.fromARGB(
+          255,
+          data.getUint8(i),
+          data.getUint8(i + 1),
+          data.getUint8(i + 2),
+        );
+        sum += c.computeLuminance();
+        n++;
+      }
+      if (n == 0) return;
+      _coverPalette = RhythmPalette.fromRgba(data);
+      if (identical(_look.value, RhythmLook.still)) {
+        _palette.value = _coverPalette;
+      }
+      final dim = widget.dark ? 0.5 : 0.3;
+      LiquidArtworkBackground.luminance.value = sum / n * (1 - dim);
+    } catch (_) {
+      // If pixels can't be read, keep the previous value; menus fall back to
+      // the app theme.
+    } finally {
+      clone.dispose();
+    }
+  }
+
+  /// Load failure: only show the background color, matching the native
+  /// setArtwork(null).
   void _onImageError(Object error, StackTrace? stackTrace) {
     _clearPrevious();
     _replaceArtwork(null);
@@ -174,8 +332,8 @@ class _LiquidArtworkBackgroundState extends State<LiquidArtworkBackground>
     _previous = null;
   }
 
-  /// 生命周期内（didChangeDependencies / didUpdateWidget / 同步命中）本就会重建，
-  /// 只有异步回调才需要 setState。
+  /// The lifecycle methods (didChangeDependencies / didUpdateWidget / sync
+  /// cache hits) rebuild anyway; only async callbacks need setState.
   void _replaceArtwork(ImageInfo? info) {
     if (!mounted) {
       info?.dispose();
@@ -189,29 +347,114 @@ class _LiquidArtworkBackgroundState extends State<LiquidArtworkBackground>
 
   bool _inLifecycle = false;
 
-  // ---- 旋转动画 ----
+  // ---- Rotation animation ----
 
-  void _syncAnimation() =>
-      widget.animate && _tickerEnabled ? _start() : _stop();
+  void _syncAnimation() {
+    final visible = _tickerEnabled && _foreground;
+    _flowing = widget.animate && visible;
+    if (!visible) _settleRhythm();
+    // Leaving the lyrics stops the flow, but a beat still glowing has to fade
+    // first: the frozen background would keep it lit behind the controls.
+    if (_flowing || !identical(_look.value, RhythmLook.still)) {
+      _start();
+    } else {
+      _stop();
+    }
+    // After _start, which restarts the clock this reads.
+    _syncRhythm(_flowing && widget.rhythm);
+  }
+
+  /// Back to the plain look, with the lights of the current cover from the
+  /// next beat on.
+  void _settleRhythm() {
+    _follower.reset();
+    _look.value = RhythmLook.still;
+    _palette.value = _coverPalette;
+    _paletteSteps = 0;
+  }
+
+  void _syncRhythm(bool want) {
+    if (want == _holdsRhythm) return;
+    _holdsRhythm = want;
+    if (want) {
+      AudioRhythm.acquire();
+      _audioLiveMicros = _clock.elapsedMicroseconds;
+    } else {
+      // The beat eases out in _tick instead of snapping back, which read as a
+      // flash.
+      AudioRhythm.release();
+    }
+  }
 
   void _start() {
     if (_timer != null) return;
     _clock
       ..reset()
       ..start();
+    _lastTickMicros = 0;
     _timer = Timer.periodic(_frameInterval, (_) => _tick());
+    LiquidArtworkBackground.debugRunningTimers++;
   }
 
   void _stop() {
     if (_timer == null) return;
     _timer!.cancel();
     _timer = null;
+    LiquidArtworkBackground.debugRunningTimers--;
     _clock.stop();
-    _resumeFrom = _phase.value;
   }
 
   void _tick() {
-    _phase.value = _resumeFrom + _clock.elapsedMicroseconds / 1e6;
+    final now = _clock.elapsedMicroseconds;
+    final dt = Duration(microseconds: now - _lastTickMicros);
+    _lastTickMicros = now;
+    var speed = 1.0;
+    if (_holdsRhythm || _follower.liveMix > 0.004) {
+      // The nominal frame step keeps the pulse envelope independent of timer
+      // jitter (and of the fake clock in widget tests).
+      final reading = _holdsRhythm ? _currentReading(now) : RhythmSample.silent;
+      speed = _follower.advance(_frameInterval, reading);
+      if (!identical(_palette.value, _coverPalette)) {
+        // About a second from one cover's colors to the next one's.
+        _paletteSteps++;
+        _palette.value = _paletteSteps >= 75
+            ? _coverPalette
+            : RhythmPalette.lerp(_palette.value, _coverPalette, 0.06);
+      } else {
+        _paletteSteps = 0;
+      }
+      if (_follower.liveMix <= 0.004) {
+        // Eased out, or no beats to follow (yet): exactly the plain flow.
+        if (_holdsRhythm) {
+          _look.value = RhythmLook.still;
+        } else {
+          _settleRhythm();
+        }
+      } else {
+        _look.value = _follower.look;
+      }
+    }
+    if (_flowing) {
+      _phase.value += dt.inMicroseconds / 1e6 * speed;
+    } else if (identical(_look.value, RhythmLook.still)) {
+      _stop();
+    }
+  }
+
+  /// The captured audio's reading, or the analysis when the audio has given
+  /// no beat for a while (or can't be captured on this system).
+  RhythmSample _currentReading(int nowMicros) {
+    final audio = _audio.read();
+    if (audio.live) {
+      _audioLiveMicros = nowMicros;
+      return audio;
+    }
+    final clock = widget.trackRhythm;
+    if (clock == null) return audio;
+    if (!AudioRhythm.available || nowMicros - _audioLiveMicros > 1500000) {
+      clock.demand();
+    }
+    return clock.hasRhythm ? clock.read() : audio;
   }
 
   @override
@@ -219,10 +462,14 @@ class _LiquidArtworkBackgroundState extends State<LiquidArtworkBackground>
     _stream?.removeListener(_listener);
     _artwork?.dispose();
     _previous?.dispose();
-    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _stop();
+    _syncRhythm(false);
     _fadeCurve.dispose();
     _fade.dispose();
     _phase.dispose();
+    _look.dispose();
+    _palette.dispose();
     super.dispose();
   }
 
@@ -241,6 +488,8 @@ class _LiquidArtworkBackgroundState extends State<LiquidArtworkBackground>
               previous: _previous?.image,
               previousPhase: _previousPhase,
               dark: widget.dark,
+              rhythm: _look,
+              palette: _palette,
             ),
           ),
         ],

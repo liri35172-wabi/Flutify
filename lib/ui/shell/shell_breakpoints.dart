@@ -1,11 +1,13 @@
-/// 主框架的响应式分档（按窗口逻辑宽度）。
+import 'package:flutter/widgets.dart';
+
+/// Responsive breakpoints of the main shell (by window logical width).
 ///
-/// | 宽度          | 布局                                           |
-/// | ------------- | ---------------------------------------------- |
-/// | < 800         | 移动端：底部导航 + 悬浮迷你播放器              |
-/// | 800 – 1100    | 桌面：音乐库收起为 72px 图标栏 + 内容           |
-/// | 1100 – 1280   | 桌面：音乐库 + 内容；右栏按需打开（浮于内容上） |
-/// | ≥ 1280        | 桌面：完整三栏                                 |
+/// | Width       | Layout                                                   |
+/// | ----------- | -------------------------------------------------------- |
+/// | < 800       | Mobile: bottom navigation + floating mini player         |
+/// | 800 – 1100  | Desktop: library collapsed to a 72px icon rail + content |
+/// | 1100 – 1280 | Desktop: library + content; right panel floats on demand |
+/// | ≥ 1280      | Desktop: full three columns                              |
 class ShellBreakpoints {
   ShellBreakpoints._();
 
@@ -13,17 +15,39 @@ class ShellBreakpoints {
   static const double sidebarExpandable = 1100;
   static const double threeColumn = 1280;
 
-  /// 音乐库栏宽度范围与收起宽度。
+  /// Library sidebar width range and collapsed width.
   static const double sidebarCollapsed = 72;
   static const double sidebarMin = 280;
   static const double sidebarMax = 420;
   static const double sidebarDefault = 320;
 
-  /// 右侧「正在播放」栏宽度。
+  /// Width of the right "Now playing" panel.
   static const double nowPlayingWidth = 340;
 
-  /// 面板之间、面板与窗口边缘的间距。
+  /// Gap between panels, and between panels and the window edge.
   static const double gutter = 8;
 
   static bool isDesktop(double width) => width >= desktop;
+}
+
+/// Marks a subtree as being inside the content area of the desktop three-column
+/// shell (MainShell wraps each tab with it only in the desktop layout).
+///
+/// Pages should pick their layout by where they are actually placed, not just
+/// the window width: in tablet portrait the settings page is pushed onto the
+/// root Navigator and covers the bottom navigation. After rotating to landscape
+/// the window gets wider, but it is still a full-screen page with no top bar to
+/// go back from, so it must keep the phone layout with a back button. As each
+/// tab's pages move between the two layouts with the shell, this marker appears
+/// or disappears and pages depending on it rebuild automatically.
+class DesktopContentScope extends InheritedWidget {
+  const DesktopContentScope({super.key, required super.child});
+
+  /// Whether [context] is inside the desktop content area (false for
+  /// full-screen pages on the root Navigator and in the phone layout).
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DesktopContentScope>() != null;
+
+  @override
+  bool updateShouldNotify(DesktopContentScope oldWidget) => false;
 }

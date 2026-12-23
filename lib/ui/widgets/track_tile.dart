@@ -1,36 +1,38 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/theme/flutify_tokens.dart';
-import '../../core/theme/md3e_shapes.dart';
-import '../../core/utils/added_date_format.dart';
-import '../../core/utils/formatters.dart';
+import '../../l10n/added_date_format.dart';
+import '../../l10n/formatters.dart';
 import '../../l10n/l10n.dart';
 import '../../models/playback_context.dart';
 import '../../models/track.dart';
 import '../../providers/connect_provider.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/playback_provider.dart';
+import '../../theme/flutify_tokens.dart';
+import '../../theme/md3e_shapes.dart';
 import '../shell/shell_breakpoints.dart';
 import 'connect/connect_actions.dart';
 import 'connect/now_playing_source.dart';
 import 'cover_image.dart';
 import 'hover_builder.dart';
+import 'menu/apple_more_menu_route.dart';
 import 'menu/desktop_menu.dart';
 import 'track_hotkeys.dart';
 import 'track_menu.dart';
 import 'track_table/track_table_columns.dart';
 import 'waveform_visualizer.dart';
 
-import 'package:flutify_app/ui/widgets/control_tooltip.dart';
-
-/// 曲目行。
+/// A track row.
 ///
-/// 通过 `context.select` 只订阅「是否当前曲目 / 是否正在播放 / 是否已点赞」，
-/// 播放进度变化、其它曲目切换都不会让整张列表重建。
+/// Uses `context.select` to subscribe only to "is current track / is playing
+/// / is liked", so progress updates and other track changes do not rebuild
+/// the whole list.
 ///
-/// 桌面端悬停（Spotify 桌面端行为）：序号 / 封面变为 ▶（当前曲目播放中为 ⏸），
-/// 未点赞的爱心与「⋯」只在悬停时出现；右键弹出曲目菜单。移动端长按弹出底部面板。
+/// Desktop hover (Spotify desktop behavior): the index / cover becomes ▶ (⏸
+/// while the current track is playing), and the unliked heart and ⋯ appear
+/// only on hover; right click opens the track menu. On mobile, long press
+/// opens the bottom sheet.
 class TrackTile extends StatelessWidget {
   final SpotifyTrack track;
   final int? index;
@@ -45,9 +47,25 @@ class TrackTile extends StatelessWidget {
   /// Keep the menu discoverable in catalog lists even before pointer hover.
   final bool alwaysShowMore;
 
-  /// 桌面表格列（歌单页）：给出时按列显示艺人 / 专辑 / 添加日期，紧凑视图不显示封面；
-  /// 为 null 时是普通曲目行（封面 + 歌名 / 艺人两行）。
+  /// Desktop table columns (playlist page): when given, artist / album / date
+  /// added are shown as columns and compact view hides the cover;
+  /// when null it is a plain track row (cover + title / artist on two lines).
   final TrackTableColumns? columns;
+
+  /// Inline heart. Turned off on album pages, as in Apple Music track rows.
+  final bool showLike;
+
+  /// Inline duration. Turned off on album pages, as in Apple Music track
+  /// rows.
+  final bool showDuration;
+
+  /// Thin divider at the bottom of the row: from the title's left edge to
+  /// 16dp from the row's right edge, 0.5 tall.
+  final bool showDivider;
+
+  /// Max lines for the title. Album pages wrap long titles (up to 3 lines);
+  /// other lists keep 1 line.
+  final int titleMaxLines;
 
   const TrackTile({
     super.key,
@@ -60,6 +78,10 @@ class TrackTile extends StatelessWidget {
     this.subtitle,
     this.alwaysShowMore = false,
     this.columns,
+    this.showLike = true,
+    this.showDuration = true,
+    this.showDivider = false,
+    this.titleMaxLines = 1,
   });
 
   void _play(BuildContext context) {
@@ -70,7 +92,9 @@ class TrackTile extends StatelessWidget {
     );
   }
 
-  /// 悬停播放键：当前曲目 → 播放 / 暂停切换（远程模式下切换远程设备）；其它曲目 → 从这首开始播放。
+  /// Hover play button: current track → toggles play / pause (toggles the
+  /// remote device in remote mode); other tracks → start playing from this
+  /// one.
   void _playOrToggle(BuildContext context, bool isCurrent) {
     if (isCurrent && ConnectActions.isRemoteNow(context)) {
       final connect = context.read<ConnectProvider>();
@@ -87,28 +111,31 @@ class TrackTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // 菜单打开后鼠标会离开行，悬停按钮随即卸载。后续分享 / 二级菜单
-    // 必须使用曲目行的 context，按钮 context 只用于同步计算锚点。
+    // Once the menu opens the mouse leaves the row and the hover buttons
+    // unmount. Later share actions / submenus must use the track row's
+    // context; the button context is only used to compute the anchor
+    // synchronously.
     final actionContext = context;
     final colorScheme = theme.colorScheme;
     final hoverCapable = ShellBreakpoints.isDesktop(
       MediaQuery.sizeOf(context).width,
     );
 
-    // 遥控远程设备时按远程曲目高亮（与播放栏一致）
+    // When controlling a remote device, highlight by the remote track (same
+    // as the player bar)
     final (isCurrent, isPlaying) = NowPlayingSource.trackState(
       context,
       track.id,
     );
-    final isLiked = context.select<LibraryProvider, bool>(
-      (l) => l.isLiked(track.id),
-    );
+    final isLiked = showLike
+        ? context.select<LibraryProvider, bool>((l) => l.isLiked(track.id))
+        : false;
     final columns = this.columns;
     final showCover = columns != null ? !columns.compact : this.showCover;
-    // 紧凑视图且艺人单独成列：标题只占一行
+    // Compact view with artist in its own column: the title takes one line
     final artistInline = !(columns?.artist ?? false);
 
-    return HoverBuilder(
+    final tile = HoverBuilder(
       cursor: SystemMouseCursors.click,
       builder: (context, hovered) {
         final revealed = hovered || !hoverCapable;
@@ -133,7 +160,7 @@ class TrackTile extends StatelessWidget {
             ),
             child: Row(
               children: [
-                // 序号 / 波形 / 悬停播放键
+                // Index / waveform / hover play button
                 if (index != null && !showCover)
                   SizedBox(
                     width: 32,
@@ -196,7 +223,8 @@ class TrackTile extends StatelessWidget {
 
                 const SizedBox(width: TrackTableColumns.leadGap),
 
-                // 歌名与艺人（艺人单独成列时只有歌名一行）
+                // Title and artist (only the title line when the artist has
+                // its own column)
                 Expanded(
                   flex: TrackTableColumns.titleFlex,
                   child: Column(
@@ -210,12 +238,12 @@ class TrackTile extends StatelessWidget {
                             child: Text(
                               track.name,
                               style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w500,
                                 color: isCurrent
                                     ? colorScheme.primary
                                     : colorScheme.onSurface,
                               ),
-                              maxLines: 1,
+                              maxLines: titleMaxLines,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -253,7 +281,8 @@ class TrackTile extends StatelessWidget {
                       flex: TrackTableColumns.albumFlex,
                       text: track.album?.name ?? '',
                       style: secondary,
-                      // 点专辑名打开专辑页（与官方一致）
+                      // Tapping the album name opens the album page (as in
+                      // the official app)
                       onTap:
                           TrackMenu.isAvailable(
                             context,
@@ -284,24 +313,26 @@ class TrackTile extends StatelessWidget {
                     ),
                 ],
 
-                // 已点赞常驻；未点赞只在悬停时出现（保留占位，避免时长列左右跳动）
-                _Reveal(
-                  visible: revealed,
-                  fixedExtent: hoverCapable,
-                  idle: isLiked
-                      ? Icon(
-                          Icons.favorite_rounded,
-                          color: colorScheme.primary,
-                          size: 22,
-                        )
-                      : null,
-                  child: ControlTooltip(
-                    message: isLiked
-                        ? context.l10n.likeRemove
-                        : context.l10n.likeAdd,
-                    placement: ControlTooltipPlacement.above,
-                    hitboxSize: 32,
+                // Liked hearts are always shown; unliked ones appear only on
+                // hover or on mobile (a 40dp slot is always reserved so the
+                // hearts on every row line up exactly)
+                if (showLike)
+                  _Reveal(
+                    visible: revealed,
+                    fixedExtent: true,
+                    idle: isLiked
+                        ? Icon(
+                            Icons.favorite_rounded,
+                            color: colorScheme.primary,
+                            size: 22,
+                          )
+                        : null,
                     child: IconButton(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 40,
+                        minHeight: 40,
+                      ),
                       icon: Icon(
                         isLiked
                             ? Icons.favorite_rounded
@@ -311,35 +342,44 @@ class TrackTile extends StatelessWidget {
                             : colorScheme.onSurfaceVariant,
                         size: 22,
                       ),
-
+                      tooltip: isLiked
+                          ? context.l10n.likeRemove
+                          : context.l10n.likeAdd,
                       onPressed: () =>
                           context.read<LibraryProvider>().toggleLike(track),
                     ),
                   ),
-                ),
 
-                _maybeFixedWidth(
-                  columns != null,
-                  Text(
-                    Formatters.formatDurationMs(track.durationMs),
-                    textAlign: TextAlign.right,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w500,
+                if (showDuration)
+                  SizedBox(
+                    width: TrackTableColumns.durationWidth,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        Formatters.formatDurationMs(track.durationMs),
+                        textAlign: TextAlign.right,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w500,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
                     ),
                   ),
-                ),
 
                 _Reveal(
                   visible: revealed || alwaysShowMore,
-                  fixedExtent: hoverCapable,
-                  child: Builder(
-                    // 独立 context：桌面菜单锚定在按钮下方
-                    builder: (buttonContext) => ControlTooltip(
-                      message: context.l10n.commonMoreOptions,
-                      placement: ControlTooltipPlacement.above,
-                      hitboxSize: 32,
-                      child: IconButton(
+                  fixedExtent: true,
+                  child: AppleMoreMenuSource(
+                    child: Builder(
+                      // Separate context: the desktop menu anchors below the
+                      // button
+                      builder: (buttonContext) => IconButton(
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 40,
+                          minHeight: 40,
+                        ),
                         icon: Icon(
                           hoverCapable
                               ? Icons.more_horiz_rounded
@@ -347,12 +387,16 @@ class TrackTile extends StatelessWidget {
                           size: 20,
                         ),
                         color: colorScheme.onSurfaceVariant,
-
-                        onPressed: () => TrackMenu.show(
-                          actionContext,
-                          track,
-                          position: DesktopMenu.anchorOf(buttonContext),
-                        ),
+                        tooltip: context.l10n.commonMoreOptions,
+                        onPressed: () => hoverCapable
+                            ? TrackMenu.show(
+                                actionContext,
+                                track,
+                                position: DesktopMenu.anchorOf(buttonContext),
+                              )
+                            // Touch: a context menu morphs out of the ⋯
+                            // button (anchored on the button itself)
+                            : TrackMenu.show(buttonContext, track, morph: true),
                       ),
                     ),
                   ),
@@ -362,7 +406,8 @@ class TrackTile extends StatelessWidget {
           ),
         );
         if (!hoverCapable) return row;
-        // 悬停行接收曲目快捷键（Q 加入队列、P 加入歌单…）
+        // The hovered row receives track hotkeys (Q add to queue, P add to
+        // playlist...)
         return MouseRegion(
           onHover: (e) => TrackHotkeys.hover(context, track, e.position),
           onExit: (_) => TrackHotkeys.leave(context),
@@ -370,15 +415,52 @@ class TrackTile extends StatelessWidget {
         );
       },
     );
+    if (!showDivider) return tile;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        tile,
+        _TrackDivider(indent: _titleIndent(coverShown: showCover)),
+      ],
+    );
+  }
+
+  /// Title left edge: row padding + track number or cover + gap. The divider
+  /// starts here.
+  double _titleIndent({required bool coverShown}) {
+    final lead = coverShown
+        ? TrackTableColumns.coverWidth
+        : (index != null ? TrackTableColumns.indexWidth : 0);
+    return TrackTableColumns.horizontalPadding +
+        lead +
+        TrackTableColumns.leadGap;
   }
 }
 
-/// 表格模式下时长固定列宽（与列表头的时钟图标对齐）；普通行保持自然宽度。
-Widget _maybeFixedWidth(bool fixed, Widget child) => fixed
-    ? SizedBox(width: TrackTableColumns.durationWidth, child: child)
-    : child;
+/// Apple Music track divider: 0.5 tall, ending 16 from the row edge.
+/// The color is the foreground at 22% opacity, which on white or black comes
+/// close to `#4A3C3C43` in light mode and `#A6545458` in dark mode.
+class _TrackDivider extends StatelessWidget {
+  final double indent;
 
-/// 表格里的文字列（艺人 / 专辑）：单行省略，右侧留出列间距；[onTap] 非空时悬停下划线、可点击。
+  const _TrackDivider({required this.indent});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(left: indent, right: 16),
+      child: ColoredBox(
+        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.22),
+        child: const SizedBox(width: double.infinity, height: 0.5),
+      ),
+    );
+  }
+}
+
+/// A text column in the table (artist / album): single line with ellipsis
+/// and a column gap on the right; when [onTap] is non-null it is underlined
+/// on hover and tappable.
 class _TextCell extends StatelessWidget {
   final int flex;
   final String text;
@@ -429,14 +511,18 @@ class _TextCell extends StatelessWidget {
   }
 }
 
-/// 悬停出现的行内按钮。
+/// Inline buttons that appear on hover.
 ///
-/// 性能：IconButton 自带 Tooltip / Focus / Ink / Theme 等二十多个组件，长歌单每行两个，
-/// 滚动时新进入视口的行几乎全部开销都在这里。因此未悬停时不构建按钮，
-/// 只放同尺寸占位（[idle] 为常驻的静态图标，例如已点赞的爱心）；悬停后才换成真按钮。
-/// 鼠标总是先悬停再点击，所以静态图标无需响应点击。
+/// Performance: IconButton brings twenty-odd widgets (Tooltip / Focus / Ink /
+/// Theme, etc.), and long playlists have two per row, so almost all the cost
+/// of rows scrolling into view lands here. So no button is built when not
+/// hovered, only a same-size placeholder ([idle] is an always-shown static
+/// icon, e.g. a liked heart); the real button replaces it on hover.
+/// The mouse always hovers before clicking, so the static icon need not
+/// respond to taps.
 ///
-/// [fixedExtent]（桌面）：两种状态都放进固定 40×40 的格子，切换时时长列不会左右跳动。
+/// [fixedExtent] (desktop): both states sit in a fixed 40×40 cell, so the
+/// duration column does not jump sideways when switching.
 class _Reveal extends StatelessWidget {
   static const double _extent = 40;
 
@@ -462,7 +548,8 @@ class _Reveal extends StatelessWidget {
   }
 }
 
-/// 序号 / 封面位置上的小播放键（点击不触发整行的 onTap）。
+/// Small play button in the index / cover slot (tapping it does not trigger
+/// the row's onTap).
 class _HoverPlayIcon extends StatelessWidget {
   final IconData icon;
   final Color color;
@@ -486,7 +573,7 @@ class _HoverPlayIcon extends StatelessWidget {
   }
 }
 
-/// 「E」显式内容角标。
+/// The "E" explicit-content badge.
 class _ExplicitBadge extends StatelessWidget {
   const _ExplicitBadge();
 
@@ -504,7 +591,7 @@ class _ExplicitBadge extends StatelessWidget {
         'E',
         style: TextStyle(
           fontSize: 9,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w600,
           color: colorScheme.onSurface,
         ),
       ),

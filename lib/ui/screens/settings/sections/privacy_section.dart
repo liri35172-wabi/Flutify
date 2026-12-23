@@ -4,12 +4,13 @@ import 'package:provider/provider.dart';
 import '../../../../core/utils/byte_size.dart';
 import '../../../../l10n/l10n.dart';
 import '../../../../providers/spotify_provider.dart';
-import '../widgets/settings_section.dart';
 import '../../../widgets/toast/app_toast.dart';
+import '../widgets/settings_section.dart';
 
-/// 隐私：清除搜索记录、清除歌词缓存。
+/// Privacy: clear search history, clear the lyrics cache.
 ///
-/// 两项都只影响本机；没有内容可清时置灰不可点。清除后用 SnackBar 简短确认。
+/// Both affect only this device; each is greyed out and not tappable when there
+/// is nothing to clear. A SnackBar briefly confirms after clearing.
 class PrivacySection extends StatelessWidget {
   const PrivacySection({super.key});
 
@@ -26,10 +27,14 @@ class PrivacySection extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final spotify = context.read<SpotifyProvider>();
-    final (searchCount, lyricsCount) = context
-        .select<SpotifyProvider, (int, int)>(
-          (p) => (p.recentSearches.length, p.cachedLyricsCount),
-        );
+    final (
+      searchCount,
+      lyricsCount,
+      hasPins,
+    ) = context.select<SpotifyProvider, (int, int, bool)>(
+      (p) =>
+          (p.recentSearches.length, p.cachedLyricsCount, p.hasLyricsSourcePins),
+    );
 
     return SettingsSection(
       title: l10n.settingsPrivacySection,
@@ -49,9 +54,12 @@ class PrivacySection extends StatelessWidget {
         ),
         _ActionTile(
           title: l10n.settingsClearLyricsCache,
-          subtitle: l10n.settingsClearLyricsCacheSubtitle,
+          subtitle: lyricsCount == 0
+              ? l10n.settingsClearLyricsCacheSubtitle
+              : l10n.settingsClearLyricsCacheCount(lyricsCount),
           icon: Icons.lyrics_outlined,
-          onTap: lyricsCount == 0
+          // Can also be cleared when only chosen lyrics sources remain
+          onTap: lyricsCount == 0 && !hasPins
               ? null
               : () async {
                   try {
@@ -71,12 +79,13 @@ class PrivacySection extends StatelessWidget {
                       _done(context);
                     }
                   } catch (_) {
-                    if (context.mounted)
+                    if (context.mounted) {
                       AppToast.show(
                         context,
                         l10n.settingsCacheLocationInvalid,
                         tone: ToastTone.error,
                       );
+                    }
                   }
                 },
         ),
@@ -85,7 +94,7 @@ class PrivacySection extends StatelessWidget {
   }
 }
 
-/// 一次性操作行：不可用时整行半透明。
+/// A one-off action row: the whole row is semi-transparent when unavailable.
 class _ActionTile extends StatelessWidget {
   final String title;
   final String subtitle;

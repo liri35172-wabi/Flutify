@@ -1,46 +1,59 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:hyper_glass/hyper_glass.dart';
 
 import '../../core/debug_toggles.dart';
 import '../../core/perf_flags.dart';
-import '../../core/theme/flutify_tokens.dart';
+import '../../theme/flutify_tokens.dart';
 import '../shell/desktop/desktop_window.dart';
+import 'hyper_surface.dart';
 
-/// iOS 风格的克制型玻璃容器。
+/// A restrained iOS-style glass container.
 ///
-/// 三层叠加：
-/// 1. 背景模糊（纯 blur；曾经用 compose 叠加 1.15× 提饱和，但 Windows 引擎对
-///    compose 后的 BackdropFilter 在路由弹出 / 窗口尺寸变化时会访问冲突崩溃，
-///    WER dump 确认栈全在 flutter_windows.dll 内，故只用单层模糊）；
-/// 2. 极淡的白色填充（玻璃体本身几乎不可见，靠模糊界定形状）；
-/// 3. 一圈发丝级描边，上缘略亮于下缘，暗示光从上方来。
+/// Three stacked layers:
+/// 1. Background blur (plain blur; it used to compose in a 1.15x saturation
+///    boost, but the Windows engine hits an access violation with a composed
+///    BackdropFilter on route pops / window resizes, and the WER dump confirmed
+///    the whole stack is inside flutter_windows.dll, so only a single blur
+///    layer is used);
+/// 2. A very faint white fill (the glass itself is nearly invisible; the blur
+///    defines its shape);
+/// 3. A hairline border, slightly brighter at the top than the bottom,
+///    suggesting light from above.
 ///
-/// 设计原则：玻璃应该"退后"，让内容和背景说话；任何一层都不应被一眼注意到。
-/// 性能：每个实例是一次 BackdropFilter，页面内应控制在少量几个。
-/// BackdropFilter 每帧都要复制一次下方画面，即使模糊半径很小也有固定开销；
-/// 背景在流动时（歌词页）这笔开销每帧都在发生，见 [backdrop]。
+/// Design principle: glass should "step back" and let the content and
+/// background speak; no layer should catch the eye. Performance: every instance
+/// is one BackdropFilter, so keep only a few per page. A BackdropFilter copies
+/// what's underneath every frame, a fixed cost even with a tiny blur radius;
+/// when the background is moving (lyrics page) that cost hits every frame, see
+/// [backdrop].
 class LiquidGlass extends StatelessWidget {
   final Widget child;
 
-  /// 为空时按 28px 基准随「圆角风格」缩放。
+  /// When null, scaled from a 28px base by the "corner style".
   final BorderRadius? borderRadius;
   final EdgeInsetsGeometry padding;
 
-  /// 模糊半径；为空时取设置页「玻璃模糊」。
+  /// Blur radius; when null, uses the "Glass blur" setting.
   final double? blur;
 
-  /// 玻璃填充亮度（0~1）；为空时取设置页「玻璃不透明度」（默认约 0.05）。
+  /// Glass fill brightness (0~1); when null, uses the "Glass opacity" setting
+  /// (about 0.05 by default).
   final double? tint;
 
-  /// 是否真正模糊下方画面。为 false 时只画填充与描边，不做 BackdropFilter。
+  /// Whether to actually blur what's underneath. When false only the fill and
+  /// border are drawn, with no BackdropFilter.
   ///
-  /// 只用于下方永远只有歌词流动背景（`LiquidArtworkBackground`）的玻璃：
-  /// 那层背景本身已做 σ=70 的大模糊，再模糊一次与原样肉眼无差别，
-  /// 却能省掉每帧一次的背景复制。下方可能有歌词、封面等清晰内容时必须保持 true。
+  /// Only for glass that always sits over nothing but the lyrics flowing
+  /// background (`LiquidArtworkBackground`): that background is already blurred
+  /// with σ=70, so blurring again looks no different, yet it saves a background
+  /// copy every frame. Must stay true when sharp content such as lyrics or
+  /// covers may be underneath.
   final bool backdrop;
 
-  /// 省电模式下磨砂底的不透明度：足以压住下方清晰内容，又保留一点通透感。
+  /// Opacity of the frosted base in battery saver mode: enough to cover sharp
+  /// content underneath while keeping a bit of translucency.
   static const double _powerSavingFill = 0.86;
 
   const LiquidGlass({
@@ -58,6 +71,10 @@ class LiquidGlass extends StatelessWidget {
     final tokens = context.tokens;
     final radius = borderRadius ?? tokens.radius(28);
     final sigma = blur ?? tokens.glassSigma;
+    if (tokens.hyperMaterial && !tokens.powerSaving) {
+      final hyper = _hyper(context, radius);
+      if (hyper != null) return hyper;
+    }
     final body = CustomPaint(
       foregroundPainter: _HairlinePainter(radius),
       child: ColoredBox(
@@ -65,17 +82,18 @@ class LiquidGlass extends StatelessWidget {
         child: Padding(padding: padding, child: child),
       ),
     );
-    if (tokens.powerSaving && backdrop) {
-      // 省电：不复制、不模糊下方画面，垫一层较实的表面色代替，保证其上文字可读
-      final surface = Theme.of(context).colorScheme.surfaceContainerHigh;
-      return ClipRRect(
-        borderRadius: radius,
-        child: ColoredBox(
-          color: surface.withValues(alpha: _powerSavingFill),
-          child: body,
-        ),
-      );
-    }
+    // No copying or blurring of what's underneath; lay down a more solid
+    // surface color instead so text on top stays readable.
+    Widget frosted() => ClipRRect(
+      borderRadius: radius,
+      child: ColoredBox(
+        color: Theme.of(
+          context,
+        ).colorScheme.surfaceContainerHigh.withValues(alpha: _powerSavingFill),
+        child: body,
+      ),
+    );
+    if (tokens.powerSaving && backdrop) return frosted();
     if (!backdrop ||
         PerfFlags.noBackdrop ||
         DebugToggles.of(context).isOff(DebugToggle.glassBackdrop)) {
@@ -83,13 +101,20 @@ class LiquidGlass extends StatelessWidget {
     }
     return ClipRRect(
       borderRadius: radius,
-      // 系统全屏切换期间引擎合成器对 BackdropFilter 会访问冲突（详见 DesktopWindow.fullscreenTransition），
-      // 这约 300ms 内退化为无模糊玻璃，肉眼几乎不可辨
+      // During a system full-screen switch the engine compositor hits an access
+      // violation with BackdropFilter (see DesktopWindow.fullscreenTransition),
+      // so for those ~300ms degrade to unblurred glass, which is barely
+      // noticeable.
       child: ValueListenableBuilder<bool>(
         valueListenable: DesktopWindow.fullscreenTransition,
         builder: (context, transitioning, _) {
-          if (transitioning) return body;
-          // grouped：外层有 BackdropGroup 时共享同一份背景采样，没有时与普通 BackdropFilter 完全一致
+          // No blur during the switch (about 1 s): lay down the same frosted
+          // base as battery saver mode; drawing only the faint fill would make
+          // the player bar and others nearly transparent, showing the content
+          // underneath.
+          if (transitioning) return frosted();
+          // grouped: shares one background sample when there's an enclosing
+          // BackdropGroup, otherwise identical to a normal BackdropFilter.
           return BackdropFilter.grouped(
             filter: ImageFilter.blur(
               sigmaX: sigma,
@@ -104,7 +129,39 @@ class LiquidGlass extends StatelessWidget {
   }
 }
 
-/// 发丝描边：上缘 14% 白、下缘 4% 白。
+extension on LiquidGlass {
+  /// With the "soft glass" material: inside a `HyperGlassScene` (the player
+  /// screen) draws real soft glass; outside a scene uses the floating bar's
+  /// color-blended blur instead. Glass outside a scene with only the flowing
+  /// background underneath ([backdrop] false) stays as it is, so it doesn't pay
+  /// for an extra background copy.
+  Widget? _hyper(BuildContext context, BorderRadius radius) {
+    final content = Padding(padding: padding, child: child);
+    if (HyperGlassScene.isIn(context)) {
+      // The glass shader draws the rounded shape itself via an SDF, so no
+      // ClipRRect around it: Skia bakes clipping into the GPU program, so with
+      // a clip the program differs from the warmed-up one and has to be
+      // compiled when the lyrics page first opens (about 150~200 ms of dropped
+      // frames), plus an extra clip cost every frame. Only the content on top
+      // is clipped, so text and icons stay inside the rounded corners.
+      return HyperGlass(
+        borderRadius: radius.topLeft.x,
+        bloom: HyperBlendSurface.barBloom(context),
+        child: ClipRRect(borderRadius: radius, child: content),
+      );
+    }
+    if (!backdrop) return null;
+    return HyperBlendSurface(
+      material: HyperBlendSurface.bar(context),
+      borderRadius: radius,
+      bloom: HyperBlendSurface.barBloom(context),
+      shadow: true,
+      child: content,
+    );
+  }
+}
+
+/// Hairline border: 14% white at the top edge, 4% white at the bottom.
 class _HairlinePainter extends CustomPainter {
   final BorderRadius borderRadius;
 

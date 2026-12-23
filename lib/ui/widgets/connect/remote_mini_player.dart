@@ -1,26 +1,30 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/theme/flutify_tokens.dart';
 import '../../../core/utils/artwork_palette.dart';
 import '../../../l10n/l10n.dart';
 import '../../../providers/connect_provider.dart';
+import '../../../theme/flutify_tokens.dart';
 import '../../screens/player/device_picker_sheet.dart';
 import '../../screens/player/full_player_sheet.dart';
 import '../../screens/player/player_expansion.dart';
 import '../cover_image.dart';
 import '../marquee_text.dart';
+import '../mini_player_frame.dart';
 import 'connect_actions.dart';
 import 'connect_device_icon.dart';
 import 'remote_progress.dart';
 
-import 'package:flutify_app/ui/widgets/control_tooltip.dart';
-
-/// 移动端迷你播放器的远程模式：外观与本机胶囊一致，内容与按钮作用于远程设备。
+/// Remote mode of the mobile mini player: looks the same as the local capsule,
+/// but its content and buttons act on the remote device.
 ///
-/// - 第二行改为强调色「正在 {设备} 上播放」（与官方移动端一致）；
-/// - 点按打开全屏播放器（远程曲目、远程进度、远程控制台与本机模式一致）；设备键打开设备面板；左右滑动切歌；
-/// - 底部细进度线按服务端快照推算。
+/// - The second line becomes accent-colored "Playing on {device}" (as in the
+///   official mobile app);
+/// - Tapping opens the full-screen player (remote track, remote position and
+///   remote controls behave as in local mode); the device button opens the
+///   device panel; swiping left/right changes track;
+/// - The thin progress line at the bottom is extrapolated from the server
+///   snapshot.
 class RemoteMiniPlayer extends StatelessWidget {
   const RemoteMiniPlayer({super.key});
 
@@ -41,84 +45,50 @@ class RemoteMiniPlayer extends StatelessWidget {
       fallback: const Color(0xFF3A3A42),
       builder: (context, artColor) {
         final background = Color.lerp(artColor, Colors.black, 0.35)!;
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+        final title = track?.name ?? player.title;
+        _RemoteMiniFace face({required bool onSurface}) => _RemoteMiniFace(
+          imageUrl: imageUrl,
+          title: title,
+          trackKey: player.trackUri,
+          showArtwork: false,
+          onSurface: onSurface,
+        );
+        return MiniPlayerBounds(
           child: PlayerExpansionSource(
             key: const ValueKey('mini-player-expansion-source'),
             color: background,
-            borderRadius: tokens.squareCorners
-                ? tokens.radius(16)
-                : BorderRadius.circular(32),
-            compactChild: _RemoteMiniRow(
-              imageUrl: imageUrl,
-              title: track?.name ?? player.title,
-              trackKey: player.trackUri,
-              showArtwork: false,
+            translucent: tokens.hyperMaterial,
+            borderRadius: MiniPlayerStyle.surfaceRadius(context),
+            // Two copies inside the expanding shell (without the cover): white
+            // text on the cover color, and the plain one on glass.
+            compactChild: MiniPlayerDock.carry(context, face(onSurface: false)),
+            material: MiniPlayerStyle.expansionMaterial(
+              context,
+              MiniPlayerDock.carry(context, face(onSurface: true)),
             ),
-            child: AnimatedContainer(
-              duration: context.motion(const Duration(milliseconds: 400)),
-              curve: PlayerExpansionMotion.curve,
-              decoration: ShapeDecoration(
-                color: background,
-                shape: shape,
-                shadows: [
-                  BoxShadow(
-                    color: Colors.black.withAlpha(90),
-                    blurRadius: 20,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              clipBehavior: Clip.antiAlias,
+            child: MiniPlayerSurface(
+              background: background,
+              shape: shape,
               child: Material(
                 type: MaterialType.transparency,
-                child: InkWell(
-                  customBorder: shape,
-                  mouseCursor: SystemMouseCursors.click,
-                  onTap: () => FullPlayerSheet.show(context),
-                  child: GestureDetector(
-                    onHorizontalDragEnd: (details) {
-                      final v = details.primaryVelocity ?? 0;
-                      if (v.abs() < 300) return;
-                      ConnectActions.run(
+                // Swipe up to open the player screen following the finger
+                // (Apple Music mini bar behavior); horizontal swipes change
+                // track and tapping works as before.
+                child: PlayerOpenDrag(
+                  child: InkWell(
+                    customBorder: shape,
+                    mouseCursor: SystemMouseCursors.click,
+                    onTap: () => FullPlayerSheet.show(context),
+                    child: MiniPlayerSwipe(
+                      onSwipe: (next) => ConnectActions.run(
                         context,
-                        v < 0 ? connect.skipNext : connect.skipPrevious,
-                      );
-                    },
-                    child: Stack(
-                      children: [
-                        _RemoteMiniRow(
-                          imageUrl: imageUrl,
-                          title: track?.name ?? player.title,
-                          trackKey: player.trackUri,
-                        ),
-                        // 细进度线：左右内缩到胶囊直线段内
-                        Positioned(
-                          left: 28,
-                          right: 28,
-                          bottom: 3,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(1),
-                            child: RemoteProgressBuilder(
-                              builder: (context, positionMs, durationMs) =>
-                                  LinearProgressIndicator(
-                                    value: durationMs <= 0
-                                        ? 0
-                                        : (positionMs / durationMs).clamp(
-                                            0.0,
-                                            1.0,
-                                          ),
-                                    minHeight: 2,
-                                    backgroundColor: Colors.white.withAlpha(40),
-                                    valueColor:
-                                        const AlwaysStoppedAnimation<Color>(
-                                          Colors.white,
-                                        ),
-                                  ),
-                            ),
-                          ),
-                        ),
-                      ],
+                        next ? connect.skipNext : connect.skipPrevious,
+                      ),
+                      child: _RemoteMiniFace(
+                        imageUrl: imageUrl,
+                        title: title,
+                        trackKey: player.trackUri,
+                      ),
                     ),
                   ),
                 ),
@@ -131,17 +101,80 @@ class RemoteMiniPlayer extends StatelessWidget {
   }
 }
 
+/// Everything drawn on the remote mini bar: the row + the thin progress line at
+/// the bottom (the expanding shell uses a copy without the cover).
+class _RemoteMiniFace extends StatelessWidget {
+  final String imageUrl;
+  final String title;
+  final String trackKey;
+  final bool showArtwork;
+  final bool onSurface;
+
+  const _RemoteMiniFace({
+    required this.imageUrl,
+    required this.title,
+    required this.trackKey,
+    this.showArtwork = true,
+    this.onSurface = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = MiniPlayerStyle.foreground(
+      context,
+      onSurface: onSurface,
+    );
+    return Stack(
+      children: [
+        _RemoteMiniRow(
+          imageUrl: imageUrl,
+          title: title,
+          trackKey: trackKey,
+          showArtwork: showArtwork,
+          onSurface: onSurface,
+        ),
+        // Thin progress line: inset left and right to stay within the capsule's
+        // straight section.
+        Positioned(
+          left: 28,
+          right: 28,
+          bottom: 3,
+          child: MiniPlayerFoldAway(
+            fold: MiniPlayerDock.maybeOf(context),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(1),
+              child: RemoteProgressBuilder(
+                builder: (context, positionMs, durationMs) =>
+                    LinearProgressIndicator(
+                      value: durationMs <= 0
+                          ? 0
+                          : (positionMs / durationMs).clamp(0.0, 1.0),
+                      minHeight: 2,
+                      backgroundColor: foreground.withAlpha(40),
+                      valueColor: AlwaysStoppedAnimation<Color>(foreground),
+                    ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _RemoteMiniRow extends StatelessWidget {
   final String imageUrl;
   final String title;
   final String trackKey;
   final bool showArtwork;
+  final bool onSurface;
 
   const _RemoteMiniRow({
     required this.imageUrl,
     required this.title,
     required this.trackKey,
     this.showArtwork = true,
+    this.onSurface = true,
   });
 
   @override
@@ -152,17 +185,23 @@ class _RemoteMiniRow extends StatelessWidget {
     final device = connect.activeDevice;
     final playing = connect.player.isAudible;
 
+    final artwork = MiniPlayerStyle.artworkSize(context);
+    final foreground = MiniPlayerStyle.foreground(
+      context,
+      onSurface: onSurface,
+    );
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(7, 7, 8, 9),
+      padding: MiniPlayerStyle.rowPadding(context),
       child: Row(
         children: [
           if (showArtwork)
             PlayerArtworkHero(
               imageUrl: imageUrl,
-              child: CoverImage(url: imageUrl, size: 44, circular: true),
+              child: CoverImage(url: imageUrl, size: artwork, circular: true),
             )
           else
-            const SizedBox(width: 44, height: 44),
+            SizedBox(width: artwork, height: artwork),
           const SizedBox(width: 12),
           Expanded(
             child: AnimatedSwitcher(
@@ -177,8 +216,8 @@ class _RemoteMiniRow extends StatelessWidget {
                     text: title,
                     edgeFadeInset: 4,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      color: foreground,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -209,11 +248,13 @@ class _RemoteMiniRow extends StatelessWidget {
               ),
             ),
           ),
-          ControlTooltip(
-            message: context.l10n.deviceConnectTitle,
-            placement: ControlTooltipPlacement.above,
-            hitboxSize: 32,
+          // When the Android floating bar collapses, give its width to the
+          // track title.
+          MiniPlayerFoldAway(
+            fold: MiniPlayerDock.maybeOf(context),
+            collapse: true,
             child: IconButton(
+              tooltip: context.l10n.deviceConnectTitle,
               icon: Icon(Icons.devices_rounded, color: tokens.accent, size: 20),
               onPressed: () => DevicePickerSheet.show(context),
             ),
@@ -222,10 +263,11 @@ class _RemoteMiniRow extends StatelessWidget {
             dimension: 40,
             child: IconButton(
               padding: EdgeInsets.zero,
+              tooltip: context.l10n.shortcutPlayPause,
               icon: Icon(
                 playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
                 size: 26,
-                color: Colors.white,
+                color: foreground,
               ),
               onPressed: () =>
                   ConnectActions.run(context, connect.togglePlayPause),

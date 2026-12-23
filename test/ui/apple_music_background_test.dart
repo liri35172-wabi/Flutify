@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutify_app/core/theme/flutify_tokens.dart';
+import 'package:flutify_app/theme/flutify_tokens.dart';
 import 'package:flutify_app/ui/widgets/apple_music_background.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -27,6 +27,7 @@ void main() {
     bool reduced = false,
     bool powerSaving = false,
     bool disableAnimations = false,
+    bool dark = true,
   }) => MaterialApp(
     theme: ThemeData(
       extensions: [FlutifyTokens.fallback.copyWith(powerSaving: powerSaving)],
@@ -38,7 +39,11 @@ void main() {
         ).copyWith(disableAnimations: disableAnimations),
         child: TickerMode(
           enabled: enabled,
-          child: AppleMusicBackground(imageUrl: '', reducedEffects: reduced),
+          child: AppleMusicBackground(
+            imageUrl: '',
+            reducedEffects: reduced,
+            dark: dark,
+          ),
         ),
       ),
     ),
@@ -76,6 +81,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls.where((c) => c.method == 'dispose').length, 1);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('盖上弹层时背景停住，弹层收起后接着流动', (tester) async {
+    await tester.pumpWidget(host());
+    await tester.pumpAndSettle();
+    bool active() =>
+        calls.lastWhere((c) => c.method == 'configure').arguments['active']
+            as bool;
+    expect(active(), true);
+
+    final context = tester.element(find.byType(AppleMusicBackground));
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        builder: (_) => const SizedBox(height: 200),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(active(), false);
+
+    Navigator.of(context).pop();
+    await tester.pumpAndSettle();
+    expect(active(), true);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('light scrim is forwarded to the existing native texture', (
+    tester,
+  ) async {
+    await tester.pumpWidget(host());
+    await tester.pumpAndSettle();
+    expect(
+      calls.lastWhere((c) => c.method == 'configure').arguments['dark'],
+      true,
+    );
+    await tester.pumpWidget(host(dark: false));
+    await tester.pumpAndSettle();
+    expect(
+      calls.lastWhere((c) => c.method == 'configure').arguments['dark'],
+      false,
+    );
+    expect(calls.where((c) => c.method == 'create').length, 1);
   });
 
   testWidgets('late native creation after unmount releases its texture', (

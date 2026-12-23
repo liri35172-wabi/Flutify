@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'spotify_gateway.dart';
+import '../../models/spotify_gateway.dart';
 
 /// Shared by package:http, cover images and WebSocket handshakes. Redirects
 /// are resolved against the original URL, so gateway credentials never follow
@@ -146,16 +146,19 @@ class _GatewayRequest implements HttpClientRequest {
     if (!followRedirects ||
         !response.isRedirect ||
         location == null ||
-        (redirectMethod != 'GET' && redirectMethod != 'HEAD'))
+        (redirectMethod != 'GET' && redirectMethod != 'HEAD')) {
       return response;
+    }
     await response.drain<void>();
     if (_aborted) throw const HttpException('Request aborted');
-    if (maxRedirects <= 0)
+    if (maxRedirects <= 0) {
       throw RedirectException('Redirect limit exceeded', const []);
+    }
     final target = uri.resolve(location);
     // Never downgrade a redirected HTTPS request, including signed media URLs.
-    if (uri.scheme == 'https' && target.scheme != 'https')
+    if (uri.scheme == 'https' && target.scheme != 'https') {
       throw const HttpException('Insecure redirect');
+    }
     final next = await _client.openUrl(redirectMethod, target);
     _redirectRequest = next;
     if (_aborted) {
@@ -172,16 +175,18 @@ class _GatewayRequest implements HttpClientRequest {
         'x-proxy-pass',
         'content-length',
         'transfer-encoding',
-      }.contains(key))
+      }.contains(key)) {
         return;
+      }
       if (!sameOrigin &&
           const {
             'authorization',
             'cookie',
             'www-authenticate',
             'proxy-authorization',
-          }.contains(key))
+          }.contains(key)) {
         return;
+      }
       next.headers.set(name, values);
     });
     if (sameOrigin) next.cookies.addAll(cookies);

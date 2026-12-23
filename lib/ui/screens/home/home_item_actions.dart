@@ -7,14 +7,22 @@ import '../../../models/playback_context.dart';
 import '../../../models/track.dart';
 import '../../../providers/library_provider.dart';
 import '../../../providers/playback_provider.dart';
+import '../../../providers/preferences_provider.dart';
 import '../../../services/spotify_api_service.dart';
 import '../../navigation/app_routes.dart';
 import '../../widgets/toast/app_toast.dart';
+import '../../widgets/track_table/track_sort.dart';
 
-/// 主页条目（卡片 / 快捷入口 / 推荐流）的点击与播放。
+/// Taps and playback for home items (cards / shortcuts / recommendation
+/// feed).
 ///
-/// - 点击：打开对应详情页；播客打开节目页，单集打开所属节目（缺节目 URI 时先经单集页解析）；
-/// - 播放键：先取曲目再整张播放；取不到曲目（未登录 / 网络失败）时退回打开详情页，由详情页说明原因。
+/// - Tap: opens the matching detail page; a podcast opens its show page, an
+///   episode opens its show (resolving through the episode page first when
+///   the show URI is missing);
+/// - Play button: fetches the tracks first, then plays the whole thing;
+///   playlists / Liked Songs play in the sort the user picked on the playlist
+///   page; when tracks cannot be fetched (not signed in / network failure),
+///   falls back to opening the detail page, which explains why.
 class HomeItemActions {
   HomeItemActions._();
 
@@ -43,7 +51,9 @@ class HomeItemActions {
     }
   }
 
-  /// 单集 → 所属节目页。主页解析已带节目 URI 时直接打开；否则先拉单集页解析。
+  /// Episode -> its show page. Opens directly when home parsing already
+  /// carries the show URI; otherwise fetches the episode page to resolve it
+  /// first.
   static void _openEpisode(BuildContext context, HomeItem item) {
     if (item.parentUri.isNotEmpty) {
       AppRoutes.openPodcast(
@@ -81,7 +91,8 @@ class HomeItemActions {
         });
   }
 
-  /// 卡片上是否显示播放键（播客 / 单集没有可预取的曲目队列，不显示）。
+  /// Whether the card shows a play button (podcasts / episodes have no
+  /// prefetchable track queue, so it is hidden).
   static bool canPlay(HomeItem item) =>
       item.kind != HomeItemKind.podcast && item.kind != HomeItemKind.episode;
 
@@ -89,6 +100,16 @@ class HomeItemActions {
     final api = context.read<SpotifyApiService>();
     final playback = context.read<PlaybackProvider>();
     final library = context.read<LibraryProvider>();
+    final prefs = context.read<PreferencesProvider?>();
+
+    // Liked Songs come from the library: if the library is refreshing from
+    // the account, wait for it to finish so playback does not use the old
+    // pre-refresh list (the cache is used as usual on failure). Playlists
+    // are fetched from the server on the spot, so they are already current.
+    if (item.kind == HomeItemKind.likedSongs) {
+      await library.whenLoaded();
+      if (!context.mounted) return;
+    }
 
     final (
       List<SpotifyTrack> tracks,
@@ -124,7 +145,22 @@ class HomeItemActions {
       open(context, item);
       return;
     }
-    await playback.playContext(tracks, playContext);
+    // Playlists / Liked Songs: play in the sort the user saved on the
+    // playlist page (same as tapping play inside the playlist page)
+    final playlistId = switch (item.kind) {
+      HomeItemKind.likedSongs => LibraryProvider.likedSongsId,
+      HomeItemKind.playlist => item.playlist!.id,
+      _ => null,
+    };
+    final sort = playlistId == null
+        ? TrackSort.custom
+        : TrackSort.decode(
+            prefs?.prefs.playlistTrackSorts[playlistId],
+          ).availableFor(tracks);
+    await playback.playContext(
+      sort.apply(tracks),
+      sort.mark(playContext, tracks),
+    );
   }
 
   static Future<List<SpotifyTrack>> _guard(

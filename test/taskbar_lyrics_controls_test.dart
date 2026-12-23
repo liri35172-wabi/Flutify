@@ -12,9 +12,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-/// 记录所有调用的内存版原生端。
+/// In-memory native side that records every call.
 class _FakePlatform implements TaskbarLyricsPlatform {
   final List<String> calls = [];
+  String? lastArtist;
   final StreamController<TaskbarLyricsEvent> controller =
       StreamController.broadcast();
   List<LyricLine>? lyrics;
@@ -47,8 +48,10 @@ class _FakePlatform implements TaskbarLyricsPlatform {
       calls.add('style:${style.mode.name}');
 
   @override
-  Future<void> setTrack(({String title, String artist})? track) async =>
-      calls.add('track:${track?.title}');
+  Future<void> setTrack(({String title, String artist})? track) async {
+    lastArtist = track?.artist;
+    calls.add('track:${track?.title}');
+  }
 
   @override
   Future<void> setArt(Uint8List? bytes) async =>
@@ -64,10 +67,15 @@ class _FakePlatform implements TaskbarLyricsPlatform {
   Future<void> setPlayback({
     required bool playing,
     required Duration position,
-  }) async => calls.add('playback:$playing');
+    bool muteButton = false,
+    bool muted = false,
+  }) async => calls.add(
+    muteButton ? 'playback:$playing:mute=$muted' : 'playback:$playing',
+  );
 }
 
-/// 只记录调用的系统媒体控制端（测 MultiMediaControls）。
+/// System media controls side that only records calls (tests
+/// MultiMediaControls).
 class _RecordingControls implements SystemMediaControls {
   final StreamController<MediaControlEvent> controller =
       StreamController.broadcast();
@@ -368,6 +376,83 @@ void main() {
     expect(platform.calls, isNot(contains('lyrics:1')));
   });
 
+  test('下一首的封面还在下载时同一首再推一次，不会补上上一首的封面（#148）', () async {
+    final slowB = Completer<http.Response>();
+    final requests = <String>[];
+    final art = TaskbarLyricsControls(
+      platform,
+      client: MockClient((req) {
+        requests.add(req.url.path);
+        return req.url.path == '/b.jpg'
+            ? slowB.future
+            : Future.value(http.Response.bytes([1, 2, 3], 200));
+      }),
+    )..lyricsLoader = (_) async => syncedLyrics;
+    addTearDown(art.dispose);
+    art.configure(enabled: true, style: style);
+    await art.setTrack(track);
+    await settle();
+    expect(platform.calls, contains('art:3'));
+
+    const next = MediaTrackInfo(
+      id: 'id2',
+      title: 'Next',
+      artist: 'Singer',
+      album: 'Album',
+      artUrl: 'https://example.invalid/b.jpg',
+      duration: Duration.zero,
+    );
+    platform.calls.clear();
+    unawaited(art.setTrack(next));
+    await settle();
+    // Duration arrives once the next track has loaded: same track, same cover
+    unawaited(
+      art.setTrack(
+        const MediaTrackInfo(
+          id: 'id2',
+          title: 'Next',
+          artist: 'Singer',
+          album: 'Album',
+          artUrl: 'https://example.invalid/b.jpg',
+          duration: Duration(minutes: 4),
+        ),
+      ),
+    );
+    await settle();
+    expect(platform.calls, isNot(contains('art:3')));
+
+    slowB.complete(http.Response.bytes([1, 2, 3, 4, 5], 200));
+    await settle();
+    await settle();
+    expect(platform.calls.where((c) => c.startsWith('art:')), ['art:5']);
+    expect(requests.where((p) => p == '/b.jpg'), hasLength(1));
+  });
+
+  test('封面下载失败不留缓存，同一首再推时重新下载', () async {
+    var fail = true;
+    var hits = 0;
+    final art = TaskbarLyricsControls(
+      platform,
+      client: MockClient((_) async {
+        hits++;
+        return fail
+            ? http.Response('', 503)
+            : http.Response.bytes([1, 2, 3], 200);
+      }),
+    )..lyricsLoader = (_) async => syncedLyrics;
+    addTearDown(art.dispose);
+    art.configure(enabled: true, style: style);
+    await art.setTrack(track);
+    await settle();
+    expect(platform.calls, contains('art:null'));
+    fail = false;
+    platform.calls.clear();
+    await art.setTrack(track);
+    await settle();
+    expect(hits, 2);
+    expect(platform.calls, contains('art:3'));
+  });
+
   group('没取到歌词时补推', () {
     late TaskbarLyricsControls retrying;
     late List<SpotifyLyrics> answers;
@@ -446,7 +531,8 @@ void main() {
       expect(loaded, hasLength(1));
       expect(platform.lyrics?.map((l) => l.translation), ['', '']);
 
-      // 打开双语时 SpotifyProvider 已作废内存里的歌词：重新取到的带网易云译文
+      // Turning on bilingual makes SpotifyProvider invalidate the lyrics in
+      // memory: the refetched lyrics include the NetEase translation
       final reload = Completer<SpotifyLyrics>();
       controls.lyricsLoader = (q) {
         loaded.add(q);
@@ -513,6 +599,234 @@ void main() {
       await sub.cancel();
       multi.dispose();
       expect(a.disposed && b.disposed, isTrue);
+    });
+  });
+
+  group('发现流试听覆盖', () {
+    test('显示发现流曲目与来源标注，中间按键路由到静音，退出后恢复主播放', () async {
+      await controls.setTrack(track);
+      controls.configure(enabled: true, style: style);
+      await settle();
+      await settle();
+      platform.calls.clear();
+
+      var toggled = 0, nexted = 0, preved = 0;
+      controls.setWatchFeedOverride(
+        title: 'Seve',
+        subtitle: '发现流 · Tez Cadey',
+        artUrl: '',
+        muted: false,
+        onPrevious: () => preved++,
+        onToggleMute: () => toggled++,
+        onNext: () => nexted++,
+      );
+      await settle();
+
+      expect(
+        platform.calls,
+        containsAllInOrder([
+          'track:Seve',
+          'lyrics:null',
+          'playback:true:mute=false',
+        ]),
+      );
+      expect(platform.lastArtist, '发现流 · Tez Cadey');
+
+      final mainEvents = <MediaControlEvent>[];
+      final sub = controls.events.listen(mainEvents.add);
+      platform.controller.add(TaskbarLyricsEvent.toggle);
+      platform.controller.add(TaskbarLyricsEvent.next);
+      platform.controller.add(TaskbarLyricsEvent.previous);
+      await settle();
+      expect(toggled, 1);
+      expect(nexted, 1);
+      expect(preved, 1);
+      expect(mainEvents, isEmpty);
+
+      platform.calls.clear();
+      controls.clearWatchFeedOverride();
+      await settle();
+      await settle();
+      expect(platform.calls, contains('track:Song'));
+      expect(platform.lastArtist, 'Singer');
+      expect(platform.lyrics, hasLength(2));
+      await sub.cancel();
+    });
+  });
+
+  group('逐字扫光', () {
+    const syllable = SpotifyLyrics(
+      syncType: 'SYLLABLE_SYNCED',
+      lines: [
+        LyricLine(
+          startTimeMs: 0,
+          endTimeMs: 1200,
+          words: 'Hello world',
+          translation: '你好世界',
+          wordTimings: [
+            LyricWord(startTimeMs: 0, endTimeMs: 400, text: 'Hello'),
+            LyricWord(
+              startTimeMs: 400,
+              endTimeMs: 400,
+              text: ' ',
+              isWhitespace: true,
+            ),
+            LyricWord(startTimeMs: 450, endTimeMs: 1200, text: 'world'),
+          ],
+          backgroundWords: [
+            LyricWord(startTimeMs: 500, endTimeMs: 900, text: 'ooh'),
+          ],
+          backgroundText: 'ooh',
+        ),
+        LyricLine(startTimeMs: 2000, words: '间奏'),
+      ],
+    );
+
+    Future<void> start({required bool karaoke}) async {
+      result = syllable;
+      await controls.setTrack(track);
+      controls.configure(enabled: true, style: style, karaoke: karaoke);
+      await settle();
+      await settle();
+    }
+
+    test('开着逐字扫光且歌词是逐字同步：连同逐字时间轴推给原生，译文照旧', () async {
+      await start(karaoke: true);
+      final lines = platform.lyrics!;
+      expect(lines.first.wordTimings, hasLength(3));
+      expect(lines.first.translation, '你好世界');
+      final encoded = encodeTaskbarLyrics(lines);
+      expect(encoded['wordIndex'], [0, 2, 2]);
+      expect(encoded['wordData'], [0, 400, 0, 5, 450, 1200, 6, 11]);
+    });
+
+    test('逐字扫光关着：剥掉逐字时间轴，只推逐行（编码里没有逐字键）', () async {
+      await start(karaoke: false);
+      final lines = platform.lyrics!;
+      expect(lines.every((l) => l.wordTimings.isEmpty), isTrue);
+      expect(lines.first.translation, '你好世界');
+      final encoded = encodeTaskbarLyrics(lines);
+      expect(encoded.containsKey('wordIndex'), isFalse);
+      expect(encoded.containsKey('wordData'), isFalse);
+    });
+
+    test('切换逐字扫光时重推已取到的歌词，不重新取', () async {
+      await start(karaoke: false);
+      controls.configure(enabled: true, style: style, karaoke: true);
+      await settle();
+      expect(platform.lyrics!.first.wordTimings, hasLength(3));
+      controls.configure(enabled: true, style: style, karaoke: false);
+      await settle();
+      expect(platform.lyrics!.first.wordTimings, isEmpty);
+      expect(loaded, hasLength(1));
+    });
+
+    test('逐行同步的歌词即使行里带词也不扫光（与 App 内逐字视图的判定一致）', () async {
+      result = SpotifyLyrics(lines: syllable.lines);
+      await controls.setTrack(track);
+      controls.configure(enabled: true, style: style, karaoke: true);
+      await settle();
+      await settle();
+      expect(platform.lyrics!.first.wordTimings, isEmpty);
+    });
+  });
+
+  group('encodeTaskbarLyrics', () {
+    test('没有逐字时间轴时与原来的逐行编码一致', () {
+      final encoded = encodeTaskbarLyrics(const [
+        LyricLine(startTimeMs: 0, words: 'a', translation: '甲'),
+        LyricLine(startTimeMs: 1500, words: 'b'),
+      ]);
+      expect(encoded.keys, unorderedEquals(['times', 'texts', 'texts2']));
+      expect(encoded['times'], isA<Int32List>());
+      expect(encoded['times'], [0, 1500]);
+      expect(encoded['texts'], ['a', 'b']);
+      expect(encoded['texts2'], ['甲', '']);
+    });
+
+    test('逐字行与逐行行混排：wordIndex 为前缀和，下标为 UTF-16 偏移', () {
+      final encoded = encodeTaskbarLyrics(const [
+        LyricLine(startTimeMs: 0, words: '前奏'),
+        LyricLine(
+          startTimeMs: 1000,
+          words: '你好，世界',
+          wordTimings: [
+            LyricWord(startTimeMs: 1000, endTimeMs: 1300, text: '你好'),
+            LyricWord(startTimeMs: 1300, endTimeMs: 1300, text: '，'),
+            LyricWord(startTimeMs: 1400, endTimeMs: 2000, text: '世界'),
+          ],
+        ),
+        LyricLine(
+          startTimeMs: 3000,
+          words: '😀 la',
+          wordTimings: [
+            LyricWord(startTimeMs: 3000, endTimeMs: 3200, text: '😀'),
+            LyricWord(startTimeMs: 3200, endTimeMs: 3500, text: ' la '),
+          ],
+        ),
+      ]);
+      expect(encoded['wordIndex'], isA<Int32List>());
+      expect(encoded['wordIndex'], [0, 0, 3, 5]);
+      expect(encoded['wordData'], isA<Int32List>());
+      expect(encoded['wordData'], [
+        // `你好，世界`
+        1000, 1300, 0, 2, //
+        1300, 1300, 2, 3, //
+        1400, 2000, 3, 5, //
+        // 😀 takes two UTF-16 code units; ' la ' is located after trimming
+        // surrounding whitespace
+        3000, 3200, 0, 2, //
+        3200, 3500, 3, 5, //
+      ]);
+    });
+
+    test('空词 / 纯空白词不下发；结束早于开始时夹到开始', () {
+      final encoded = encodeTaskbarLyrics(const [
+        LyricLine(
+          startTimeMs: 0,
+          words: 'go go',
+          wordTimings: [
+            LyricWord(startTimeMs: 0, endTimeMs: 100, text: ''),
+            LyricWord(startTimeMs: 0, endTimeMs: 200, text: 'go'),
+            LyricWord(startTimeMs: 200, endTimeMs: 200, text: '  '),
+            LyricWord(startTimeMs: 300, endTimeMs: 250, text: 'go'),
+          ],
+        ),
+      ]);
+      expect(encoded['wordIndex'], [0, 2]);
+      // The second go is searched after the first, so it doesn't land on index 0
+      // again
+      expect(encoded['wordData'], [0, 200, 0, 2, 300, 300, 3, 5]);
+    });
+
+    test('有词在原文里找不到时整行退回逐行，别的行不受影响', () {
+      final encoded = encodeTaskbarLyrics(const [
+        LyricLine(
+          startTimeMs: 0,
+          words: 'abc',
+          wordTimings: [
+            LyricWord(startTimeMs: 0, endTimeMs: 100, text: 'a'),
+            LyricWord(startTimeMs: 100, endTimeMs: 200, text: 'x'),
+          ],
+        ),
+        LyricLine(
+          startTimeMs: 1000,
+          words: 'de',
+          wordTimings: [
+            LyricWord(startTimeMs: 1000, endTimeMs: 1100, text: 'de'),
+          ],
+        ),
+        LyricLine(
+          startTimeMs: 2000,
+          words: '',
+          wordTimings: [
+            LyricWord(startTimeMs: 2000, endTimeMs: 2100, text: 'f'),
+          ],
+        ),
+      ]);
+      expect(encoded['wordIndex'], [0, 0, 1, 1]);
+      expect(encoded['wordData'], [1000, 1100, 0, 2]);
+      expect(encoded['texts'], ['abc', 'de', '']);
     });
   });
 }

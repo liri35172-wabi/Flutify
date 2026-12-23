@@ -4,9 +4,8 @@ import '../../../l10n/l10n.dart';
 import '../../../models/share_target.dart';
 import 'share_sheet.dart';
 
-import 'package:flutify_app/ui/widgets/control_tooltip.dart';
-
-/// 详情页操作行里的分享按钮；内容没有公开链接（本地歌单、已点赞的歌曲）时不占位。
+/// Share button in a detail page's action row; takes no space when the
+/// content has no public link (local playlists, liked songs).
 class ShareButton extends StatelessWidget {
   final ShareTarget target;
 
@@ -15,14 +14,10 @@ class ShareButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!target.isShareable) return const SizedBox.shrink();
-    return ControlTooltip(
-      message: context.l10n.commonShare,
-      placement: ControlTooltipPlacement.above,
-      hitboxSize: 32,
-      child: IconButton(
-        icon: const Icon(Icons.ios_share_rounded, size: 26),
-        onPressed: () => ShareSheet.show(context, target),
-      ),
+    return IconButton(
+      tooltip: context.l10n.commonShare,
+      icon: const Icon(Icons.ios_share_rounded, size: 26),
+      onPressed: () => ShareSheet.show(context, target),
     );
   }
 }

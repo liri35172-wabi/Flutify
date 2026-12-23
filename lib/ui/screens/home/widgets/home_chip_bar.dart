@@ -1,69 +1,80 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:hyper_glass/hyper_ui.dart' show HyTextTabs, Pressable;
 
-import '../../../../core/theme/flutify_tokens.dart';
 import '../../../../l10n/l10n.dart';
 import '../../../../models/home_feed.dart';
-import '../../../widgets/control_tooltip.dart';
+import '../../../../theme/flutify_tokens.dart';
 import '../../../widgets/filter_pill.dart';
 import '../../../widgets/hover_builder.dart';
 import '../../../widgets/text_metrics.dart';
 
-/// 主页顶部筛选标签栏（滚动时吸顶，与官方一致）。
+/// Filter chip bar at the top of home (following Xiaomi HyperOS guidelines;
+/// scrolls with the page content by default and is only visible at the top).
 ///
-/// 标签来自服务端 homeChips：
-/// - 未选中任何标签：「全部」+ 各一级标签；
-/// - 选中某个一级标签（或其二级标签）：「×」清除 + 该一级标签 + 它的二级标签。
-/// [leading] 为手机端左侧的头像（点按打开设置）。
+/// Chips come from the server's homeChips:
+/// - No chip selected: "All" + each top-level chip;
+/// - A top-level chip (or one of its sub-chips) selected: "×" to clear + that
+///   top-level chip + its sub-chips.
+/// [leading] is the avatar on the left on phones (tap to open Settings).
 class HomeChipBar extends StatelessWidget {
   final List<HomeChip> chips;
 
-  /// 当前 facet（空 = 全部）。
+  /// Current facet (empty = all).
   final String selected;
   final ValueChanged<String> onSelected;
   final Widget? leading;
   final Widget? trailing;
 
-  /// 与页面背景同位置的渐变切片，吸顶时遮住下方滚动内容。
-  final Widget background;
+  /// Gradient slice at the same position as the page background, covering
+  /// the content scrolling underneath when pinned (fully transparent when
+  /// not pinned or null).
+  final Widget? background;
+
+  /// Whether it is pinned (defaults to true for existing pinned uses; the
+  /// Xiaomi HyperOS home passes false explicitly so it scrolls with the
+  /// page).
+  final bool pinned;
 
   const HomeChipBar({
     super.key,
     required this.chips,
     required this.selected,
     required this.onSelected,
-    required this.background,
+    this.background,
+    this.pinned = true,
     this.leading,
     this.trailing,
   });
 
   static const double _verticalPadding = 8;
-  static const double _leadingSize = 32;
+  static const double _leadingSize = 36;
 
-  /// 胶囊高度：与音乐库侧栏的筛选胶囊一致（侧栏行高 44 − 上下留白 12 = 32）。
-  ///
-  /// 必须显式给定：FilterPill 的容器带 alignment，父级高度有界时会撑满父级 ——
-  /// 标签栏整行高约 48px，不限高胶囊就会比侧栏的大一圈。
-  static const double pillHeight = 32;
+  /// Capsule height: follows Xiaomi HyperOS guidelines (a 40dp rounded pill).
+  static const double pillHeight = 40;
 
-  /// 标签行高度：胶囊（上下共 10 内边距 + 实测一行文字）与头像取大者，再加上下留白。
-  static double extentOf(BuildContext context) {
+  /// Chip row height: the larger of the capsule and the avatar, plus vertical
+  /// padding.
+  static double extentOf(BuildContext context, {bool hasSubChips = false}) {
     final pill =
         TextMetrics.lineHeight(
           context,
           Theme.of(context).textTheme.labelMedium,
         ) +
         10;
-    return math.max(pill, _leadingSize) + _verticalPadding * 2;
+    final base = math.max(pill, _leadingSize) + _verticalPadding * 2;
+    return hasSubChips ? base + 48 : base;
   }
 
-  /// 选中的 facet 属于哪个一级标签（一级本身或其二级标签）。
+  /// Which top-level chip the selected facet belongs to (the top-level chip
+  /// itself or one of its sub-chips).
   HomeChip? get _parent {
     if (selected.isEmpty) return null;
     for (final chip in chips) {
-      if (chip.id == selected || chip.subChips.any((s) => s.id == selected))
+      if (chip.id == selected || chip.subChips.any((s) => s.id == selected)) {
         return chip;
+      }
     }
     return null;
   }
@@ -72,41 +83,135 @@ class HomeChipBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final parent = _parent;
+    final hyper = context.tokens.hyperMaterial;
 
-    final pills = <Widget>[
-      if (parent == null) ...[
-        FilterPill(
-          label: l10n.filterAll,
-          isSelected: true,
-          onTap: () => onSelected(''),
-        ),
-        for (final chip in chips)
-          FilterPill(
-            label: chip.label,
-            isSelected: false,
-            onTap: () => onSelected(chip.id),
-          ),
-      ] else ...[
-        _ClearPill(tooltip: l10n.homeClearFilter, onTap: () => onSelected('')),
-        FilterPill(
-          label: parent.label,
-          isSelected: selected == parent.id,
-          onTap: () => onSelected(parent.id),
-        ),
-        for (final sub in parent.subChips)
-          FilterPill(
-            label: sub.label,
-            isSelected: selected == sub.id,
-            onTap: () => onSelected(sub.id),
-          ),
-      ],
-    ];
+    final Widget content;
+    if (hyper) {
+      final items = [
+        l10n.filterAll,
+        for (final chip in chips) l10n.homeChipLabel(chip.label, chip.id),
+      ];
+      final primaryIndex = parent == null
+          ? 0
+          : (chips.contains(parent) ? chips.indexOf(parent) + 1 : 0);
 
-    return SliverPersistentHeader(
-      pinned: true,
-      delegate: _ChipBarDelegate(
-        extent: extentOf(context),
-        background: background,
+      content = Padding(
+        padding: const EdgeInsets.symmetric(vertical: _verticalPadding),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                if (leading != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 16),
+                    child: leading!,
+                  ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: EdgeInsets.fromLTRB(
+                      leading == null ? 16 : 10,
+                      0,
+                      16,
+                      0,
+                    ),
+                    child: HyTextTabs(
+                      items: items,
+                      index: primaryIndex,
+                      onChanged: (index) {
+                        if (index == 0) {
+                          onSelected('');
+                        } else {
+                          final chip = chips[index - 1];
+                          if (parent?.id == chip.id) {
+                            onSelected('');
+                          } else {
+                            onSelected(chip.id);
+                          }
+                        }
+                      },
+                    ),
+                  ),
+                ),
+                if (trailing != null)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: trailing!,
+                  ),
+              ],
+            ),
+            if (parent != null && parent.subChips.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: EdgeInsets.fromLTRB(
+                    leading == null ? 16 : 10,
+                    0,
+                    16,
+                    0,
+                  ),
+                  child: Row(
+                    children: [
+                      for (final sub in parent.subChips)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: FilterPill(
+                            label: l10n.homeChipLabel(sub.label, sub.id),
+                            isSelected: selected == sub.id,
+                            onTap: () {
+                              if (selected == sub.id) {
+                                onSelected(parent.id);
+                              } else {
+                                onSelected(sub.id);
+                              }
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    } else {
+      final pills = <Widget>[
+        if (parent == null) ...[
+          FilterPill(
+            label: l10n.filterAll,
+            isSelected: true,
+            onTap: () => onSelected(''),
+          ),
+          for (final chip in chips)
+            FilterPill(
+              label: l10n.homeChipLabel(chip.label, chip.id),
+              isSelected: false,
+              onTap: () => onSelected(chip.id),
+            ),
+        ] else ...[
+          _ClearPill(
+            tooltip: l10n.homeClearFilter,
+            onTap: () => onSelected(''),
+          ),
+          FilterPill(
+            label: l10n.homeChipLabel(parent.label, parent.id),
+            isSelected: selected == parent.id,
+            onTap: () => onSelected(parent.id),
+          ),
+          for (final sub in parent.subChips)
+            FilterPill(
+              label: l10n.homeChipLabel(sub.label, sub.id),
+              isSelected: selected == sub.id,
+              onTap: () => onSelected(sub.id),
+            ),
+        ],
+      ];
+
+      content = Padding(
+        padding: const EdgeInsets.symmetric(vertical: _verticalPadding),
         child: Row(
           children: [
             if (leading != null)
@@ -127,7 +232,7 @@ class HomeChipBar extends StatelessWidget {
                   children: [
                     for (final pill in pills)
                       Padding(
-                        padding: const EdgeInsets.only(right: 8),
+                        padding: const EdgeInsets.only(right: 12),
                         child: SizedBox(height: pillHeight, child: pill),
                       ),
                   ],
@@ -141,6 +246,29 @@ class HomeChipBar extends StatelessWidget {
               ),
           ],
         ),
+      );
+    }
+
+    if (!pinned) {
+      return SliverToBoxAdapter(
+        child: background == null
+            ? content
+            : Stack(
+                children: [
+                  Positioned.fill(child: background!),
+                  content,
+                ],
+              ),
+      );
+    }
+
+    final hasSubChips = hyper && parent != null && parent.subChips.isNotEmpty;
+    return SliverPersistentHeader(
+      pinned: true,
+      delegate: _ChipBarDelegate(
+        extent: extentOf(context, hasSubChips: hasSubChips),
+        background: background ?? const SizedBox.shrink(),
+        child: content,
       ),
     );
   }
@@ -169,7 +297,8 @@ class _ChipBarDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) =>
-      // 必须撑满 extent：吸顶 sliver 以子组件高度作为绘制高度
+      // Must fill the extent: a pinned sliver uses its child's height as the
+      // paint height
       SizedBox.expand(
         child: Stack(fit: StackFit.expand, children: [background, child]),
       );
@@ -181,7 +310,7 @@ class _ChipBarDelegate extends SliverPersistentHeaderDelegate {
       old.child != child;
 }
 
-/// 「×」清除筛选（与胶囊同高的圆形按钮）。
+/// "×" to clear the filter (a round button as tall as the capsules).
 class _ClearPill extends StatelessWidget {
   final String tooltip;
   final VoidCallback onTap;
@@ -190,34 +319,47 @@ class _ClearPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    // 与胶囊同高（见 HomeChipBar.pillHeight）
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final hyper = context.tokens.hyperMaterial;
+    final isDark = theme.brightness == Brightness.dark;
     const size = HomeChipBar.pillHeight;
-    return ControlTooltip(
+    return Tooltip(
       message: tooltip,
-      placement: ControlTooltipPlacement.above,
-      hitboxSize: size,
       child: HoverBuilder(
         cursor: SystemMouseCursors.click,
-        builder: (context, hovered) => GestureDetector(
-          onTap: onTap,
-          child: AnimatedContainer(
+        builder: (context, hovered) {
+          final button = AnimatedContainer(
             duration: context.motion(const Duration(milliseconds: 200)),
             width: size,
             height: size,
             decoration: BoxDecoration(
-              color: hovered
-                  ? colorScheme.surfaceContainerHighest
-                  : colorScheme.surfaceContainerHigh,
+              color: hyper
+                  ? (isDark
+                        ? (hovered
+                              ? const Color(0x24ffffff)
+                              : const Color(0x14ffffff))
+                        : (hovered
+                              ? const Color(0x14000000)
+                              : const Color(0x0a000000)))
+                  : (hovered
+                        ? colorScheme.surfaceContainerHighest
+                        : colorScheme.surfaceContainerHigh),
               shape: BoxShape.circle,
             ),
             child: Icon(
               Icons.close_rounded,
               size: 18,
-              color: colorScheme.onSurface,
+              color: hyper
+                  ? colorScheme.onSurface.withValues(alpha: 0.85)
+                  : colorScheme.onSurface,
             ),
-          ),
-        ),
+          );
+          if (hyper) {
+            return Pressable(onTap: onTap, child: button);
+          }
+          return GestureDetector(onTap: onTap, child: button);
+        },
       ),
     );
   }

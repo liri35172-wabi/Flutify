@@ -1,0 +1,67 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../models/app_preferences.dart';
+import '../../providers/preferences_provider.dart';
+import '../../providers/spotify_provider.dart';
+import '../../services/lyric_bridge/lyric_metadata_controls.dart';
+
+/// Connects Bluetooth (car head unit) lyrics / Flyme status bar lyrics to UI
+/// state:
+/// - Lyrics source = SpotifyProvider (sharing cache and completion with in-app
+///   lyrics and taskbar lyrics);
+/// - On settings changes, syncs the switches, translations and manually added
+///   devices.
+/// Returns [child] unchanged when no [LyricMetadataControls] is injected
+/// (non-Android, tests).
+class LyricBridgeBinding extends StatefulWidget {
+  final Widget child;
+
+  const LyricBridgeBinding({super.key, required this.child});
+
+  @override
+  State<LyricBridgeBinding> createState() => _LyricBridgeBindingState();
+}
+
+class _LyricBridgeBindingState extends State<LyricBridgeBinding> {
+  LyricMetadataControls? _controls;
+  StreamSubscription<String>? _lyricsCached;
+
+  @override
+  void initState() {
+    super.initState();
+    final controls = context.read<LyricMetadataControls?>();
+    _controls = controls;
+    if (controls == null) return;
+    final spotify = context.read<SpotifyProvider>();
+    controls
+      ..lyricsLoader = spotify.fetchLyrics
+      ..lyricsSourceReady();
+    _lyricsCached = spotify.lyricsCached.listen(controls.lyricsCached);
+  }
+
+  @override
+  void dispose() {
+    unawaited(_lyricsCached?.cancel());
+    _controls?.lyricsLoader = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controls = _controls;
+    if (controls == null) return widget.child;
+    final prefs = context.select<PreferencesProvider, AppPreferences>(
+      (p) => p.prefs,
+    );
+    controls.configure(
+      mode: prefs.bluetoothLyrics,
+      withTranslation: prefs.bluetoothLyricsTranslation,
+      extraDevices: prefs.bluetoothLyricsDevices,
+      flymeStatusBar: prefs.flymeStatusBarLyrics,
+    );
+    return widget.child;
+  }
+}

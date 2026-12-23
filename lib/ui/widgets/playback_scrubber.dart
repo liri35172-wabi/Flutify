@@ -4,17 +4,21 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/utils/formatters.dart';
+import '../../l10n/formatters.dart';
 import '../../providers/playback_provider.dart';
 import 'text_metrics.dart';
 
-/// 播放进度条（全屏播放器 / 桌面播放栏共用）。
+/// Playback progress bar (shared by the full-screen player and the desktop
+/// player bar).
 ///
-/// - 仅本组件订阅高频的 positionNotifier，父组件不会因进度变化重建。
-/// - 拖动过程中只更新本地值，松手（onChangeEnd）时才真正 seek，
-///   避免每一帧都向音频引擎发送 seek 请求。
+/// - Only this widget subscribes to the high-frequency positionNotifier, so
+///   the parent does not rebuild on progress changes.
+/// - While dragging, only the local value updates; the real seek happens on
+///   release (onChangeEnd), to avoid sending a seek to the audio engine every
+///   frame.
 class PlaybackScrubber extends StatefulWidget {
-  /// true：桌面样式（时间在两侧，单行）；false：移动端样式（时间在下方）。
+  /// true: desktop style (times on both sides, single row); false: mobile
+  /// style (times below).
   final bool compact;
 
   /// Android shared-element morph: 0 = original detail, 1 = lyrics card.
@@ -33,9 +37,6 @@ class PlaybackScrubber extends StatefulWidget {
     this.labelColor,
   });
 
-  static const double compactTrackHeight = 3;
-  static const double compactThumbRadius = 5;
-
   static double expandedLabelHeight(BuildContext context) =>
       TextMetrics.lineHeight(
         context,
@@ -47,7 +48,7 @@ class PlaybackScrubber extends StatefulWidget {
 }
 
 class _PlaybackScrubberState extends State<PlaybackScrubber> {
-  /// 拖动中的临时值（毫秒）；为 null 表示未在拖动。
+  /// Temporary value while dragging (ms); null when not dragging.
   double? _dragValueMs;
 
   @override
@@ -66,30 +67,16 @@ class _PlaybackScrubberState extends State<PlaybackScrubber> {
 
     final compactness = widget.compactProgress ?? (widget.compact ? 1.0 : 0.0);
     final sliderTheme = SliderTheme.of(context).copyWith(
-      trackHeight: lerpDouble(
-        3.5,
-        PlaybackScrubber.compactTrackHeight,
-        compactness,
-      ),
+      trackHeight: lerpDouble(3.5, 3, compactness),
       thumbShape: RoundSliderThumbShape(
-        enabledThumbRadius: lerpDouble(
-          6,
-          PlaybackScrubber.compactThumbRadius,
-          compactness,
-        )!,
+        enabledThumbRadius: lerpDouble(6, 5, compactness)!,
       ),
       overlayShape: RoundSliderOverlayShape(
         overlayRadius: lerpDouble(14, 10, compactness)!,
       ),
-      activeTrackColor:
-          widget.activeColor ?? (widget.compact ? colorScheme.onSurface : null),
-      inactiveTrackColor:
-          widget.inactiveColor ??
-          (widget.compact
-              ? colorScheme.onSurfaceVariant.withValues(alpha: 0.52)
-              : null),
-      thumbColor:
-          widget.activeColor ?? (widget.compact ? colorScheme.onSurface : null),
+      activeTrackColor: widget.activeColor,
+      inactiveTrackColor: widget.inactiveColor,
+      thumbColor: widget.activeColor,
     );
 
     return RepaintBoundary(
@@ -281,7 +268,8 @@ class _MorphingScrubber extends StatelessWidget {
   }
 }
 
-/// 细进度线（MiniPlayer 底部），同样只局部订阅进度。
+/// Thin progress line (at the bottom of MiniPlayer), also subscribing to
+/// progress locally.
 class PlaybackProgressLine extends StatelessWidget {
   final double height;
   final Color? color;

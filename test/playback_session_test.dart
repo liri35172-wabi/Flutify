@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -30,10 +31,14 @@ void main() {
     storage = await StorageService.init();
   });
 
-  PlaybackProvider create(PlaybackSessionStore store, {FakeAudioPlayerService? audio, FakeTrackAudioSource? loader}) {
+  PlaybackProvider create(
+    PlaybackSessionStore store, {
+    FakeAudioPlayerService? audio,
+    FakeTrackAudioSource? loader,
+  }) {
     return PlaybackProvider(
       audio ?? FakeAudioPlayerService(),
-      storage,
+      storage.playback,
       random: Random(1),
       audioLoader: loader ?? FakeTrackAudioSource(),
       sessionStore: store,
@@ -42,12 +47,51 @@ void main() {
 
   Future<void> settle() => Future<void>.delayed(Duration.zero);
 
+  test('从队列插播的歌重启后顶栏仍是「队列」，不冒充搜索结果', () async {
+    const search = PlaybackContext.search('this is the one');
+    final store = MemoryPlaybackSessionStore();
+    final first = create(store);
+    await first.playTrack(a, contextQueue: [a, b, c], context: search);
+    first.playNext(x);
+    await first.nextTrack();
+    expect(first.currentTrack?.id, x.id);
+    expect(first.displayContext.kind, PlaybackContextKind.queue);
+    await settle();
+    first.dispose();
+
+    final restored = create(store);
+    expect(restored.currentTrack?.id, x.id);
+    expect(restored.playbackContext, search, reason: '真实上下文仍保留，队列放完后回到搜索结果');
+    expect(restored.displayContext.kind, PlaybackContextKind.queue);
+    restored.dispose();
+  });
+
+  test('旧会话没有队列标记：当前曲目不在上下文当前位置时显示歌曲本身', () async {
+    const search = PlaybackContext.search('this is the one');
+    final store = MemoryPlaybackSessionStore();
+    unawaited(
+      store.write(
+        PlaybackSession(
+          tracks: const [a, b, c],
+          index: 0,
+          current: x,
+          context: search,
+        ),
+      ),
+    );
+    final restored = create(store);
+    expect(restored.currentTrack?.id, x.id);
+    expect(restored.displayContext.kind, PlaybackContextKind.track);
+    expect(restored.displayContext.name, x.name);
+    restored.dispose();
+  });
+
   test('播放、排队、随机 / 循环后重启：曲目、队列、进度、来源都还原', () async {
     final store = MemoryPlaybackSessionStore();
     final first = create(store);
     await first.playTrack(b, contextQueue: [a, b, c], context: ctx);
     first.addToQueue(x);
-    first.cycleRepeatMode();
+    unawaited(first.cycleRepeatMode());
     await first.seekTo(const Duration(seconds: 42));
     await settle();
     first.dispose();
@@ -61,14 +105,15 @@ void main() {
     expect(restored.repeatMode, SpotifyRepeatMode.context);
     expect(restored.userQueue.map((e) => e.track.id), [x.id]);
     expect(restored.upNext.map((e) => e.track.id), [c.id]);
-    // 启动时不加载音频
+    // No audio is loaded at startup
     expect(audio.playedFiles, isEmpty);
 
-    // 点播放：从记下的进度开始
+    // Tap play: starts from the saved position
     await restored.togglePlayPause();
     expect(audio.initialPositions.single, const Duration(seconds: 42));
 
-    // 上一首仍然可用（播放顺序里当前曲目之前的部分也保存了）
+    // Previous track is still available (the part of the play order before the
+    // current track is saved too)
     await restored.seekTo(Duration.zero);
     await restored.previousTrack();
     expect(restored.currentTrack?.id, a.id);
@@ -77,12 +122,20 @@ void main() {
 
   test('还原后先拖动进度再点播放：从拖到的位置开始', () async {
     final store = MemoryPlaybackSessionStore(
-      PlaybackSession(tracks: const [a, b], index: 0, current: a, position: const Duration(seconds: 10)),
+      PlaybackSession(
+        tracks: const [a, b],
+        index: 0,
+        current: a,
+        position: const Duration(seconds: 10),
+      ),
     );
     final audio = FakeAudioPlayerService();
     final playback = create(store, audio: audio);
     await playback.seekTo(const Duration(seconds: 70));
-    expect(audio.seeks, isEmpty); // 还没有音源，不下发给播放器
+    expect(
+      audio.seeks,
+      isEmpty,
+    ); // No audio source yet, so nothing is sent to the player
     await playback.togglePlayPause();
     expect(audio.initialPositions.single, const Duration(seconds: 70));
     playback.dispose();
@@ -90,7 +143,12 @@ void main() {
 
   test('新点播一首歌从头开始，不沿用还原的进度', () async {
     final store = MemoryPlaybackSessionStore(
-      PlaybackSession(tracks: const [a], index: 0, current: a, position: const Duration(seconds: 30)),
+      PlaybackSession(
+        tracks: const [a],
+        index: 0,
+        current: a,
+        position: const Duration(seconds: 30),
+      ),
     );
     final audio = FakeAudioPlayerService();
     final playback = create(store, audio: audio);
@@ -103,14 +161,65 @@ void main() {
     final store = MemoryPlaybackSessionStore();
     final playback = create(store);
     final tracks = [
-      for (var i = 0; i < 1000; i++) SpotifyTrack(id: 't$i', name: 'Track $i', uri: 'spotify:track:t$i', durationMs: 1000),
+      for (var i = 0; i < 1000; i++)
+        SpotifyTrack(
+          id: 't$i',
+          name: 'Track $i',
+          uri: 'spotify:track:t$i',
+          durationMs: 1000,
+        ),
     ];
     await playback.playTrack(tracks[500], contextQueue: tracks);
     await settle();
     final saved = store.session!;
-    expect(saved.tracks.length, PlaybackSession.maxBefore + 1 + PlaybackSession.maxAfter);
+    expect(
+      saved.tracks.length,
+      PlaybackSession.maxBefore + 1 + PlaybackSession.maxAfter,
+    );
     expect(saved.tracks[saved.index].id, 't500');
     playback.dispose();
+  });
+
+  test('排过序的上下文：重启后仍记得「排过序」，交接给 Connect 时不按歌单原顺序展开', () {
+    final sorted = ctx.withReordered(
+      true,
+      sortingCriteria: 'title,original_index',
+    );
+    final saved = PlaybackSession(
+      tracks: const [c, a, b],
+      index: 0,
+      current: c,
+      context: sorted,
+    );
+    final restored = PlaybackSession.fromJson(
+      jsonDecode(jsonEncode(saved.toJson())),
+    )!;
+    expect(restored.context.uri, sorted.uri);
+    expect(restored.context.reordered, isTrue);
+    expect(restored.context.sortingCriteria, 'title,original_index');
+
+    // Unsorted sessions don't write this field, and old session files read back
+    // as false
+    final plain = PlaybackSession(
+      tracks: const [a, b],
+      index: 0,
+      current: a,
+      context: ctx,
+    );
+    expect(
+      (plain.toJson()['context'] as Map).containsKey('reordered'),
+      isFalse,
+    );
+    expect(
+      (plain.toJson()['context'] as Map).containsKey('sorting_criteria'),
+      isFalse,
+    );
+    expect(
+      PlaybackSession.fromJson(
+        jsonDecode(jsonEncode(plain.toJson())),
+      )!.context.reordered,
+      isFalse,
+    );
   });
 
   test('文件存储：写入后可读回；损坏的文件按没有会话处理', () async {
@@ -120,7 +229,13 @@ void main() {
     final store = FilePlaybackSessionStore(file);
 
     await store.write(
-      PlaybackSession(tracks: const [a, b], index: 1, current: b, position: const Duration(seconds: 5), shuffle: true),
+      PlaybackSession(
+        tracks: const [a, b],
+        index: 1,
+        current: b,
+        position: const Duration(seconds: 5),
+        shuffle: true,
+      ),
     );
     final read = FilePlaybackSessionStore(file).read()!;
     expect(read.current.id, b.id);
@@ -149,7 +264,7 @@ void main() {
     expect(playback.userQueue, isEmpty);
     expect(playback.position, Duration.zero);
 
-    // 重启也不再还原旧账号的会话
+    // Restarting no longer restores the old account's session either
     final restored = create(store);
     expect(restored.currentTrack, isNull);
     restored.dispose();

@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 
+import '../../../../theme/flutify_tokens.dart';
 import 'flutify_mark.dart';
 
-/// 登录页主视觉：品牌标坐落在一枚缓慢自转的 MD3E 表现力形状（十二瓣曲奇）上，
-/// 外圈再叠一枚反向转动、更淡的柔和爆裂形，形成有层次的「呼吸」感。
+/// Sign-in page hero: the brand mark sits on a slowly spinning MD3E
+/// expressive shape (a twelve-lobed cookie), with a fainter soft-burst shape
+/// spinning the other way around it, giving a layered "breathing" feel.
 ///
-/// 减弱动效时两层形状静止。
+/// Both shapes stay still when reducing motion.
 class LoginHero extends StatefulWidget {
   final double size;
 
@@ -18,7 +20,8 @@ class LoginHero extends StatefulWidget {
 
 class _LoginHeroState extends State<LoginHero>
     with SingleTickerProviderStateMixin {
-  /// 一整圈 40 秒：慢到几乎察觉不到，只让画面「活着」。
+  /// One full turn takes 40 seconds: slow enough to be barely noticeable,
+  /// just keeping the scene "alive".
   late final AnimationController _spin = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 40),
@@ -40,6 +43,29 @@ class _LoginHeroState extends State<LoginHero>
     super.dispose();
   }
 
+  /// Expressive shapes are MD3E's signature; under soft glass they become
+  /// circles.
+  Widget _shape(
+    BuildContext context,
+    M3EShapeKind kind,
+    double size,
+    Color color,
+  ) {
+    if (context.tokens.hyperMaterial) {
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      );
+    }
+    return M3EShapeContainer(
+      kind: kind,
+      width: size,
+      height: size,
+      color: color,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -51,20 +77,20 @@ class _LoginHeroState extends State<LoginHero>
         children: [
           RotationTransition(
             turns: ReverseAnimation(_spin),
-            child: M3EShapeContainer(
-              kind: M3EShapeKind.softBurst,
-              width: s,
-              height: s,
-              color: colorScheme.primary.withAlpha(22),
+            child: _shape(
+              context,
+              M3EShapeKind.softBurst,
+              s,
+              colorScheme.primary.withAlpha(22),
             ),
           ),
           RotationTransition(
             turns: _spin,
-            child: M3EShapeContainer(
-              kind: M3EShapeKind.cookie12Sided,
-              width: s * 0.78,
-              height: s * 0.78,
-              color: colorScheme.primaryContainer,
+            child: _shape(
+              context,
+              M3EShapeKind.cookie12Sided,
+              s * 0.78,
+              colorScheme.primaryContainer,
             ),
           ),
           FlutifyMark(size: s * 0.42),

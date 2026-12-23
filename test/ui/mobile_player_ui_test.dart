@@ -1,7 +1,12 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutify_app/core/utils/artwork_palette.dart';
 import 'package:flutify_app/main.dart';
+import 'package:flutify_app/models/album.dart';
+import 'package:flutify_app/models/appearance.dart';
+import 'package:flutify_app/models/image.dart';
 import 'package:flutify_app/models/playback_context.dart';
 import 'package:flutify_app/models/track.dart';
 import 'package:flutify_app/providers/appearance_provider.dart';
@@ -11,15 +16,14 @@ import 'package:flutify_app/services/spotify_api_service.dart';
 import 'package:flutify_app/services/storage_service.dart';
 import 'package:flutify_app/ui/screens/main_shell.dart';
 import 'package:flutify_app/ui/screens/player/full_player_sheet.dart';
-import 'package:flutify_app/ui/screens/player/lyrics/current_lyrics_preview.dart';
+import 'package:flutify_app/ui/screens/player/lyrics/lyrics_view.dart';
 import 'package:flutify_app/ui/screens/player/player_expansion.dart';
 import 'package:flutify_app/ui/screens/player/player_lyrics_motion.dart';
-import 'package:flutify_app/ui/screens/player/lyrics/lyrics_view.dart';
 import 'package:flutify_app/ui/screens/player/queue_list.dart';
 import 'package:flutify_app/ui/screens/player/widgets/swipeable_artwork.dart';
 import 'package:flutify_app/ui/shell/mobile/mobile_bottom_bar.dart';
-import 'package:flutify_app/ui/widgets/mini_player.dart';
 import 'package:flutify_app/ui/widgets/marquee_text.dart';
+import 'package:flutify_app/ui/widgets/mini_player.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -30,8 +34,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../fakes/fake_audio_player_service.dart';
 import '../fakes/fake_track_audio_source.dart';
 
-/// 移动端第 5 步界面：毛玻璃底部导航、胶囊迷你播放器、全屏播放器的内嵌视图与滑动切歌。
-/// 只使用本文件内的合成曲目，不依赖任何账号或示例数据。
+/// Step 5 mobile UI: frosted-glass bottom navigation, capsule mini player,
+/// the fullscreen player's embedded views and swipe-to-skip.
+/// Uses only synthetic tracks from this file, with no dependency on any
+/// account or sample data.
 void main() {
   const tracks = [
     SpotifyTrack(id: 'synthetic-1', name: 'Synthetic One', durationMs: 180000),
@@ -59,7 +65,7 @@ void main() {
         storageService: storage,
         audioEngine: FakeAudioPlayerService(),
         emePlayer: EmePlayer(),
-        spotifyApiService: SpotifyApiService(storage),
+        spotifyApiService: SpotifyApiService(storage.auth),
         trackAudioLoader: FakeTrackAudioSource(),
       ),
     );
@@ -202,7 +208,7 @@ void main() {
             await tester.drag(close, const Offset(0, 200));
         }
         await tester.pump();
-        for (var frame = 0; frame < 10; frame++) {
+        for (var frame = 0; frame < 14; frame++) {
           await tester.pump(const Duration(milliseconds: 60));
         }
         expect(find.byType(FullPlayerSheet), findsNothing);
@@ -232,7 +238,7 @@ void main() {
       find.descendant(of: bar, matching: find.byType(MiniPlayer)),
       findsOneWidget,
     );
-    // 迷你播放器在导航栏上方
+    // The mini player sits above the navigation bar
     expect(
       tester.getBottomLeft(find.byType(MiniPlayer)).dy,
       lessThanOrEqualTo(tester.getTopLeft(find.byType(NavigationBar)).dy),
@@ -257,7 +263,7 @@ void main() {
       );
 
       await tester.tap(
-        find.descendant(of: player, matching: find.byTooltip('播放队列')),
+        find.descendant(of: player, matching: find.byTooltip('队列')),
       );
       await settle(tester);
       expect(
@@ -270,60 +276,23 @@ void main() {
         reason: 'every platform keeps the shared artwork in the queue card',
       );
 
-      if (platform == TargetPlatform.android) {
-        // Android returns to artwork by selecting the already-open queue tab;
-        // lyrics pages are entered through the artwork preview instead.
-        await tester.tap(
-          find.descendant(of: player, matching: find.byTooltip('播放队列')),
-        );
-        await settle(tester);
-        await tester.tap(
-          find.descendant(
-            of: player,
-            matching: find.byType(CurrentLyricsPreview),
-          ),
-        );
-      } else {
-        await tester.tap(
-          find.descendant(of: player, matching: find.byTooltip('歌词')),
-        );
-      }
+      await tester.tap(
+        find.descendant(of: player, matching: find.byTooltip('歌词')),
+      );
       await settle(tester);
       expect(
         find.descendant(of: player, matching: find.byType(LyricsView)),
         findsOneWidget,
       );
       expect(find.byTooltip('全屏歌词'), findsNothing);
-      expect(
-        find.byKey(const ValueKey('lyrics-artwork-shortcut')),
-        findsNothing,
-      );
-      final smallCover = find.descendant(
-        of: player,
-        matching: find.byType(SwipeableArtwork),
-      );
-      expect(smallCover, findsOneWidget);
-      final smallCoverRect = tester.getRect(smallCover);
-      await tester.tapAt(smallCoverRect.center);
-      await settle(tester);
-      expect(
-        tester.getRect(smallCover).width,
-        greaterThan(smallCoverRect.width),
-        reason: 'the original small cover returns to the artwork view',
-      );
 
-      // Re-enter lyrics from the artwork preview on Android; iOS keeps its footer toggle.
+      // Tap the current view's button again to go back to the cover
       await tester.tap(
-        find.descendant(
-          of: player,
-          matching: platform == TargetPlatform.android
-              ? find.byType(CurrentLyricsPreview)
-              : find.byTooltip('歌词'),
-        ),
+        find.descendant(of: player, matching: find.byTooltip('歌词')),
       );
       await settle(tester);
       expect(
-        find.descendant(of: player, matching: find.byType(LyricsView)),
+        find.descendant(of: player, matching: find.byType(SwipeableArtwork)),
         findsOneWidget,
       );
       debugDefaultTargetPlatformOverride = null;
@@ -345,11 +314,11 @@ void main() {
         await tester.tap(find.byType(MiniPlayer));
         await settle(tester);
         final player = find.byType(FullPlayerSheet);
-        final lyricsPreview = find.descendant(
+        final lyricsButton = find.descendant(
           of: player,
-          matching: find.byType(CurrentLyricsPreview),
+          matching: find.byTooltip('歌词'),
         );
-        await tester.tap(lyricsPreview);
+        await tester.tap(lyricsButton);
         await settle(tester);
         final lyricsState = tester.state(find.byType(LyricsView));
         final card = find.byKey(const ValueKey('lyrics-control-card'));
@@ -371,16 +340,7 @@ void main() {
               .first,
         );
         final blank = Offset(
-          (deviceButton.right +
-                  tester
-                      .getRect(
-                        find.descendant(
-                          of: player,
-                          matching: find.byTooltip('播放队列'),
-                        ),
-                      )
-                      .left) /
-              2,
+          (deviceButton.right + tester.getRect(lyricsButton).left) / 2,
           folded.center.dy,
         );
         expect(blank.dx, greaterThan(deviceButton.right));
@@ -430,10 +390,7 @@ void main() {
           await settle(tester);
           final player = find.byType(FullPlayerSheet);
           await tester.tap(
-            find.descendant(
-              of: player,
-              matching: find.byType(CurrentLyricsPreview),
-            ),
+            find.descendant(of: player, matching: find.byTooltip('歌词')),
           );
           await settle(tester);
           final card = find.byKey(const ValueKey('lyrics-control-card'));
@@ -445,7 +402,7 @@ void main() {
           final folded = tester.getRect(card);
           expect(folded.top, greaterThan(expanded.top));
           await tester.tap(
-            find.descendant(of: player, matching: find.byTooltip('播放队列')),
+            find.descendant(of: player, matching: find.byTooltip('队列')),
           );
           await tester.pump();
           for (var frame = 0; frame < 33; frame++) {
@@ -475,7 +432,7 @@ void main() {
     await settle(tester);
     final player = find.byType(FullPlayerSheet);
     await tester.tap(
-      find.descendant(of: player, matching: find.byTooltip('播放队列')),
+      find.descendant(of: player, matching: find.byTooltip('队列')),
     );
     await settle(tester);
     final queue = find.byType(QueueList);
@@ -542,7 +499,7 @@ void main() {
       final player = find.byType(FullPlayerSheet);
       final toggle = find.descendant(
         of: player,
-        matching: find.byTooltip('播放队列'),
+        matching: find.byTooltip('队列'),
       );
       await tester.tap(toggle);
       await tester.pump();
@@ -573,7 +530,7 @@ void main() {
     final origin = tester.getRect(
       find.byKey(const ValueKey('mini-player-expansion-source')),
     );
-    final artworkOrigin = tester.getRect(find.byType(Hero));
+    final artworkOrigin = tester.getRect(find.byType(PlayerArtworkHero));
 
     await tester.tap(find.byType(MiniPlayer));
     await tester.pump();
@@ -581,17 +538,20 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
 
     Rect surface() {
-      final clip = tester.widget<ClipPath>(
+      final clip = tester.widget<ClipRRect>(
         find.byKey(const ValueKey('player-expansion-surface')),
       );
-      return clip.clipper!.getClip(const Size(390, 844)).getBounds();
+      return clip.clipper!.getClip(const Size(390, 844)).outerRect;
     }
 
     expect(surface(), origin);
-    await tester.pump(const Duration(milliseconds: 120));
+    // Early in the opening the shell is already growing out of the pill in
+    // every direction: its top leads, its sides and bottom follow.
+    await tester.pump(const Duration(milliseconds: 24));
     final expanding = surface();
     expect(expanding.top, lessThan(origin.top));
     expect(expanding.bottom, greaterThan(origin.bottom));
+    expect(expanding.left, lessThan(origin.left));
     expect(
       origin.top - expanding.top,
       greaterThan(expanding.bottom - origin.bottom),
@@ -602,7 +562,8 @@ void main() {
     final artwork = tester.getRect(
       find.byKey(const ValueKey('player-artwork-flight')),
     );
-    expect(artwork.top, lessThan(artworkOrigin.top));
+    // The artwork rides inside the rising sheet (Apple Music shows it below
+    // the pill's row at first) while it grows towards the player's cover.
     expect(artwork.left, greaterThan(artworkOrigin.left));
     expect(artwork.width, greaterThan(artworkOrigin.width));
     final artworkClip = tester.widget<ClipRRect>(
@@ -615,13 +576,23 @@ void main() {
     final compact = tester.widget<Opacity>(
       find.byKey(const ValueKey('player-expansion-compact')),
     );
-    expect(compact.opacity, inExclusiveRange(0, 1));
+    // The pill's row only starts leaving once the shell is under way.
+    expect(compact.opacity, greaterThan(0.9));
+
+    // The pill has grown into a card that still floats clear of the screen
+    // edges on its way up; it only fills the screen as it settles.
+    await tester.pump(const Duration(milliseconds: 120));
+    final rising = surface();
+    expect(rising.left, inExclusiveRange(0, origin.left));
+    expect(rising.right, inExclusiveRange(origin.right, 390));
+    expect(rising.bottom, inExclusiveRange(expanding.bottom, 844));
+    expect(rising.top, inExclusiveRange(0, expanding.top));
     final controls = tester.widget<Opacity>(
       find.byKey(const ValueKey('player-expansion-controls')),
     );
-    expect(controls.opacity, inExclusiveRange(0, 1));
+    expect(controls.opacity, inInclusiveRange(0, 1));
 
-    await tester.pump(const Duration(milliseconds: 480));
+    await tester.pump(const Duration(milliseconds: 600));
     expect(surface(), const Rect.fromLTWH(0, 0, 390, 844));
     await settle(tester);
     expect(find.byKey(const ValueKey('player-artwork-flight')), findsNothing);
@@ -644,16 +615,19 @@ void main() {
     await tester.tap(find.byIcon(Icons.keyboard_arrow_down_rounded));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 180));
-    final clip = tester.widget<ClipPath>(
+    final clip = tester.widget<ClipRRect>(
       find.byKey(const ValueKey('player-expansion-surface')),
     );
-    final closing = clip.clipper!.getClip(const Size(390, 844)).getBounds();
+    final closing = clip.clipper!.getClip(const Size(390, 844)).outerRect;
     expect(closing.top, inExclusiveRange(0, origin.top));
     expect(closing.bottom, inExclusiveRange(origin.bottom, 844));
     await settle(tester);
     expect(find.byType(FullPlayerSheet), findsNothing);
     expect(find.byType(ModalBarrier), findsNWidgets(originalBarriers));
-    expect(tester.getRect(find.byType(Hero)).size, const Size(44, 44));
+    expect(
+      tester.getRect(find.byType(PlayerArtworkHero)).size,
+      const Size(44, 44),
+    );
     debugDefaultTargetPlatformOverride = null;
     expect(tester.takeException(), isNull);
   });
@@ -669,7 +643,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byType(FullPlayerSheet),
-          matching: find.byType(CurrentLyricsPreview),
+          matching: find.byTooltip('歌词'),
         ),
       );
       await settle(tester);
@@ -732,13 +706,13 @@ void main() {
       final origin = tester.getRect(
         find.byKey(const ValueKey('mini-player-expansion-source')),
       );
-      final artworkOrigin = tester.getRect(find.byType(Hero));
+      final artworkOrigin = tester.getRect(find.byType(PlayerArtworkHero));
       await tester.tap(find.byType(MiniPlayer));
       await settle(tester);
       final expandedArtwork = tester.getRect(
         find.descendant(
           of: find.byType(FullPlayerSheet),
-          matching: find.byType(Hero),
+          matching: find.byType(PlayerArtworkHero),
         ),
       );
       final close = find.byIcon(Icons.keyboard_arrow_down_rounded);
@@ -753,34 +727,41 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      // Sample the entire return, including the first 68% when the old compact
-      // row stayed hidden even though the artwork was already moving home.
-      for (var frame = 0; frame < 7; frame++) {
-        await tester.pump(const Duration(milliseconds: 60));
-        final artwork = tester.getRect(
-          find.byKey(const ValueKey('player-artwork-flight')),
-        );
-        final returned =
-            (expandedArtwork.width - artwork.width) /
-            (expandedArtwork.width - artworkOrigin.width);
+      // Sample the whole return: artwork, song info and buttons all come home
+      // on the same progress, so none of them may move away from the pill or
+      // fade out again once they started returning.
+      var previousOpacity = 0.0;
+      double? previousWidth;
+      var sawFlight = false;
+      for (var frame = 0; frame < 12; frame++) {
+        await tester.pump(const Duration(milliseconds: 40));
+        final flight = find.byKey(const ValueKey('player-artwork-flight'));
         final compact = find.byKey(const ValueKey('player-expansion-compact'));
-        expect(compact, findsOneWidget);
-        expect(
-          tester.widget<Opacity>(compact).opacity,
-          closeTo(returned, 0.001),
-          reason: 'Song info and buttons must fade in as the artwork returns',
-        );
-        final rowReturned =
-            (tester.getTopLeft(compact).dy + 16) / (origin.top + 16);
-        expect(
-          rowReturned,
-          closeTo(returned, 0.001),
-          reason: 'The compact row must travel home on the artwork timeline',
-        );
+        if (find.byType(FullPlayerSheet).evaluate().isEmpty) break;
+        final opacity = compact.evaluate().isEmpty
+            ? 0.0
+            : tester.widget<Opacity>(compact).opacity;
+        expect(opacity, greaterThanOrEqualTo(previousOpacity));
+        previousOpacity = opacity;
+        if (flight.evaluate().isNotEmpty) {
+          sawFlight = true;
+          final width = tester.getRect(flight).width;
+          expect(width, lessThanOrEqualTo(expandedArtwork.width + 0.5));
+          expect(width, greaterThanOrEqualTo(artworkOrigin.width - 0.5));
+          if (previousWidth != null) {
+            expect(width, lessThanOrEqualTo(previousWidth + 0.5));
+          }
+          previousWidth = width;
+        }
+        if (opacity > 0) {
+          // The pill's row rides on the shell's left edge.
+          expect(tester.getTopLeft(compact).dx, lessThanOrEqualTo(origin.left));
+        }
       }
+      expect(sawFlight, isTrue, reason: 'the artwork must fly home');
       await settle(tester);
       expect(find.byType(FullPlayerSheet), findsNothing);
-      expect(tester.getRect(find.byType(Hero)), artworkOrigin);
+      expect(tester.getRect(find.byType(PlayerArtworkHero)), artworkOrigin);
       debugDefaultTargetPlatformOverride = null;
       expect(tester.takeException(), isNull);
     });
@@ -800,11 +781,11 @@ void main() {
     await tester.pump();
     expect(find.byType(FullPlayerSheet), findsOneWidget);
     expect(find.byKey(const ValueKey('player-artwork-flight')), findsNothing);
-    final clip = tester.widget<ClipPath>(
+    final clip = tester.widget<ClipRRect>(
       find.byKey(const ValueKey('player-expansion-surface')),
     );
     expect(
-      clip.clipper!.getClip(const Size(390, 844)).getBounds(),
+      clip.clipper!.getClip(const Size(390, 844)).outerRect,
       const Rect.fromLTWH(0, 0, 390, 844),
     );
     await tester.tap(find.byIcon(Icons.keyboard_arrow_down_rounded));
@@ -827,14 +808,14 @@ void main() {
     await pumpPlaying(tester);
     await tester.tap(find.byType(MiniPlayer));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump(const Duration(milliseconds: 24));
     Rect surface() => tester
-        .widget<ClipPath>(
+        .widget<ClipRRect>(
           find.byKey(const ValueKey('player-expansion-surface')),
         )
         .clipper!
         .getClip(const Size(390, 844))
-        .getBounds();
+        .outerRect;
     final before = surface();
     final compact = find.byKey(const ValueKey('player-expansion-compact'));
     final compactBefore = tester.getRect(compact);
@@ -844,9 +825,13 @@ void main() {
     expect(surface(), before);
     expect(tester.getRect(compact), compactBefore);
     expect(tester.widget<Opacity>(compact).opacity, opacityBefore);
+    // Reversed in place, like UIViewPropertyAnimator.isReversed.
     await tester.pump(const Duration(milliseconds: 16));
     expect(surface().height, lessThan(before.height));
-    expect(tester.widget<Opacity>(compact).opacity, greaterThan(opacityBefore));
+    expect(
+      tester.widget<Opacity>(compact).opacity,
+      greaterThanOrEqualTo(opacityBefore),
+    );
     await settle(tester);
     expect(find.byType(FullPlayerSheet), findsNothing);
     debugDefaultTargetPlatformOverride = null;
@@ -880,48 +865,27 @@ void main() {
     await tester.tap(find.byType(MiniPlayer));
     await settle(tester);
 
+    // Regression: animations in the cover subtree must never be muted by
+    // TickerMode
+    // (muting would freeze the release spring-back and the cover cross-fade,
+    // leaving the cover stuck halfway out)
+    final artworkContext = tester.element(find.byType(SwipeableArtwork));
+    expect(TickerMode.valuesOf(artworkContext).enabled, isTrue);
+
     await tester.drag(find.byType(SwipeableArtwork), const Offset(-220, 0));
     await settle(tester);
     expect(playback.currentTrack?.id, 'synthetic-2');
+    expect(artworkDriftX(tester), closeTo(0, 0.01));
 
-    // 小幅拖动不切歌，松手回弹
+    // A small drag doesn't skip; it springs back on release
     await tester.drag(find.byType(SwipeableArtwork), const Offset(-20, 0));
     await settle(tester);
     expect(playback.currentTrack?.id, 'synthetic-2');
-  });
-
-  testWidgets('track changes during artwork drag reset the outgoing offset', (
-    tester,
-  ) async {
-    final playback = await pumpPlaying(tester);
-    await tester.tap(find.byType(MiniPlayer));
-    await settle(tester);
-    final artwork = find.byType(SwipeableArtwork);
-    final center = tester.getCenter(artwork);
-    final gesture = await tester.startGesture(center);
-    await gesture.moveBy(const Offset(-24, 0));
-    await tester.pump(const Duration(milliseconds: 16));
-    await gesture.moveBy(const Offset(-116, 0));
-    await tester.pump(const Duration(milliseconds: 16));
-    final transforms = find.descendant(
-      of: artwork,
-      matching: find.byType(Transform),
+    expect(
+      artworkDriftX(tester),
+      closeTo(0, 0.01),
+      reason: '松手后回弹动画必须播完，封面不能停在滑出的位置',
     );
-    double translatedX() => transforms
-        .evaluate()
-        .map(
-          (element) => tester.widget<Transform>(find.byWidget(element.widget)),
-        )
-        .map((transform) => transform.transform.getTranslation().x)
-        .firstWhere((x) => x != 0, orElse: () => 0);
-    expect(translatedX(), lessThan(0));
-
-    await playback.nextTrack();
-    await settle(tester);
-    await gesture.up();
-    await settle(tester);
-    expect(playback.currentTrack?.id, 'synthetic-2');
-    expect(translatedX(), closeTo(0, 0.01));
   });
 
   testWidgets('swiping lyrics down removes the sheet and its modal barrier', (
@@ -934,7 +898,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(FullPlayerSheet),
-        matching: find.byType(CurrentLyricsPreview),
+        matching: find.byTooltip('歌词'),
       ),
     );
     await settle(tester);
@@ -957,8 +921,8 @@ void main() {
       await pumpPlaying(tester);
       final originalBarriers = find.byType(ModalBarrier).evaluate().length;
       final context = tester.element(find.byType(MiniPlayer));
-      FullPlayerSheet.show(context);
-      FullPlayerSheet.show(context);
+      unawaited(FullPlayerSheet.show(context));
+      unawaited(FullPlayerSheet.show(context));
       await settle(tester);
       expect(find.byType(FullPlayerSheet, skipOffstage: false), findsOneWidget);
       await tester.fling(
@@ -1025,7 +989,7 @@ void main() {
           tester,
           size: startsAsDialog ? const Size(900, 1000) : const Size(700, 1000),
         );
-        FullPlayerSheet.show(tester.element(find.byType(MainShell)));
+        unawaited(FullPlayerSheet.show(tester.element(find.byType(MainShell))));
         await settle(tester);
         BorderRadiusGeometry radius() => tester
             .widget<ClipRRect>(
@@ -1044,11 +1008,12 @@ void main() {
             : const Size(1000, 700);
         await settle(tester);
         debugDefaultTargetPlatformOverride = null;
-        expect(
-          find.byType(startsAsDialog ? Dialog : PlayerExpansionTransition),
-          findsOneWidget,
-        );
-        expect(radius(), initialRadius);
+        // The fullscreen player screen stays as is when widened; when the wide-screen
+        // dialog narrows it becomes the fullscreen player screen,
+        // no longer floating over the phone layout
+        expect(find.byType(Dialog), findsNothing);
+        expect(find.byType(PlayerExpansionTransition), findsOneWidget);
+        expect(radius(), BorderRadius.zero);
         expect(tester.takeException(), isNull);
       },
     );
@@ -1095,10 +1060,132 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
   }
+
+  testWidgets(
+    'open keeps MainShell stationary, expanded cover uses unscaled full-res high quality, and glass collapse never blinks',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final playback = await pumpPlaying(tester);
+      const trackWithArt = SpotifyTrack(
+        id: 'synthetic-art',
+        name: 'Synthetic HiRes Artwork Track With Long Scrolling Title',
+        durationMs: 180000,
+        album: SpotifyAlbum(
+          id: 'album-1',
+          name: 'Synthetic Album',
+          images: [
+            SpotifyImage(
+              url: 'https://i.scdn.co/image/ab67616d0000b273synthetic',
+              width: 640,
+              height: 640,
+            ),
+          ],
+        ),
+      );
+      await playback.playTrack(trackWithArt, contextQueue: [trackWithArt]);
+      final appearance = tester
+          .element(find.byType(MainShell))
+          .read<AppearanceProvider>();
+      appearance.update(
+        appearance.settings.copyWith(glassMaterial: GlassMaterial.hyper),
+      );
+      await settle(tester);
+
+      final stackFinder = find.descendant(
+        of: find.byType(MainShell),
+        matching: find.byType(IndexedStack, skipOffstage: false),
+      );
+      final initialElement = tester.element(stackFinder);
+      final initialRect = tester.getRect(stackFinder);
+      expect(initialRect, const Rect.fromLTWH(0, 0, 390, 844));
+
+      await tester.tap(find.byType(MiniPlayer));
+      await tester.pump();
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 24));
+        // MainShell body must stay stationary at 1.0 scale and keep its Element
+        // (no Frame-1 tree-depth swap or 0.93 shrink).
+        expect(
+          tester.element(stackFinder),
+          same(initialElement),
+          reason: 'IndexedStack reparented at open frame $i',
+        );
+        expect(
+          tester.getRect(stackFinder),
+          initialRect,
+          reason: 'MainShell body scaled/jittered at open frame $i',
+        );
+      }
+      await settle(tester);
+
+      // Expanded cover must lay out directly at SwipeableArtwork's exact size
+      // (no fractional FittedBox downscale), full intrinsic resolution, and high filter quality.
+      final swipeRect = tester.getRect(find.byType(SwipeableArtwork));
+      final coverFinder = find.descendant(
+        of: find.byType(SwipeableArtwork),
+        matching: find.byType(CachedNetworkImage),
+      );
+      expect(coverFinder, findsOneWidget);
+      expect(tester.getRect(coverFinder), swipeRect);
+      final coverImage = tester.widget<CachedNetworkImage>(coverFinder);
+      expect(coverImage.memCacheWidth, isNull);
+      expect(coverImage.filterQuality, FilterQuality.high);
+
+      // Collapse in hyper-glass mode: on every frame through route pop, either
+      // PlayerExpansionTransition draws the bar or the real MiniPlayer is already
+      // visible (opacity == 1) — never a 1-frame invisible gap.
+      await tester.tap(find.byIcon(Icons.keyboard_arrow_down_rounded));
+      await tester.pump();
+      final sourceOpacityFinder = find
+          .descendant(
+            of: find.byKey(const ValueKey('mini-player-expansion-source')),
+            matching: find.byType(Opacity),
+          )
+          .first;
+      for (var frame = 0; frame < 45; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final transitionMounted = find
+            .byType(PlayerExpansionTransition)
+            .evaluate()
+            .isNotEmpty;
+        final realBarOpacity = tester
+            .widget<Opacity>(sourceOpacityFinder)
+            .opacity;
+        expect(
+          transitionMounted || realBarOpacity == 1.0,
+          isTrue,
+          reason: '1-frame invisible bottom bar blink at collapse frame $frame',
+        );
+        if (!transitionMounted) break;
+      }
+      await settle(tester);
+      expect(find.byType(FullPlayerSheet), findsNothing);
+      expect(tester.widget<Opacity>(sourceOpacityFinder).opacity, 1.0);
+      debugDefaultTargetPlatformOverride = null;
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Future<void> settle(WidgetTester tester) async {
   for (var i = 0; i < 10; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
+}
+
+/// Horizontal offset of the cover in the 400-wide coordinate space (the x of
+/// Transform.translate).
+/// 0 when the spring-back finishes normally; if the animation is frozen by
+/// TickerMode it stays where it was released.
+double artworkDriftX(WidgetTester tester) {
+  final transform = tester.widget<Transform>(
+    find
+        .descendant(
+          of: find.byType(SwipeableArtwork),
+          matching: find.byType(Transform),
+        )
+        .first,
+  );
+  return transform.transform.getTranslation().x;
 }

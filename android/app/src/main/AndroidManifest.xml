@@ -1,14 +1,18 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
-    <!-- 系统媒体控制（audio_service）：后台播放前台服务、通知栏控件 -->
+    <!-- System media controls (audio_service): foreground service for
+         background playback, notification controls -->
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <!-- Bluetooth lyrics: identify connected Bluetooth audio devices (name /
+         whether it is a car). Android 12+ needs a runtime permission -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <application
-        android:label="${appLabel}"
+        android:label="@string/app_name"
         android:name="${applicationName}"
         android:networkSecurityConfig="@xml/network_security_config"
         android:icon="@mipmap/ic_launcher">
@@ -22,7 +26,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
@@ -40,8 +44,43 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Spotify links opened from a browser / other apps (Flutify
+                 shows up in the "open with" chooser) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="spotify"/>
+            </intent-filter>
+            <!-- open.spotify.com share links: only tracks / albums /
+                 playlists / artists; other pages are not intercepted -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"/>
+                <data android:host="open.spotify.com"/>
+                <data android:pathPrefix="/track/"/>
+                <data android:pathPrefix="/album/"/>
+                <data android:pathPrefix="/playlist/"/>
+                <data android:pathPrefix="/artist/"/>
+                <data android:pathPattern="/intl-.*/track/.*"/>
+                <data android:pathPattern="/intl-.*/album/.*"/>
+                <data android:pathPattern="/intl-.*/playlist/.*"/>
+                <data android:pathPattern="/intl-.*/artist/.*"/>
+            </intent-filter>
         </activity>
-        <!-- 系统媒体控制：audio_service 的媒体服务与耳机 / 蓝牙媒体键接收器 -->
+        <!-- "Restart" on the startup failure page: a separate process kills
+             the main process and reopens the app; see AppRestartPlugin.kt -->
+        <activity
+            android:name=".RestartActivity"
+            android:process=":restart"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- System media controls: audio_service's media service and the
+             headset / Bluetooth media button receiver -->
         <service
             android:name="com.ryanheise.audioservice.AudioService"
             android:foregroundServiceType="mediaPlayback"
@@ -56,6 +95,62 @@
             <intent-filter>
                 <action android:name="android.intent.action.MEDIA_BUTTON"/>
             </intent-filter>
+        </receiver>
+        <!-- Home-screen widgets (Glance): playback bar / album card / square
+             cover / up next. Playback buttons go through the media button
+             broadcast to the receiver above -->
+        <!-- Do not add the miuiWidget meta: HyperOS would treat it as a Xiaomi
+             widget and hand it to the server-side list (which excludes
+             sideloaded apps), so it would vanish from the "Android widgets"
+             section; in-app requestPinAppWidget would also be redirected to
+             the server-side details page -->
+        <receiver
+            android:name=".widget.NowPlayingWidgetReceiver"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/widget_name_now_playing">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/flutify_now_playing_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.AlbumCardWidgetReceiver"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/widget_name_album_card">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/flutify_album_card_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.CoverWidgetReceiver"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/widget_name_cover">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/flutify_cover_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.UpNextWidgetReceiver"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/widget_name_up_next">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/flutify_up_next_widget_info" />
         </receiver>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

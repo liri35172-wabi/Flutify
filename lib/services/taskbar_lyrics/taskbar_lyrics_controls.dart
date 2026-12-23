@@ -5,23 +5,36 @@ import 'package:http/http.dart' as http;
 
 import '../../models/lyrics.dart';
 import '../../models/lyrics_query.dart';
-import '../media_controls/system_media_controls.dart';
+import '../../models/watch_feed.dart';
 import '../lyrics/lyrics_language.dart';
+import '../media_controls/system_media_controls.dart';
 import 'taskbar_lyrics_channel.dart';
 
-/// 任务栏歌词：作为又一个「系统媒体控制端」挂在 MediaControlsSync 上。
+/// Taskbar lyrics: attached to MediaControlsSync as yet another "system media
+/// control endpoint".
 ///
-/// 这样它天然跟随「正在播放」的来源（本机 / Connect 远程设备，与系统媒体卡片一致），
-/// 任务栏上的上一首 / 播放暂停 / 下一首也走同一条按键路由。
+/// This way it naturally follows the "now playing" source (this device /
+/// Connect remote device, same as the system media card), and the taskbar's
+/// previous / play-pause / next buttons go through the same key routing.
 ///
-/// 职责：
-/// - 收到曲目后按 [lyricsLoader] 取歌词（与 App 内歌词同一来源，含 LRCLIB 补全），只把逐行同步歌词推给原生；
-///   纯文本或没有歌词时原生显示控制条（封面 + 歌名 + 按钮）；没取到时按 [retryDelays] 重试，
-///   App 内先取到时由 [lyricsCached] 立即补上；
-/// - 打开双语歌词时重新取当前曲目的歌词（关闭期间取到的没有网易云译文），关上时剥掉译文重推；
-/// - 下载封面字节交给原生解码（只保留最近一张）；
-/// - 关闭时不向原生推任何曲目数据，开启时补推当前状态。
-/// 「打开 Flutify」「关闭任务栏歌词」由界面层（TaskbarLyricsBinding）通过回调处理。
+/// Responsibilities:
+/// - On a new track, fetches lyrics via [lyricsLoader] (same source as the
+///   in-app lyrics, including LRCLIB fill-in) and pushes only line-synced
+///   lyrics to native; for plain text or no lyrics the native side shows the
+///   control bar (cover + title + buttons); on a miss it retries per
+///   [retryDelays], and if the app fetches them first, [lyricsCached] fills
+///   them in immediately;
+/// - Turning bilingual lyrics on refetches the current track's lyrics (those
+///   fetched while it was off have no NetEase translation); turning it off
+///   strips the translation and pushes again;
+/// - When both rich lyrics and the word sweep are on and the lyrics carry a
+///   word timeline, pushes the word timeline too so native draws the word
+///   sweep; otherwise strips it and pushes lines only;
+/// - Downloads cover bytes for native to decode (only the latest is kept);
+/// - While disabled, pushes no track data to native; when enabled, pushes the
+///   current state.
+/// "Open Flutify" and "Close taskbar lyrics" are handled by the UI layer
+/// (TaskbarLyricsBinding) through callbacks.
 class TaskbarLyricsControls implements SystemMediaControls {
   final TaskbarLyricsPlatform _platform;
   final http.Client _http;
@@ -30,7 +43,8 @@ class TaskbarLyricsControls implements SystemMediaControls {
       StreamController.broadcast();
   StreamSubscription<TaskbarLyricsEvent>? _platformEvents;
 
-  /// 取歌词 / 强制重新取歌词（由界面层接到 SpotifyProvider）。
+  /// Fetch lyrics / force-refetch lyrics (wired to SpotifyProvider by the UI
+  /// layer).
   Future<SpotifyLyrics> Function(LyricsQuery query)? lyricsLoader;
   Future<SpotifyLyrics> Function(LyricsQuery query)? lyricsReloader;
 
@@ -38,46 +52,63 @@ class TaskbarLyricsControls implements SystemMediaControls {
   void Function()? onDisable;
 
   bool _enabled = false;
-  bool _overlayEnabled = false;
-  bool _overlayClickThrough = false;
-  bool _overlayTransparentBackground = false;
   TaskbarLyricsStyle? _style;
-  TaskbarLyricsStyle? _overlayStyle;
   MediaTrackInfo? _track;
   MediaPlaybackInfo? _playback;
   DateTime _playbackAt = DateTime.now();
 
-  /// 双语歌词开关（设置页「歌词 → 双语歌词」）：关闭时剥掉译文，只推原文给原生。
+  /// Bilingual lyrics toggle (Settings "Lyrics -> Bilingual lyrics"): when
+  /// off, strips the translation and pushes only the original to native.
   bool _bilingual = true;
   String _locale = 'zh-Hans';
 
-  /// 最近一次推给原生的歌词行（带译文），关上双语开关时剥掉译文重推，不用重新联网。
+  /// Word sweep toggle (Settings "Rich lyrics" and "Word-by-word karaoke
+  /// sweep"): when off, strips the word timeline and pushes lines only.
+  bool _karaoke = false;
+
+  /// Lyric lines last pushed to native (with translation and word timeline);
+  /// toggling bilingual / word sweep strips the relevant part and pushes
+  /// again, without going back to the network.
   List<LyricLine>? _lastLines;
 
-  // 每换一次曲目递增，丢弃过期的异步结果（歌词 / 封面）
+  /// Whether [_lastLines] are word-synced lyrics
+  /// ([SpotifyLyrics.isSyllableSynced], same check as the in-app word view).
+  bool _lastSyllableSynced = false;
+
+  // Incremented on every track change to discard stale async results
+  // (lyrics / cover).
   int _generation = 0;
   String? _artUrl;
-  Uint8List? _art;
 
-  /// 没拿到同步歌词（请求失败 / 限流 / 网络抖动）时的重试间隔；确定「没有歌词」的结果有缓存，重试不会再联网。
+  /// Cover bytes of [_artUrl], kept as the download itself so that a re-push
+  /// while it is still downloading waits for this cover instead of sending
+  /// the previous track's (issue #148).
+  Future<Uint8List?>? _art;
+
+  /// Retry delays when no synced lyrics came back (request failure / rate
+  /// limiting / network hiccup); a definite "no lyrics" result is cached, so
+  /// retries do not hit the network again.
   final List<Duration> retryDelays;
 
-  // 当前曲目是否已推送同步歌词，以及已重试的次数
+  // Whether synced lyrics have been pushed for the current track, and how
+  // many retries have been made.
   bool _hasLyrics = false;
   int _retries = 0;
   Timer? _retryTimer;
 
-  final bool isFlyme;
-  final bool isAndroid;
-  final bool isWindows;
-
-  bool get _active => _enabled || _overlayEnabled;
+  ({
+    String title,
+    String subtitle,
+    String artUrl,
+    bool muted,
+    void Function()? onPrevious,
+    void Function()? onToggleMute,
+    void Function()? onNext,
+  })?
+  _watchFeedOverride;
 
   TaskbarLyricsControls(
     this._platform, {
-    this.isFlyme = false,
-    this.isAndroid = false,
-    this.isWindows = false,
     http.Client? client,
     this.retryDelays = const [
       Duration(seconds: 10),
@@ -88,90 +119,60 @@ class TaskbarLyricsControls implements SystemMediaControls {
     _platformEvents = _platform.events.listen(_onPlatformEvent);
   }
 
-  bool get enabled => _active;
+  bool get enabled => _enabled;
 
-  /// 界面层每次构建时调用；只在开关 / 样式真正变化时通知原生。
+  /// Called by the UI layer on every build; only notifies native when the
+  /// toggles / style actually change.
   void configure({
     required bool enabled,
-    bool overlayEnabled = false,
-    bool overlayClickThrough = false,
-    bool overlayTransparentBackground = false,
     required TaskbarLyricsStyle style,
-    TaskbarLyricsStyle overlayStyle = const TaskbarLyricsStyle(),
     bool bilingual = true,
+    bool karaoke = false,
     String locale = 'zh-Hans',
   }) {
     final languageChanged = _locale != locale;
+    final karaokeChanged = _karaoke != karaoke;
     _locale = locale;
-    if (languageChanged && _active && _lastLines != null) {
+    _karaoke = karaoke;
+    if ((languageChanged || karaokeChanged) &&
+        _enabled &&
+        _watchFeedOverride == null &&
+        _lastLines != null) {
       unawaited(_platform.setLyrics(_linesForPlatform(_lastLines!)));
     }
     if (bilingual != _bilingual) {
       _bilingual = bilingual;
       final track = _track;
-      if (_active && track != null) {
+      if (_enabled && _watchFeedOverride == null && track != null) {
         if (bilingual) {
-          // 打开：关闭期间取到的歌词没查过网易云译文。SpotifyProvider 在偏好变化时已同步作废内存里的歌词
-          //（见 main.dart），这里重新取到的是带译文的结果；取到之前原生照常显示原文
+          // Turned on: lyrics fetched while it was off were never checked for
+          // a NetEase translation. SpotifyProvider already invalidates the
+          // in-memory lyrics synchronously when the preference changes (see
+          // main.dart), so this refetch returns the translated result; until
+          // then native keeps showing the original.
           _resetLyricsState();
           unawaited(_pushLyrics(track, _generation));
         } else if (_hasLyrics) {
-          // 关上：剥掉译文重推已取到的歌词即可
+          // Turned off: just strip the translation and re-push the lyrics
+          // already fetched.
           final lines = _lastLines;
-          if (lines != null)
+          if (lines != null) {
             unawaited(_platform.setLyrics(_linesForPlatform(lines)));
+          }
         }
       }
     }
     if (style != _style) {
       _style = style;
-      if (_active) unawaited(_platform.setStyle(style));
+      if (_enabled) unawaited(_platform.setStyle(style));
     }
-    final overlayStyleChanged = overlayStyle != _overlayStyle;
-    if (overlayStyleChanged) _overlayStyle = overlayStyle;
-    final wasActive = _active;
-    // Flyme's status-bar ticker is vendor-specific. Keep the portable Android
-    // overlay independent, but never send a ticker-enable request on other devices.
-    final effectiveTaskbarEnabled = enabled && (!isAndroid || isFlyme);
-    final taskbarChanged = effectiveTaskbarEnabled != _enabled;
-    final overlayChanged = overlayEnabled != _overlayEnabled;
-    final overlayOptionsChanged =
-        overlayClickThrough != _overlayClickThrough ||
-        overlayTransparentBackground != _overlayTransparentBackground;
-    if (!taskbarChanged &&
-        !overlayChanged &&
-        !overlayOptionsChanged &&
-        !overlayStyleChanged) {
-      return;
-    }
-    _enabled = effectiveTaskbarEnabled;
-    _overlayEnabled = overlayEnabled;
-    _overlayClickThrough = overlayClickThrough;
-    _overlayTransparentBackground = overlayTransparentBackground;
-    if (taskbarChanged) {
-      unawaited(_platform.setEnabled(effectiveTaskbarEnabled));
-    }
-    if (overlayChanged && (isAndroid || isWindows)) {
-      unawaited(_platform.setOverlayEnabled(overlayEnabled));
-    }
-    if (overlayStyleChanged && _active) {
-      unawaited(_platform.setOverlayStyle(overlayStyle));
-    }
-    if ((isAndroid || isWindows) && (overlayChanged || overlayOptionsChanged)) {
-      unawaited(
-        _platform.setOverlayOptions(
-          clickThrough: overlayClickThrough,
-          transparentBackground: overlayTransparentBackground,
-        ),
-      );
-    }
-    if (!wasActive && _active) {
-      unawaited(_pushAll());
-      if (isAndroid || isWindows) {
-        unawaited(_platform.setOverlayStyle(overlayStyle));
-      }
-    } else if (wasActive && !_active) {
+    if (enabled == _enabled) return;
+    _enabled = enabled;
+    if (enabled) {
+      unawaited(_platform.setEnabled(true).then((_) => _pushAll()));
+    } else {
       _resetLyricsState();
+      unawaited(_platform.setEnabled(false));
     }
   }
 
@@ -182,23 +183,26 @@ class TaskbarLyricsControls implements SystemMediaControls {
   @override
   Stream<MediaControlEvent> get events => _events.stream;
 
-  /// 原生按锚点自行推算进度；周期性补发用于校正漂移。
+  /// Native extrapolates progress from the anchor on its own; periodic
+  /// re-sends correct drift.
   @override
   bool get needsPeriodicTimeline => true;
 
   @override
   Future<void> setTrack(MediaTrackInfo? track) async {
     _track = track;
+    if (_watchFeedOverride != null) return;
     _generation++;
     _resetLyricsState();
-    if (_active) await _pushTrack();
+    if (_enabled) await _pushTrack();
   }
 
   @override
   Future<void> setPlayback(MediaPlaybackInfo info) async {
     _playback = info;
     _playbackAt = DateTime.now();
-    if (_active) {
+    if (_watchFeedOverride != null) return;
+    if (_enabled) {
       final activelyPlaying = info.playing && !info.buffering;
       await _platform.setPlayback(
         playing: activelyPlaying,
@@ -207,26 +211,118 @@ class TaskbarLyricsControls implements SystemMediaControls {
     }
   }
 
+  /// Overrides taskbar lyrics during a discovery feed preview: shows the
+  /// current feed track with its source label, clears the lyrics so the
+  /// window stays on the control bar, and swaps the middle button for
+  /// mute/unmute.
+  void setWatchFeedOverride({
+    required String title,
+    required String subtitle,
+    required String artUrl,
+    required bool muted,
+    void Function()? onPrevious,
+    void Function()? onToggleMute,
+    void Function()? onNext,
+  }) {
+    final prev = _watchFeedOverride;
+    final trackChanged =
+        prev == null ||
+        prev.title != title ||
+        prev.subtitle != subtitle ||
+        prev.artUrl != artUrl;
+    _watchFeedOverride = (
+      title: title,
+      subtitle: subtitle,
+      artUrl: artUrl,
+      muted: muted,
+      onPrevious: onPrevious,
+      onToggleMute: onToggleMute,
+      onNext: onNext,
+    );
+    if (!_enabled) return;
+    if (trackChanged) {
+      _generation++;
+      _resetLyricsState();
+      unawaited(_pushWatchFeedOverride());
+    } else if (prev.muted != muted) {
+      unawaited(
+        _platform.setPlayback(
+          playing: true,
+          position: Duration.zero,
+          muteButton: true,
+          muted: muted,
+        ),
+      );
+    }
+  }
+
+  /// Extracts the title, source-labeled subtitle, and cover from a
+  /// [WatchFeedItem] and overrides the taskbar lyrics with them.
+  void setWatchFeedItem(
+    WatchFeedItem item, {
+    required String badge,
+    required bool muted,
+    String fallbackTitle = '',
+    void Function()? onPrevious,
+    void Function()? onToggleMute,
+    void Function()? onNext,
+  }) {
+    final track = item.playableTrack;
+    final title = item.entityRow?.title.isNotEmpty == true
+        ? item.entityRow!.title
+        : (track?.name.isNotEmpty == true ? track!.name : fallbackTitle);
+    final artist = track != null && track.artists.isNotEmpty
+        ? track.artists.map((a) => a.name).where((n) => n.isNotEmpty).join(', ')
+        : (item.creator?.name ?? '');
+    final subtitle = artist.isNotEmpty ? '$badge · $artist' : badge;
+    final artUrl = item.entityRow?.imageUrl.isNotEmpty == true
+        ? item.entityRow!.imageUrl
+        : item.visual.imageUrl;
+    setWatchFeedOverride(
+      title: title,
+      subtitle: subtitle,
+      artUrl: artUrl,
+      muted: muted,
+      onPrevious: onPrevious,
+      onToggleMute: onToggleMute,
+      onNext: onNext,
+    );
+  }
+
+  /// On leaving the discovery feed preview, restores the track, cover,
+  /// lyrics, and playback state of the main playback in the background.
+  void clearWatchFeedOverride() {
+    if (_watchFeedOverride == null) return;
+    _watchFeedOverride = null;
+    _generation++;
+    _resetLyricsState();
+    if (_enabled) unawaited(_pushAll());
+  }
+
   @override
   void dispose() {
     _retryTimer?.cancel();
     _platformEvents?.cancel();
     unawaited(_platform.setEnabled(false));
-    if (isAndroid || isWindows) unawaited(_platform.setOverlayEnabled(false));
     _events.close();
   }
 
   // ---------------------------------------------------------------------------
-  // 推送
+  // Pushing
   // ---------------------------------------------------------------------------
 
   Future<void> _pushAll() async {
     final style = _style;
     if (style != null) await _platform.setStyle(style);
+    if (_watchFeedOverride != null) {
+      await _pushWatchFeedOverride();
+      return;
+    }
     await _pushTrack();
     final playback = _playback;
     if (playback != null) {
-      // 开启时距上次推送已过去一段时间：若正在出声，按经过的时间补上进度
+      // Some time has passed since the last push when enabling: if audio is
+      // playing, advance the progress by the elapsed time.
       final activelyPlaying = playback.playing && !playback.buffering;
       final elapsed = activelyPlaying
           ? DateTime.now().difference(_playbackAt)
@@ -238,6 +334,24 @@ class TaskbarLyricsControls implements SystemMediaControls {
     }
   }
 
+  Future<void> _pushWatchFeedOverride() async {
+    final override = _watchFeedOverride;
+    if (override == null) return;
+    final generation = _generation;
+    await _platform.setTrack((
+      title: override.title,
+      artist: override.subtitle,
+    ));
+    await _platform.setLyrics(null);
+    await _platform.setPlayback(
+      playing: true,
+      position: Duration.zero,
+      muteButton: true,
+      muted: override.muted,
+    );
+    await _pushArtUrl(override.artUrl, generation);
+  }
+
   Future<void> _pushTrack() async {
     final track = _track;
     final generation = _generation;
@@ -247,22 +361,29 @@ class TaskbarLyricsControls implements SystemMediaControls {
       return;
     }
     await _platform.setTrack((title: track.title, artist: track.artist));
-    // 先清掉上一首的歌词，新歌词到之前显示控制条，不会错配
+    // Clear the previous track's lyrics first; the control bar shows until
+    // the new lyrics arrive, so nothing gets mismatched.
     await _platform.setLyrics(null);
     await Future.wait([
-      _pushArt(track, generation),
+      _pushArtUrl(track.artUrl, generation),
       _pushLyrics(track, generation),
     ]);
   }
 
-  Future<void> _pushArt(MediaTrackInfo track, int generation) async {
-    final url = track.artUrl;
-    if (url != _artUrl) {
+  Future<void> _pushArtUrl(String url, int generation) async {
+    var pending = _art;
+    if (url != _artUrl || pending == null) {
       _artUrl = url;
-      _art = url.isEmpty ? null : await _download(url);
+      pending = _art = url.isEmpty ? Future.value(null) : _download(url);
     }
-    if (generation == _generation && _active && _enabled)
-      await _platform.setArt(_art);
+    final art = await pending;
+    // A failed download is not kept, so the next push of this track tries
+    // again instead of showing the placeholder for the rest of the song.
+    if (art == null && url.isNotEmpty && identical(_art, pending)) {
+      _artUrl = null;
+      _art = null;
+    }
+    if (generation == _generation && _enabled) await _platform.setArt(art);
   }
 
   Future<Uint8List?> _download(String url) async {
@@ -289,41 +410,55 @@ class TaskbarLyricsControls implements SystemMediaControls {
     } catch (_) {
       return;
     }
-    if (generation != _generation || !_active) return;
+    if (generation != _generation || !_enabled) return;
     if (lyrics.isSynced) {
       _hasLyrics = true;
       _retryTimer?.cancel();
+      if (identical(_lastLines, lyrics.lines)) return;
       _lastLines = lyrics.lines;
+      _lastSyllableSynced = lyrics.isSyllableSynced;
       await _platform.setLyrics(_linesForPlatform(lyrics.lines));
-    } else {
+    } else if (reload || !_hasLyrics) {
       await _platform.setLyrics(null);
       _scheduleRetry(track, generation);
     }
   }
 
-  /// 双语开关关闭时剥掉译文，只推原文。
+  /// With bilingual off, strips the translation and pushes only the original;
+  /// with the word sweep off or non-word-synced lyrics, strips the word
+  /// timeline.
   List<LyricLine> _linesForPlatform(List<LyricLine> lines) {
     final language = LyricsLanguage.of(
       'und',
       lines.map((line) => line.translation).join('\n'),
     );
     final target = LyricsLanguage.normalize(_locale);
-    if (_bilingual &&
-        LyricsLanguage.matches(language, target == 'zh' ? 'zh-Hans' : target)) {
-      return lines;
-    }
+    final keepTranslation =
+        _bilingual &&
+        LyricsLanguage.matches(language, target == 'zh' ? 'zh-Hans' : target);
+    final keepWords = _karaoke && _lastSyllableSynced;
+    if (keepTranslation && keepWords) return lines;
     return [
       for (final l in lines)
-        LyricLine(startTimeMs: l.startTimeMs, words: l.words),
+        LyricLine(
+          startTimeMs: l.startTimeMs,
+          words: l.words,
+          translation: keepTranslation ? l.translation : '',
+          // Background vocals (x-bg) stay off the taskbar: it shows only the
+          // lead vocal's full line, and the sweep follows the lead only.
+          wordTimings: keepWords ? l.wordTimings : const [],
+        ),
     ];
   }
 
   void _scheduleRetry(MediaTrackInfo track, int generation) {
-    if (_retries >= retryDelays.length || (_retryTimer?.isActive ?? false))
+    if (_retries >= retryDelays.length || (_retryTimer?.isActive ?? false)) {
       return;
+    }
     _retryTimer = Timer(retryDelays[_retries++], () {
-      if (generation == _generation && _active && !_hasLyrics)
+      if (generation == _generation && _enabled && !_hasLyrics) {
         unawaited(_pushLyrics(track, generation));
+      }
     });
   }
 
@@ -332,12 +467,20 @@ class TaskbarLyricsControls implements SystemMediaControls {
     _hasLyrics = false;
     _retries = 0;
     _lastLines = null;
+    _lastSyllableSynced = false;
   }
 
-  /// App 内（歌词页、右栏）取到了某首歌的歌词：若正是任务栏上这首、且任务栏还没有歌词，立即补上。
+  /// The app (lyrics page, right panel, or background rich-lyrics upgrade)
+  /// fetched lyrics for a track: if it is the one on the taskbar, sync now
+  /// (when the content is unchanged, [_pushLyrics] skips the duplicate send).
   void lyricsCached(String trackId) {
     final track = _track;
-    if (!_active || _hasLyrics || track == null || track.id != trackId) return;
+    if (!_enabled ||
+        _watchFeedOverride != null ||
+        track == null ||
+        track.id != trackId) {
+      return;
+    }
     unawaited(_pushLyrics(track, _generation));
   }
 
@@ -349,25 +492,42 @@ class TaskbarLyricsControls implements SystemMediaControls {
     durationMs: track.duration.inMilliseconds,
   );
 
-  /// 歌词加载器就绪（界面层首次绑定）后补推当前曲目的歌词。
+  /// Once the lyrics loader is ready (first bound by the UI layer), pushes
+  /// the current track's lyrics.
   void lyricsSourceReady() {
     final track = _track;
-    if (_active && track != null) unawaited(_pushLyrics(track, _generation));
+    if (_enabled && _watchFeedOverride == null && track != null) {
+      unawaited(_pushLyrics(track, _generation));
+    }
   }
 
   void _onPlatformEvent(TaskbarLyricsEvent event) {
+    final override = _watchFeedOverride;
     switch (event) {
       case TaskbarLyricsEvent.previous:
-        _events.add(const MediaButtonEvent(MediaButton.previous));
+        if (override != null) {
+          override.onPrevious?.call();
+        } else {
+          _events.add(const MediaButtonEvent(MediaButton.previous));
+        }
       case TaskbarLyricsEvent.toggle:
-        _events.add(const MediaButtonEvent(MediaButton.toggle));
+        if (override != null) {
+          override.onToggleMute?.call();
+        } else {
+          _events.add(const MediaButtonEvent(MediaButton.toggle));
+        }
       case TaskbarLyricsEvent.next:
-        _events.add(const MediaButtonEvent(MediaButton.next));
+        if (override != null) {
+          override.onNext?.call();
+        } else {
+          _events.add(const MediaButtonEvent(MediaButton.next));
+        }
       case TaskbarLyricsEvent.open:
         onOpen?.call();
       case TaskbarLyricsEvent.disable:
         onDisable?.call();
       case TaskbarLyricsEvent.refetch:
+        if (override != null) return;
         final track = _track;
         if (track != null) {
           _resetLyricsState();

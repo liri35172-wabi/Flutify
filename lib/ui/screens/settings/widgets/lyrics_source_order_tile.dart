@@ -4,26 +4,42 @@ import '../../../../l10n/l10n.dart';
 import '../../../../models/lyrics_source.dart';
 import 'package:flutify_app/ui/widgets/control_tooltip.dart';
 
-/// 歌词来源优先级：整行列表，拖动右侧手柄调整顺序（越靠前越优先）。
+/// Lyrics source priority: a full-row list; drag the handle on the right to
+/// reorder (higher means preferred).
 ///
-/// 辅助功能由 [ReorderableListView] 自带的「上移 / 下移」语义操作提供。
+/// Accessibility is provided by the "Move up / Move down" semantic actions
+/// built into [ReorderableListView].
 class LyricsSourceOrderTile extends StatelessWidget {
   final List<LyricsSource> order;
 
-  /// 「补全歌词」关闭时 LRCLIB 不参与查询，行内置灰并说明原因。
+  /// When "Fill in lyrics" is off, LRCLIB isn't queried, so its row is greyed
+  /// out with the reason explained.
   final bool lrclibEnabled;
+
+  /// When Apple Music line / word-synced rich lyrics are off, AMLL TTML is
+  /// hidden, but its original slot is kept while other sources are dragged.
+  final bool showAmllTtml;
   final ValueChanged<List<LyricsSource>> onChanged;
 
   const LyricsSourceOrderTile({
     super.key,
     required this.order,
     required this.lrclibEnabled,
+    this.showAmllTtml = true,
     required this.onChanged,
   });
+
+  List<LyricsSource> get _visibleOrder => showAmllTtml
+      ? order
+      : [
+          for (final source in order)
+            if (source != LyricsSource.amllTtml) source,
+        ];
 
   static String _name(BuildContext context, LyricsSource source) {
     final l10n = context.l10n;
     return switch (source) {
+      LyricsSource.amllTtml => l10n.settingsLyricsSourceAmllTtml,
       LyricsSource.spotify => l10n.settingsLyricsSourceSpotify,
       LyricsSource.qqMusic => l10n.settingsLyricsSourceQqMusic,
       LyricsSource.netease => l10n.settingsLyricsSourceNetease,
@@ -34,17 +50,39 @@ class LyricsSourceOrderTile extends StatelessWidget {
   static String _role(BuildContext context, LyricsSource source) {
     final l10n = context.l10n;
     return switch (source) {
+      LyricsSource.amllTtml => l10n.settingsLyricsSourceRoleAmllTtml,
       LyricsSource.spotify => l10n.settingsLyricsSourceRoleSpotify,
       LyricsSource.lrclib => l10n.settingsLyricsSourceRoleLrclib,
-      _ => l10n.settingsLyricsSourceRoleCommunity,
+      LyricsSource.qqMusic ||
+      LyricsSource.netease => l10n.settingsLyricsSourceRoleCommunity,
     };
   }
 
-  /// onReorderItem 已按「先移除旧项」修正过 newIndex，这里直接插入。
+  /// onReorderItem has already adjusted newIndex for "remove the old item
+  /// first", so insert directly here; when AMLL TTML is hidden its original
+  /// slot in the full order is kept, so the order isn't lost when it is turned
+  /// back on.
   void _move(int oldIndex, int newIndex) {
     if (oldIndex == newIndex) return;
-    final next = [...order];
-    next.insert(newIndex, next.removeAt(oldIndex));
+    final visible = _visibleOrder;
+    final nextVisible = [...visible];
+    nextVisible.insert(newIndex, nextVisible.removeAt(oldIndex));
+    if (showAmllTtml) {
+      onChanged(List.unmodifiable(nextVisible));
+      return;
+    }
+    final next = <LyricsSource>[];
+    var vi = 0;
+    for (final source in order) {
+      if (source == LyricsSource.amllTtml) {
+        next.add(source);
+      } else {
+        next.add(nextVisible[vi++]);
+      }
+    }
+    while (vi < nextVisible.length) {
+      next.add(nextVisible[vi++]);
+    }
     onChanged(List.unmodifiable(next));
   }
 
@@ -52,6 +90,7 @@ class LyricsSourceOrderTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
+    final visible = _visibleOrder;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 4, 4),
       child: Column(
@@ -83,7 +122,7 @@ class LyricsSourceOrderTile extends StatelessWidget {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             buildDefaultDragHandles: false,
-            itemCount: order.length,
+            itemCount: visible.length,
             onReorderItem: _move,
             proxyDecorator: (child, index, animation) => Material(
               color: theme.colorScheme.surfaceContainerHighest,
@@ -92,7 +131,7 @@ class LyricsSourceOrderTile extends StatelessWidget {
               child: child,
             ),
             itemBuilder: (context, index) {
-              final source = order[index];
+              final source = visible[index];
               final off = source == LyricsSource.lrclib && !lrclibEnabled;
               final color = off
                   ? theme.colorScheme.onSurface.withValues(alpha: 0.45)

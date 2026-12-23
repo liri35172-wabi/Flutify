@@ -37,14 +37,14 @@ void main() {
     final storage = await StorageService.init();
     final playback = PlaybackProvider(
       FakeAudioPlayerService(),
-      storage,
+      storage.playback,
       audioLoader: FakeTrackAudioSource(),
     );
-    final preferences = PreferencesProvider(storage);
+    final preferences = PreferencesProvider(storage.preferences);
     final translation = LyricsTranslationController();
     final spotify = SpotifyProvider(
       FakeSpotifyApiService(
-        storage,
+        storage.auth,
         lyricsById: {
           'regression':
               lyrics ??
@@ -56,7 +56,7 @@ void main() {
               ),
         },
       ),
-      storage,
+      storage.library,
     );
     addTearDown(playback.dispose);
     addTearDown(preferences.dispose);

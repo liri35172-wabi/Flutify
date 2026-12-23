@@ -4,8 +4,8 @@ import 'package:flutify_app/models/track.dart';
 import 'package:flutify_app/providers/playback_provider.dart';
 import 'package:flutify_app/providers/spotify_provider.dart';
 import 'package:flutify_app/services/storage_service.dart';
-import 'package:flutify_app/ui/screens/player/lyrics/lyrics_view.dart';
 import 'package:flutify_app/ui/screens/player/lyrics/breathing_dots.dart';
+import 'package:flutify_app/ui/screens/player/lyrics/lyrics_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -24,12 +24,12 @@ void main() {
     final storage = await StorageService.init();
     final playback = PlaybackProvider(
       FakeAudioPlayerService(),
-      storage,
+      storage.playback,
       audioLoader: FakeTrackAudioSource(),
     );
     final spotify = SpotifyProvider(
       FakeSpotifyApiService(
-        storage,
+        storage.auth,
         lyricsById: {
           'apple':
               lyrics ??
@@ -41,7 +41,7 @@ void main() {
               ),
         },
       ),
-      storage,
+      storage.library,
     );
     addTearDown(playback.dispose);
     addTearDown(spotify.dispose);

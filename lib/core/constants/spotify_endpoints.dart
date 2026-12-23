@@ -33,7 +33,8 @@ class SpotifyEndpoints {
   static const String newReleases = '/browse/new-releases';
   static const String featuredPlaylists = '/browse/featured-playlists';
   static const String categories = '/browse/categories';
-  static const String categoryPlaylists = '/browse/categories/{category_id}/playlists';
+  static const String categoryPlaylists =
+      '/browse/categories/{category_id}/playlists';
 
   // Search
   static const String search = '/search';
@@ -56,6 +57,8 @@ class SpotifyEndpoints {
 
   // SpClient Internal Reverse-Engineered Endpoints
   static const String spclientColorLyrics = '/color-lyrics/v2/track/{track_id}';
+  static const String spclientAudioAnalysis =
+      '/audio-attributes/v1/audio-analysis/{track_id}';
   static const String spclientHomeFeed = '/homeview/v1/home';
   static const String spclientMetadata = '/metadata/4/{entity_type}/{id}';
 }

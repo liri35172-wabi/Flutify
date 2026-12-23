@@ -4,97 +4,77 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'web_token_exception.dart';
 
-/// 统一登录流程：**Web 登录 → 自动取所需凭据 → 后台无感完成桌面 OAuth**。
+/// Unified sign-in flow: **Web sign-in -> fetch the required credentials
+/// automatically**.
 ///
-/// 三段全自动，用户只在第一段（WebView 里登录）有感知：
-/// 1. `webSignIn`：轮询 WebView cookie，读到 `sp_dc`（Web 会话凭据，httpOnly，只有
-///    Cookie API 能读到）；登录跳转链里 Set-Cookie 有先后，读不到就继续等；
-/// 2. `preparing`：保存 sp_dc 并铸 Web token（`sp_dc + TOTP → open.spotify.com/api/token`），
-///    顺带验证 sp_dc 有效——这就是「自动获取需要的内容」；
-/// 3. `desktopAuthorize`：若桌面 OAuth 还没做，后台无感补上——同一个 WebView 会话里
-///    打开授权页（已登录会自动过），回环收 code、换令牌，全程不需要用户操作。
+/// Both stages are fully automatic; the user only notices the first one
+/// (signing in inside the WebView):
+/// 1. `webSignIn`: polls the WebView cookies until it reads `sp_dc` (the Web
+///    session credential; httpOnly, so only the Cookie API can read it).
+///    Set-Cookie headers in the sign-in redirect chain arrive in order, so
+///    keep waiting if it is not there yet.
+/// 2. `preparing`: saves sp_dc and mints a Web token
+///    (`sp_dc + TOTP → open.spotify.com/api/token`), which also verifies that
+///    sp_dc is valid, then establishes the global signed-in state.
 ///
-/// 与 UI 解耦：cookie 读取、凭据保存、桌面授权的发起均由调用方注入；
-/// 界面只负责按 [stage] 渲染、把 WebView 事件转进来（[onDesktopAuthorized] 等）。
+/// Decoupled from the UI: reading cookies, saving credentials and
+/// establishing the signed-in state are all injected by the caller; the UI
+/// only renders according to [stage].
 class WebLoginFlow extends ChangeNotifier {
   WebLoginFlow({
     required this.readSpDc,
     required this.saveSpDc,
     required this.prepareWebToken,
-    required this.desktopSignedIn,
-    required this.beginDesktopOAuth,
-    this.cancelDesktopOAuth,
-    this.onAuthorizeUrl,
     this.onFinished,
-    this.now,
   });
 
-  /// 从 WebView cookie 存储读 `sp_dc`；读不到返回 null。
-  /// 注意：必须用与 WebView **同一个 WebViewEnvironment** 的 CookieManager，
-  /// 否则默认环境与自定义环境冲突（ERROR_INVALID_STATE），读 cookie 永远抛异常。
+  /// Reads `sp_dc` from the WebView cookie store; returns null if absent.
+  /// Note: this must use the CookieManager of **the same WebViewEnvironment**
+  /// as the WebView, otherwise the default and custom environments conflict
+  /// (ERROR_INVALID_STATE) and reading cookies always throws.
   final Future<String?> Function() readSpDc;
 
-  /// 保存 sp_dc（经插件持久化）。
+  /// Saves sp_dc (persisted through the plugin).
   final Future<void> Function(String spDc) saveSpDc;
 
-  /// 铸 Web token（顺带验证 sp_dc）；401 终止登录，其他失败提示后继续。
+  /// Mints a Web token and establishes the signed-in state (which also
+  /// verifies sp_dc); a 401 aborts sign-in, other failures show a notice and
+  /// continue.
   final Future<void> Function() prepareWebToken;
 
-  /// 桌面 OAuth 是否已完成（实时查询，不缓存）。
-  final bool Function() desktopSignedIn;
-
-  /// 开始桌面 OAuth（起本机回环监听），返回授权页地址；
-  /// 返回 null 表示已登录或无法开始。
-  final Future<Uri?> Function() beginDesktopOAuth;
-
-  /// 取消进行中的桌面授权（关页清理，可选）。
-  final Future<void> Function()? cancelDesktopOAuth;
-
-  /// 拿到授权页地址后回调（UI 装载进 WebView / 隐藏 WebView）。
-  final void Function(Uri authorizeUrl)? onAuthorizeUrl;
-
-  /// 全部完成后的回调（UI 关页）。
+  /// Callback once everything is done (the UI closes the page).
   final void Function(WebLoginFlow flow)? onFinished;
-
-  /// 可注入时钟（测试用）。
-  final DateTime Function()? now;
 
   WebLoginStage _stage = WebLoginStage.webSignIn;
   String? _error;
   String? _notice;
+  WebLoginIssue? _errorIssue;
+  WebLoginIssue? _noticeIssue;
   bool _busy = false;
-  bool _desktopDone = false;
   bool _finished = false;
   int _revision = 0;
-  DateTime? _desktopStartedAt;
 
   WebLoginStage get stage => _stage;
 
-  /// 需要展示的错误（[WebLoginStage.failed] 时有值）。
+  /// Error to display (set in [WebLoginStage.failed]).
   String? get error => _error;
 
-  /// 非致命提示（如 Web token 铸造失败，sp_dc 已保存仍可继续）。
+  /// Structured reason matching [error]; the UI shows localized text based
+  /// on it.
+  WebLoginIssue? get errorIssue => _errorIssue;
+
+  /// Non-fatal notice (e.g. minting the Web token failed, but sp_dc is saved
+  /// and sign-in can continue).
   String? get notice => _notice;
 
-  /// 已捕获的 sp_dc。
+  /// Structured reason matching [notice].
+  WebLoginIssue? get noticeIssue => _noticeIssue;
+
+  /// The captured sp_dc.
   String? spDc;
 
-  /// 桌面授权页地址（[WebLoginStage.desktopAuthorize] 期间有值）。
-  Uri? desktopAuthorizeUrl;
-
   bool get webSignedIn => spDc != null && spDc!.isNotEmpty;
-  bool get desktopAuthorized => _desktopDone;
   bool get isDone => _stage == WebLoginStage.done;
-
-  /// 正在等桌面授权完成（UI 据此决定何时兜底露出 WebView）。
-  bool get waitingForDesktop => _stage == WebLoginStage.desktopAuthorize;
-
-  /// 桌面授权阶段已持续时长（UI 据此决定兜底露出）。
-  Duration get desktopElapsed {
-    final started = _desktopStartedAt;
-    if (started == null) return Duration.zero;
-    return (now?.call() ?? DateTime.now()).difference(started);
-  }
 
   // ---------------------------------------------------------------------------
 
@@ -114,21 +94,21 @@ class WebLoginFlow extends ChangeNotifier {
     super.dispose();
   }
 
-  /// 定时 / 事件触发，推进流程。重入安全。
+  /// Advances the flow on a timer / event. Safe to re-enter.
   Future<void> poll() async {
     if (_busy || _finished) return;
     switch (_stage) {
       case WebLoginStage.webSignIn:
         await _captureWebSession();
       case WebLoginStage.preparing:
-      case WebLoginStage.desktopAuthorize:
       case WebLoginStage.done:
       case WebLoginStage.failed:
         break;
     }
   }
 
-  /// 第一段：轮询 sp_dc。读到即保存并进入取凭据阶段。
+  /// Stage one: poll for sp_dc. Once read, save it and move on to fetching
+  /// credentials.
   Future<void> _captureWebSession() async {
     final revision = _revision;
     _busy = true;
@@ -139,7 +119,7 @@ class WebLoginFlow extends ChangeNotifier {
           _stage != WebLoginStage.webSignIn) {
         return;
       }
-      if (value == null || value.isEmpty) return; // 登录未完成，下个周期再试
+      if (value == null || value.isEmpty) return; // Not signed in; retry later
       spDc = value;
       notifyListeners();
       await saveSpDc(value);
@@ -155,14 +135,18 @@ class WebLoginFlow extends ChangeNotifier {
           _stage == WebLoginStage.failed) {
         return;
       }
-      _fail('保存 Web 会话失败：$e');
+      _fail(
+        '保存 Web 会话失败：$e',
+        WebLoginIssue(WebLoginIssueKind.saveSessionFailed, '$e'),
+      );
     } finally {
       _busy = false;
     }
   }
 
-  /// 第二段：铸 Web token（sp_dc + TOTP → /api/token）。401 丢弃会话；
-  /// 其他失败降级为提示，token 可以稍后重新获取。
+  /// Stage two: mint a Web token (sp_dc + TOTP -> /api/token). A 401 discards
+  /// the session; other failures are downgraded to a notice, and the token
+  /// can be fetched again later.
   Future<void> _prepare() async {
     final revision = _revision;
     _stage = WebLoginStage.preparing;
@@ -171,6 +155,7 @@ class WebLoginFlow extends ChangeNotifier {
       await prepareWebToken();
       if (_finished || revision != _revision) return;
       _notice = null;
+      _noticeIssue = null;
     } catch (e) {
       if (_finished || revision != _revision) return;
       if (e is WebTokenHttpException && e.statusCode == 401) {
@@ -178,83 +163,26 @@ class WebLoginFlow extends ChangeNotifier {
         return;
       }
       _notice = webTokenMintNotice(e);
+      _noticeIssue = webTokenMintIssue(e);
     }
     if (_finished ||
         revision != _revision ||
         _stage != WebLoginStage.preparing) {
       return;
     }
-    await _startDesktop();
-  }
-
-  /// 第三段：桌面 OAuth 没做就后台无感补上。
-  Future<void> _startDesktop() async {
-    final revision = _revision;
-    if (_finished || _stage == WebLoginStage.failed) return;
-    if (desktopSignedIn()) {
-      _desktopDone = true;
-      _complete();
-      return;
-    }
-    _stage = WebLoginStage.desktopAuthorize;
-    _desktopStartedAt = now?.call() ?? DateTime.now();
-    notifyListeners();
-    Uri? url;
-    try {
-      url = await beginDesktopOAuth();
-    } catch (e) {
-      if (_finished || revision != _revision) return;
-      _fail('无法开始桌面授权：$e');
-      return;
-    }
-    if (_finished ||
-        revision != _revision ||
-        _stage != WebLoginStage.desktopAuthorize) {
-      return;
-    }
-    if (desktopSignedIn()) {
-      _desktopDone = true;
-      _complete();
-      return;
-    }
-    if (url == null) {
-      _fail('无法开始桌面授权，请重试');
-      return;
-    }
-    desktopAuthorizeUrl = url;
-    notifyListeners();
-    onAuthorizeUrl?.call(url);
-  }
-
-  /// UI 通知：桌面 OAuth 已完成（AuthProvider 转为已登录）。
-  void onDesktopAuthorized() {
-    if (_finished || _stage != WebLoginStage.desktopAuthorize) return;
-    _desktopDone = true;
     _complete();
   }
 
-  /// UI 通知：桌面 OAuth 失败（回环超时 / 用户拒绝 / 令牌换取失败）。
-  void onDesktopFailed(String message) {
-    if (_finished || _stage != WebLoginStage.desktopAuthorize) return;
-    _fail(message);
-  }
-
-  /// 失败后重试：Web 会话已到手时直接重发桌面授权（先取消上一次挂着的回环）。
+  /// Retry after failure: mint the token again if the Web session is already
+  /// in hand, otherwise go back to waiting for Web sign-in.
   Future<void> retry() async {
     if (_busy || _finished) return;
-    final revision = _revision;
     _busy = true;
     try {
       _error = null;
+      _errorIssue = null;
       if (webSignedIn) {
-        try {
-          await cancelDesktopOAuth?.call();
-        } catch (_) {}
-        if (_finished || revision != _revision) return;
-        desktopAuthorizeUrl = null;
-        _stage = WebLoginStage.preparing;
-        notifyListeners();
-        await _startDesktop();
+        await _prepare();
       } else {
         _stage = WebLoginStage.webSignIn;
         notifyListeners();
@@ -264,14 +192,11 @@ class WebLoginFlow extends ChangeNotifier {
     }
   }
 
-  /// 关页清理：取消进行中的桌面授权。
+  /// Cleanup when the page closes: async results arriving afterwards are all
+  /// discarded.
   Future<void> cancel() async {
     ++_revision;
-    if (_finished) return;
     _finished = true;
-    try {
-      await cancelDesktopOAuth?.call();
-    } catch (_) {}
   }
 
   void _complete() {
@@ -282,28 +207,59 @@ class WebLoginFlow extends ChangeNotifier {
     onFinished?.call(this);
   }
 
-  void _fail(String message) {
+  void _fail(String message, WebLoginIssue issue) {
     if (_finished) return;
-    // 不置 _finished：失败态可 retry；poll / 授权回调只在对应阶段才推进
+    // Do not set _finished: the failed state can retry; poll / authorization
+    // callbacks only advance in their own stage.
     _stage = WebLoginStage.failed;
     _error = message;
+    _errorIssue = issue;
     notifyListeners();
   }
 
   /// A rejected account session must return to Web login, never continue with
-  /// the captured cookie or a late OAuth completion.
+  /// the captured cookie.
   void invalidateSession() {
     ++_revision;
     spDc = null;
-    _desktopDone = false;
-    desktopAuthorizeUrl = null;
     _notice = null;
-    _fail('登录已失效，已清除登录状态，请重新登录');
+    _noticeIssue = null;
+    _fail(
+      'Spotify 拒绝了这次登录（HTTP 401），请重试；反复出现时多半是代理或 VPN 出口被拦截',
+      const WebLoginIssue(WebLoginIssueKind.sessionRejected),
+    );
   }
 }
 
-/// 铸造失败的非致命提示：TLS 证书被拦截时给出可行动的说明，其余原样展示。
-/// 证书详情（issuer 等）由 ProxyHttpOverrides 的日志钩子写进诊断日志。
+/// Non-fatal notice for a minting failure: when the TLS certificate is
+/// intercepted, give an actionable explanation; otherwise show it as is.
+/// Certificate details (issuer, etc.) are written to the diagnostic log by
+/// the ProxyHttpOverrides logging hook.
+WebLoginIssue webTokenMintIssue(Object error) => WebLoginIssue(
+  error is HandshakeException
+      ? WebLoginIssueKind.tlsIntercepted
+      : WebLoginIssueKind.tokenPending,
+  '$error',
+);
+
+/// Categories of problems the UI should report during sign-in (no text; the
+/// UI shows localized text per category).
+enum WebLoginIssueKind {
+  saveSessionFailed,
+  sessionRejected,
+  tlsIntercepted,
+  tokenPending,
+}
+
+class WebLoginIssue {
+  const WebLoginIssue(this.kind, [this.detail = '']);
+
+  final WebLoginIssueKind kind;
+
+  /// Description of the underlying exception (not translated).
+  final String detail;
+}
+
 String webTokenMintNotice(Object error) {
   if (error is HandshakeException) {
     return 'TLS 证书验证失败，无法连接 Spotify（$error）。'
@@ -312,25 +268,24 @@ String webTokenMintNotice(Object error) {
   return 'Web token 暂未取到（$error），稍后会自动重试';
 }
 
-/// 统一登录流程所处阶段。
+/// Stage of the unified sign-in flow.
 enum WebLoginStage {
-  /// 等 WebView 里的 Web 登录完成（轮询 sp_dc）。
+  /// Waiting for the Web sign-in inside the WebView to finish (polling
+  /// sp_dc).
   webSignIn,
 
-  /// sp_dc 已到手：保存 + 铸 Web token。
+  /// sp_dc obtained: save it + mint a Web token.
   preparing,
 
-  /// 后台桌面授权中（授权页已装载，等回环回调）。
-  desktopAuthorize,
-
-  /// 全部完成。
+  /// All done.
   done,
 
-  /// 出错（[WebLoginFlow.error] 有值），可 [WebLoginFlow.retry]。
+  /// An error occurred ([WebLoginFlow.error] is set); [WebLoginFlow.retry] is
+  /// possible.
   failed,
 }
 
-/// 自动确认仅限 Spotify 的 HTTPS 账号页面。
+/// Auto-confirmation is limited to Spotify's HTTPS account pages.
 bool isSpotifyAccountsPageUrl(String? url) {
   final uri = Uri.tryParse(url ?? '');
   return uri != null &&
@@ -340,30 +295,19 @@ bool isSpotifyAccountsPageUrl(String? url) {
       uri.userInfo.isEmpty;
 }
 
-/// 「同意」仅在授权页匹配；登录后明确的「继续使用应用」可在账号站的中间页匹配。
+/// "Agree" is matched only on the authorization page; an explicit "Continue
+/// to app" after sign-in may be matched on the accounts site's intermediate
+/// pages.
 bool isConsentPageUrl(String? url) {
   final uri = Uri.tryParse(url ?? '');
   if (uri == null || !isSpotifyAccountsPageUrl(url)) return false;
   return uri.pathSegments.any((s) => s == 'authorize' || s == 'consent');
 }
 
-/// 回环回调判定：`http://127.0.0.1:<port><path>?code=…`（授权码已在路上）。
-bool isLoopbackRedirect(
-  String? url, {
-  int port = 8898,
-  String path = '/login',
-}) {
-  final uri = Uri.tryParse(url ?? '');
-  if (uri == null) return false;
-  return uri.scheme == 'http' &&
-      uri.userInfo.isEmpty &&
-      (uri.host == '127.0.0.1' || uri.host == 'localhost') &&
-      uri.port == port &&
-      uri.path == path;
-}
-
-/// 多语言授权确认：匹配完整文字，检查可见 / 可点击状态；同一节点只点击一次。
-/// React 异步渲染由限时 MutationObserver 处理，每次点击前重新校验地址。
+/// Multilingual authorization confirmation: matches the full text and checks
+/// that it is visible / clickable; each node is clicked only once. React's
+/// async rendering is handled by a time-limited MutationObserver, and the
+/// address is re-validated before every click.
 const String kConsentAutoApproveScript = r'''
 (() => {
   const trusted = () => location.protocol === 'https:' && location.hostname === 'accounts.spotify.com' &&

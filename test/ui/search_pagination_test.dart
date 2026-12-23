@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutify_app/l10n/app_locale.dart';
 import 'package:flutify_app/models/artist.dart';
 import 'package:flutify_app/models/playlist.dart';
@@ -13,6 +14,8 @@ import 'package:flutify_app/ui/widgets/filter_pill.dart';
 import 'package:flutify_app/ui/widgets/track_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_3_expressive/material_3_expressive.dart'
+    show M3EButton;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -134,7 +137,7 @@ void main() {
     api.requests.last.result.completeError(StateError('offline'));
     await tester.pump();
     expect(find.text('Existing artist'), findsOneWidget);
-    await tester.tap(find.widgetWithText(TextButton, 'Retry'));
+    await tester.tap(find.widgetWithText(M3EButton, 'Retry'));
     await tester.pump();
     expect(api.requests.last.offset, 10);
     api.requests.last.result.complete(
@@ -173,16 +176,18 @@ void main() {
     final api = await pumpSearch(tester, 390, signedIn: false);
     api.requests.single.result.completeError(SpotifyDataException.notSignedIn);
     await tester.pump();
-    expect(find.text("Sign in to see what's here"), findsOneWidget);
-    final signIn = find.widgetWithText(OutlinedButton, 'Sign in');
+    expect(find.text("Log in to see what's here"), findsOneWidget);
+    final signIn = find.widgetWithText(M3EButton, 'Log in');
     expect(signIn, findsOneWidget);
-    expect(tester.widget<OutlinedButton>(signIn).onPressed, isNotNull);
+    expect(tester.widget<M3EButton>(signIn).onPressed, isNotNull);
     expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
     expect(find.byIcon(Icons.wifi_off_rounded), findsNothing);
     expect(find.text('Retry'), findsNothing);
   });
 
-  // 返回搜索页时路由会把焦点还给上次聚焦的输入框，若输入框仍持有焦点，输入法会再次弹出。
+  // When returning to the search page, the route gives focus back to the last
+  // focused input; if the input still held focus, the keyboard would pop up
+  // again.
   testWidgets('opening a result does not bring the keyboard back on return', (
     tester,
   ) async {
@@ -222,7 +227,9 @@ void main() {
     expect(tester.testTextInput.isVisible, isFalse);
 
     final navigator = tester.state<NavigatorState>(find.byType(Navigator));
-    navigator.push(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
+    unawaited(
+      navigator.push(MaterialPageRoute<void>(builder: (_) => const Scaffold())),
+    );
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     navigator.pop();
@@ -262,10 +269,11 @@ void main() {
     await tester.pump();
     expect(tester.testTextInput.isVisible, isFalse);
 
-    // 播放后打开其他页面（如全屏播放器）再返回，输入法也不会再弹出
+    // After playing, opening another page (such as the fullscreen player) and
+    // coming back, the keyboard doesn't pop up again either
     final navigator = tester.state<NavigatorState>(find.byType(Navigator));
-    navigator.push(
-      MaterialPageRoute<void>(builder: (_) => const Scaffold()),
+    unawaited(
+      navigator.push(MaterialPageRoute<void>(builder: (_) => const Scaffold())),
     );
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
@@ -289,13 +297,13 @@ Future<ControlledSearchApi> pumpSearch(
   SharedPreferences.setMockInitialValues({});
   final storage = await StorageService.init();
   for (final item in recent) {
-    await storage.addRecentSearch(item);
+    await storage.library.addRecentSearch(item);
   }
-  final api = ControlledSearchApi(storage, signedIn: signedIn);
-  final spotify = SpotifyProvider(api, storage);
+  final api = ControlledSearchApi(storage.auth, signedIn: signedIn);
+  final spotify = SpotifyProvider(api, storage.library);
   final audio = FakeAudioPlayerService();
-  final playback = PlaybackProvider(audio, storage);
-  final library = LibraryProvider(storage);
+  final playback = PlaybackProvider(audio, storage.playback);
+  final library = LibraryProvider(storage.library);
   final controller = TextEditingController(text: query);
   addTearDown(() {
     spotify.dispose();

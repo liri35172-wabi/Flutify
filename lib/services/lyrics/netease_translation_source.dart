@@ -5,38 +5,61 @@ import 'community_lyrics.dart';
 import 'lrc_parser.dart';
 import 'lyric_script.dart';
 import 'lyrics_disk_cache.dart';
+import 'lyrics_language.dart';
 import 'lyrics_title.dart';
 import 'netease_client.dart';
+import 'rich_lyrics_mapper.dart';
 import 'translation_merge.dart';
 import 'translation_source.dart';
 
-/// 一次译文查询的结果：[lines] 为 null 表示没找到（含「这首歌没有译文」这种确定结果）；
-/// [networkError] 表示没找到可能只是网络问题，调用方不缓存本次结果。
+/// Result of one translation lookup: [lines] is null when nothing was found
+/// (including a definite "this track has no translation"); [networkError]
+/// means the miss may just be a network problem, so callers don't cache it.
 typedef NeteaseTranslationLookup = TranslationSourceLookup;
 
-/// 从网易云音乐补译文（社区翻译 `tlyric`，带时间轴）：只取译文，原文仍以 Spotify / LRCLIB 为准。
+/// Fetches word-synced YRC / line-synced LRC originals, community translations
+/// and romanized pronunciation from NetEase Cloud Music.
 ///
-/// 流程：缓存命中直接对齐 → 否则「曲名 + 主唱」搜索 →（无结果就只按曲名）→ 按曲名一致
-///（去掉版本后缀后比，见 [baseTitle]）、歌手对上、时长接近挑歌 → 取 `lrc` / `tlyric` → 对齐到现有原文行。
+/// Flow: on a cache hit, parse/align directly → otherwise search "title + lead
+/// artist" → (if empty, title only) → pick a track whose title matches (after
+/// stripping version suffixes, see [baseTitle]), whose artist matches and whose
+/// duration is close → fetch `/api/song/lyric/v1` (`yrc` / `ytlrc` /
+/// `yromalrc` / `lrc` / `tlyric` / `romalrc`) → parse, or align to the existing
+/// original lines.
 ///
-/// 对齐（网易云译文的时间轴对应它自己的原文，与 Spotify 的不一定重合）：
-/// 1. 文本锚定：译文行先按时间贴到网易云原文行，再按歌词文字贴回我们的原文行；
-///    网易云合句可匹配最多三句连续原文，只有译文分隔明确时才拆分，不改原文时间轴；
-///    同一句歌词出现多次（副歌）时贴到时间最近的那次——先用只出现一次的句子估出两条时间轴的
-///    整体偏移，再按偏移校正后的时间就近挑，某次副歌缺译文时不会把后面的译文整体前移；
-/// 2. 时间近邻兜底：没锚上的译文按（偏移校正后）±1.5 秒就近贴到还没译文的原文行；
-/// 3. 原文匹配率低于 [_minCoverage] 视为歌配错了，全盘放弃；原样外语不冒充中文译文。
+/// Alignment (NetEase translation timestamps follow NetEase's own original,
+/// which doesn't necessarily line up with Spotify's):
+/// 1. Text anchoring: translation lines are first attached to NetEase original
+///    lines by time, then mapped back to our original lines by lyric text.
+///    A merged NetEase line may match up to three consecutive original lines,
+///    and is split only when the translation has clear separators; original
+///    timestamps are never changed. When the same line occurs several times
+///    (a chorus), it is attached to the closest occurrence in time: lines that
+///    occur only once estimate the overall offset between the two timelines,
+///    and the pick uses offset-corrected times, so a chorus missing its
+///    translation doesn't shift all later translations forward.
+/// 2. Nearest-time fallback: unanchored translations attach to the nearest
+///    original line without a translation within ±1.5 s (offset-corrected).
+/// 3. If the original match rate is below [_minCoverage], the track is treated
+///    as a mismatch and everything is dropped; untranslated foreign text is
+///    never passed off as a Chinese translation.
 class NeteaseTranslationSource
-    implements TranslationSource, OriginalLyricsSource {
+    implements TranslationSource, OriginalLyricsSource, PronunciationSource {
   @override
   LyricsProvider get provider => LyricsProvider.netease;
 
   final NeteaseClient _client;
 
-  /// 本地缓存（可空：测试或不需要持久化时），存的是网易云的 `lrc` / `tlyric` 原文。
+  /// Local cache (nullable: for tests or when persistence isn't needed);
+  /// stores NetEase's raw `lrc` / `tlyric` / `yrc` etc.
   @override
   final LyricsDiskCache? cache;
   final Future<void> Function(Duration) _sleep;
+
+  /// Bundles loaded in this session, used only so [cachedPronunciation] can
+  /// reuse them without extra requests.
+  final Map<String, ({int? generation, NeteaseLyricBundle bundle})>
+  _recentBundles = {};
 
   NeteaseTranslationSource(
     this._client, {
@@ -44,32 +67,52 @@ class NeteaseTranslationSource
     Future<void> Function(Duration)? sleep,
   }) : _sleep = sleep ?? Future.delayed;
 
-  /// 至少匹配的非空原文行比例。原样保留的外语可确认对齐，但不作为译文显示。
+  /// Minimum ratio of non-empty original lines that must match. Foreign text
+  /// kept as-is can confirm alignment but is not shown as a translation.
   static const double _minCoverage = 0.4;
 
-  /// 中文原文不查译文：网易云上中文歌基本没有 tlyric，跳过能为绝大多数曲目省掉两次请求。
+  /// Chinese originals skip the translation lookup: Chinese songs on NetEase
+  /// almost never have a tlyric, so skipping saves two requests for most
+  /// tracks.
   static bool needsTranslation(List<LyricLine> originals) =>
       lyricLang(TranslationMerge.originalText(originals)) != LyricLang.zh;
 
-  /// 缓存键：优先用 Spotify 曲目 ID（同一首歌多次搜歌结果不变，对齐在读取时重算）。
-  /// v3：兼容无括号 feat.十明 等署名，淘汰旧匹配规则留下的空缓存。
+  /// Cache key: prefers the Spotify track ID (search results for a track don't
+  /// change; alignment is recomputed on read).
+  /// v4: moved to `/api/song/lyric/v1` (with word-synced YRC, `ytlrc`,
+  /// `yromalrc`, `romalrc`).
+  /// v5: the cache includes the NetEase track ID so AMLL TTML DB can look up by
+  /// NetEase track.
   static String cacheKey(LyricsQuery q) => q.trackId.isNotEmpty
-      ? 'netease|v3|${q.trackId}'
-      : 'netease|v3|${q.title} ${q.artist}';
+      ? 'netease|v5|${q.trackId}'
+      : 'netease|v5|${q.title} ${q.artist}';
 
-  /// 删除这首歌的本地译文缓存（「重新获取歌词」）。
+  /// Deletes this track's local translation cache ("refetch lyrics").
   @override
-  Future<void> forget(LyricsQuery cacheKeyHint) async =>
-      cache?.remove(cacheKey(cacheKeyHint));
+  Future<void> forget(LyricsQuery cacheKeyHint) async {
+    final key = cacheKey(cacheKeyHint);
+    _recentBundles.remove(key);
+    await cache?.remove(key);
+  }
 
-  /// 为 [originals] 查译文；返回的译文行与 [originals] 按下标一一对应（见 [NeteaseTranslationLookup.lines]）。
+  void _rememberRecent(String key, int? generation, NeteaseLyricBundle bundle) {
+    _recentBundles.remove(key);
+    _recentBundles[key] = (generation: generation, bundle: bundle);
+    while (_recentBundles.length > 8) {
+      _recentBundles.remove(_recentBundles.keys.first);
+    }
+  }
+
+  /// Looks up translations for [originals]; returned lines map one-to-one to
+  /// [originals] by index (see [NeteaseTranslationLookup.lines]).
   @override
   Future<NeteaseTranslationLookup> find(
     LyricsQuery query,
     List<LyricLine> originals,
   ) async {
-    if (originals.isEmpty || !needsTranslation(originals))
+    if (originals.isEmpty || !needsTranslation(originals)) {
       return const NeteaseTranslationLookup(null);
+    }
 
     final loaded = await _loadBundle(query);
     final bundle = loaded.bundle;
@@ -77,13 +120,81 @@ class NeteaseTranslationSource
       return NeteaseTranslationLookup(null, networkError: loaded.networkError);
     }
 
-    if (bundle.tlyric.trim().isEmpty)
-      return const NeteaseTranslationLookup(null);
-    final aligned = align(bundle.lrc, bundle.tlyric, originals);
-    return NeteaseTranslationLookup(aligned);
+    final tlyric = bundle.tlyric.trim().isNotEmpty
+        ? bundle.tlyric
+        : bundle.ytlrc;
+    if (tlyric.trim().isEmpty) return const NeteaseTranslationLookup(null);
+    if (bundle.lrc.trim().isNotEmpty) {
+      return NeteaseTranslationLookup(align(bundle.lrc, tlyric, originals));
+    }
+    if (bundle.yrc.trim().isNotEmpty) {
+      final parsedYrc = RichLyricsMapper.parseYrc(
+        bundle.yrc,
+        provider: provider,
+        stripEarlyCredits: false,
+      );
+      if (parsedYrc != null) {
+        return NeteaseTranslationLookup(
+          alignParsed(parsedYrc.lines, LrcParser.parse(tlyric), originals),
+        );
+      }
+    }
+    return const NeteaseTranslationLookup(null);
   }
 
-  /// 读缓存，未命中则搜歌取词并写缓存；[bundle] 为 null 表示没有可用结果。
+  List<String>? _extractPronunciation(
+    NeteaseLyricBundle bundle,
+    List<LyricLine> originals,
+  ) {
+    if (originals.isEmpty) return null;
+    final roma = bundle.romalrc.trim().isNotEmpty
+        ? bundle.romalrc
+        : bundle.yromalrc;
+    if (roma.trim().isEmpty) return null;
+    List<LyricLine> refLines = bundle.lrc.trim().isNotEmpty
+        ? LrcParser.parse(bundle.lrc)
+        : const [];
+    if (refLines.isEmpty && bundle.yrc.trim().isNotEmpty) {
+      refLines =
+          RichLyricsMapper.parseYrc(
+            bundle.yrc,
+            provider: provider,
+            stripEarlyCredits: false,
+          )?.lines ??
+          const [];
+    }
+    return alignAuxiliary(refLines, LrcParser.parse(roma), originals);
+  }
+
+  @override
+  List<String>? cachedPronunciation(
+    LyricsQuery query,
+    List<LyricLine> originals,
+  ) {
+    final key = cacheKey(query);
+    final hit = _recentBundles[key];
+    if (hit == null || hit.generation != cache?.generation) return null;
+    return _extractPronunciation(hit.bundle, originals);
+  }
+
+  @override
+  Future<PronunciationSourceLookup> findPronunciation(
+    LyricsQuery query,
+    List<LyricLine> originals,
+  ) async {
+    if (originals.isEmpty || query.title.trim().isEmpty) {
+      return const PronunciationSourceLookup(null);
+    }
+    final loaded = await _loadBundle(query);
+    final bundle = loaded.bundle;
+    if (bundle == null) {
+      return PronunciationSourceLookup(null, networkError: loaded.networkError);
+    }
+    return PronunciationSourceLookup(_extractPronunciation(bundle, originals));
+  }
+
+  /// Reads the cache; on a miss, searches and fetches lyrics and writes the
+  /// cache. A null [bundle] means no usable result.
   Future<({NeteaseLyricBundle? bundle, bool networkError})> _loadBundle(
     LyricsQuery query,
   ) async {
@@ -92,11 +203,16 @@ class NeteaseTranslationSource
     final hit = await cache?.read(key);
     if (hit != null) {
       final cached = NeteaseLyricBundle.decode(hit);
-      if (cached != null) return (bundle: cached, networkError: false);
+      if (cached != null) {
+        _rememberRecent(key, cache?.generation, cached);
+        return (bundle: cached, networkError: false);
+      }
     }
     final song = await _findSong(query);
     if (song.value == null) {
-      // 搜到了但没有对得上的歌也是确定结果（存空 bundle），免得每次启动都重搜；网络问题不缓存
+      // Finding results but no matching track is also a definite result
+      // (store an empty bundle) so we don't search again on every launch;
+      // network problems are not cached
       if (!song.networkError) {
         await cache?.write(
           key,
@@ -110,16 +226,23 @@ class NeteaseTranslationSource
     if (lyric.value == null) {
       return (bundle: null, networkError: lyric.networkError);
     }
-    // 「这首网易云歌没有译文」也是确定结果，一并缓存（重新获取歌词可强制刷新）
+    final bundle = lyric.value!.withSongId('${song.value!.id}');
+    // "This NetEase track has no translation" is also a definite result and
+    // is cached too (refetching lyrics can force a refresh)
     await cache?.write(
       key,
-      lyric.value!.encode(),
+      bundle.encode(),
       expectedGeneration: cacheGeneration,
     );
-    return (bundle: lyric.value!, networkError: false);
+    if (cacheGeneration == cache?.generation) {
+      _rememberRecent(key, cache?.generation, bundle);
+    }
+    return (bundle: bundle, networkError: false);
   }
 
-  /// 网易云自带的原文（带译文）：与译文查询共用同一份缓存。
+  /// NetEase's own original lyrics (prefers word-synced YRC + `ytlrc` +
+  /// `yromalrc`, falling back to LRC when there is no YRC); shares the cache
+  /// with translation lookups.
   @override
   Future<SourceLyricsLookup> findLyrics(LyricsQuery query) async {
     if (query.title.trim().isEmpty) return const SourceLyricsLookup(null);
@@ -128,12 +251,102 @@ class NeteaseTranslationSource
     if (bundle == null) {
       return SourceLyricsLookup(null, networkError: loaded.networkError);
     }
+    final platformId = bundle.songId.isEmpty
+        ? null
+        : PlatformTrackId.netease(bundle.songId);
+    if (bundle.yrc.trim().isNotEmpty) {
+      final rich = _buildFromYrc(bundle);
+      if (rich != null) {
+        return SourceLyricsLookup(
+          CommunityLyrics.stripTitleLine(rich, query),
+          platformId: platformId,
+        );
+      }
+    }
     return SourceLyricsLookup(
-      CommunityLyrics.build(bundle.lrc, bundle.tlyric, provider),
+      CommunityLyrics.stripTitleLine(
+        CommunityLyrics.build(
+          bundle.lrc,
+          bundle.tlyric,
+          provider,
+          roma: bundle.romalrc,
+        ),
+        query,
+      ),
+      platformId: platformId,
     );
   }
-  /// 挑歌：曲名完全一致（网易云歌名通常不带版本后缀），多位艺人逐一比对，
-  /// 两边都有时长时要求相差 ≤ 5 秒。
+
+  SpotifyLyrics? _buildFromYrc(NeteaseLyricBundle bundle) {
+    final romaLrc = bundle.yromalrc.trim().isNotEmpty
+        ? bundle.yromalrc
+        : (bundle.romalrc.trim().isNotEmpty ? bundle.romalrc : null);
+    final transLrc = bundle.ytlrc.trim().isNotEmpty
+        ? bundle.ytlrc
+        : (bundle.tlyric.trim().isNotEmpty ? bundle.tlyric : null);
+
+    // Parse once without translations first to detect the original language,
+    // so Chinese songs don't get unrelated text in the translation slot
+    final base = RichLyricsMapper.parseYrc(
+      bundle.yrc,
+      romaLrc: romaLrc,
+      provider: provider,
+      stripEarlyCredits: true,
+      minNonEmptyLines: CommunityLyrics.minLines,
+    );
+    if (base == null) return null;
+
+    final lang = lyricLang(TranslationMerge.originalText(base.lines));
+    if (transLrc == null || lang == LyricLang.zh) {
+      return base;
+    }
+
+    final withTrans = RichLyricsMapper.parseYrc(
+      bundle.yrc,
+      translationLrc: transLrc,
+      romaLrc: romaLrc,
+      provider: provider,
+      stripEarlyCredits: true,
+      minNonEmptyLines: CommunityLyrics.minLines,
+    );
+    if (withTrans != null &&
+        withTrans.lines.any((l) => l.translation.trim().isNotEmpty) &&
+        LyricsLanguage.of(
+          'und',
+          withTrans.lines.map((l) => l.translation).join('\n'),
+        ).startsWith('zh')) {
+      return withTrans;
+    }
+
+    // If `tlyric` and `yrc` are offset by more than 500ms overall, attach
+    // translations via text-anchored alignment (keeping all word-level fields)
+    if (bundle.lrc.trim().isNotEmpty && bundle.tlyric.trim().isNotEmpty) {
+      final aligned = align(bundle.lrc, bundle.tlyric, base.lines);
+      if (aligned != null &&
+          LyricsLanguage.of(
+            'und',
+            aligned.map((l) => l.words).join('\n'),
+          ).startsWith('zh')) {
+        return SpotifyLyrics(
+          syncType: base.syncType,
+          language: base.language,
+          provider: base.provider,
+          translationProvider: provider,
+          alternatives: base.alternatives,
+          songwriters: base.songwriters,
+          lines: [
+            for (final (i, l) in base.lines.indexed)
+              l.copyWith(translation: aligned[i].words),
+          ],
+        );
+      }
+    }
+    return base;
+  }
+
+  /// Picks a track: the title must match exactly (NetEase titles usually have
+  /// no version suffix), artists are compared one by one, and when both sides
+  /// have a duration they must be within 5 seconds.
   Future<NeteaseResponse<NeteaseSong>> _findSong(LyricsQuery query) async {
     var networkError = false;
     var first = true;
@@ -149,14 +362,18 @@ class NeteaseTranslationSource
     var songs =
         (await search('$title ${query.primaryArtist}')).value ??
         const <NeteaseSong>[];
-    // 只按曲名重搜是给「没搜到」用的：第一次就网络错误（断网 / 风控冷却中）时重搜也是白等，结果反正不缓存
-    if (pickSong(songs, query) == null && !networkError)
+    // The title-only retry is for "no results": if the first search already
+    // hit a network error (offline / rate-limit cooldown), retrying just waits
+    // for nothing, and the result isn't cached anyway
+    if (pickSong(songs, query) == null && !networkError) {
       songs = (await search(title)).value ?? const <NeteaseSong>[];
+    }
     final pick = pickSong(songs, query);
     return NeteaseResponse(pick, networkError: pick == null && networkError);
   }
 
-  /// 版本标记：Spotify 曲名常带「 - Remastered 2011」「 - Live」「(feat. X)」，网易云多半只有原曲名。
+  /// Version markers: Spotify titles often carry " - Remastered 2011",
+  /// " - Live", "(feat. X)", while NetEase usually has just the original title.
   static final RegExp _versionWord = RegExp(
     r'\b(?:feat|ft|with|remaster\w*|live|version|ver|edit|re-?mix|mix|mono|stereo|acoustic|unplugged|'
     r'from|deluxe|radio|explicit|clean|bonus|demo|single|album|extended|session)\b',
@@ -165,13 +382,16 @@ class NeteaseTranslationSource
   static final RegExp _dashSuffix = RegExp(r'\s+[-–—]\s+(.+)$');
   static final RegExp _bracketed = RegExp(r'\s*[\(\[（【]([^\)\]）】]*)[\)\]）】]');
 
-  /// 去掉版本后缀的曲名（保留大小写，搜索用）：「 - xxx」后缀与括号段只在含版本标记时去掉，
-  /// 「Lemon（Cover 米津玄师）」「（伴奏）」这类不是同一份歌词的不动，挑歌时自然对不上。
+  /// Title with version suffixes removed (case preserved, used for search):
+  /// " - xxx" suffixes and bracketed parts are removed only when they contain a
+  /// version marker. Things like `Lemon（Cover 米津玄师）` or `（伴奏）` are not the
+  /// same lyrics, so they're left alone and naturally fail to match.
   static String baseTitle(String title) {
     var t = LyricsTitle.search(title);
     final dash = _dashSuffix.firstMatch(t);
-    if (dash != null && _versionWord.hasMatch(dash.group(1)!))
+    if (dash != null && _versionWord.hasMatch(dash.group(1)!)) {
       t = t.substring(0, dash.start);
+    }
     t = t.replaceAllMapped(
       _bracketed,
       (m) => _versionWord.hasMatch(m.group(1)!) ? '' : m.group(0)!,
@@ -180,28 +400,34 @@ class NeteaseTranslationSource
     return t.isEmpty ? title.trim() : t;
   }
 
-  /// 从搜索结果里挑出对应曲目；都没有把握返回 null（配错歌的译文比没有更糟）。
-  /// 曲名去版本后缀后一致即可（remix / live 等不同版本靠时长区分），完全一致的优先、原版次之。
+  /// Picks the matching track from search results; returns null when unsure
+  /// (a wrong track's translation is worse than none). The title only needs to
+  /// match after stripping version suffixes (remix / live etc. are told apart
+  /// by duration); exact matches come first, then the original version.
   static NeteaseSong? pickSong(List<NeteaseSong> songs, LyricsQuery query) {
     final wanted = baseTitle(query.title).toLowerCase();
     NeteaseSong? best;
     var bestScore = -1;
     for (final s in songs) {
       if (baseTitle(s.name).toLowerCase() != wanted) continue;
-      // 歌手可比且对不上：同名的另一首歌（与 LRCLIB 选词同一标准）
+      // Artist is comparable and doesn't match: a different song with the same
+      // name (same rule as LRCLIB lyric selection)
       if (ArtistMatcher.compare(query.artist, s.artists) ==
-          ArtistMatch.mismatch)
+          ArtistMatch.mismatch) {
         continue;
-      // 曲名完全一致最优先；其次网易云这条本身不带版本标记（原版，而不是 Live / Remix）
+      }
+      // Exact title match ranks highest; next, NetEase entries that carry no
+      // version marker themselves (the original, not Live / Remix)
       var score =
           s.name.trim().toLowerCase() == query.title.trim().toLowerCase()
           ? 2
           : (baseTitle(s.name) == s.name.trim() ? 1 : 0);
-      if (ArtistMatcher.compare(query.artist, s.artists) == ArtistMatch.match)
+      if (ArtistMatcher.compare(query.artist, s.artists) == ArtistMatch.match) {
         score += 4;
+      }
       if (query.durationMs > 0 && s.durationMs > 0) {
         final dd = (s.durationMs - query.durationMs).abs();
-        if (dd > 5000) continue; // 曲名相同的不同版本 / 不同歌
+        if (dd > 5000) continue; // Other version / song with the same title
         score += 2;
       }
       if (score > bestScore) {
@@ -212,18 +438,28 @@ class NeteaseTranslationSource
     return best;
   }
 
-  /// 把网易云 `tlyric` 对齐到我们的原文行；匹配不足或没有真正译词返回 null。
-  /// 返回与 [originals] 等长、按下标对应的译文行（没有译文的为空串，含原文里的间奏空行）。
+  /// Aligns NetEase `tlyric` to our original lines; returns null when matches
+  /// are insufficient or there are no real translations.
+  /// Returns translation lines the same length as [originals], matched by index
+  /// (empty string where there's no translation, including instrumental blank
+  /// lines in the original).
   static List<LyricLine>? align(
     String lrc,
     String tlyric,
     List<LyricLine> originals,
+  ) => alignParsed(LrcParser.parse(lrc), LrcParser.parse(tlyric), originals);
+
+  /// Aligns already-parsed reference original lines and translation lines to
+  /// [originals] (shared by QRC / YRC and LRC).
+  static List<LyricLine>? alignParsed(
+    List<LyricLine> refLines,
+    List<LyricLine> rawTransLines,
+    List<LyricLine> originals,
   ) {
-    final refLines = LrcParser.parse(lrc);
-    final transLines = LrcParser.parse(
-      tlyric,
-    ).where((l) => l.words.trim().isNotEmpty).toList();
-    // 非空原文行及其在 originals 里的下标
+    final transLines = rawTransLines
+        .where((l) => l.words.trim().isNotEmpty && l.words.trim() != '//')
+        .toList();
+    // Non-empty original lines and their indices in originals
     final originalIdx = [
       for (final (i, l) in originals.indexed)
         if (_normalize(l.words).isNotEmpty) i,
@@ -231,15 +467,17 @@ class NeteaseTranslationSource
     final originalLines = [for (final i in originalIdx) originals[i]];
     if (transLines.isEmpty || originalLines.isEmpty) return null;
 
-    final attached = <int, String>{}; // originalLines 索引 → 译文
+    final attached = <int, String>{}; // originalLines index → translation
     final usedOriginals = <int>{};
     final usedTrans = <int>{};
 
-    // 1. 文本锚定：译文 →（同一时间桶）→ 网易云原文 →（文字相同）→ 我们的原文
+    // 1. Text anchoring: translation → (same time bucket) → NetEase original
+    //    → (same text) → our original
     final byText = <String, List<({int start, int end})>>{};
     for (var i = 0; i < originalLines.length; i++) {
       var joined = '';
-      // 只跨真正相邻、时间接近的原文，不跨空行 / 间奏，也不拼接整段副歌。
+      // Only span truly adjacent originals close in time; never across blank
+      // lines / breaks, and never stitch a whole chorus together.
       for (var end = i; end < originalLines.length && end < i + 3; end++) {
         if (originalIdx[end] != originalIdx[i] + end - i ||
             originalLines[end].startTimeMs - originalLines[i].startTimeMs >
@@ -250,7 +488,8 @@ class NeteaseTranslationSource
         byText.putIfAbsent(joined, () => []).add((start: i, end: end));
       }
     }
-    // 与网易云原文共享时间桶（0.5 秒）的行即其原文
+    // Lines sharing a time bucket (0.5 s) with a NetEase original are its
+    // original
     final refTexts = [
       for (final trans in transLines)
         {
@@ -262,7 +501,9 @@ class NeteaseTranslationSource
         },
     ];
 
-    // 两条时间轴的整体偏移（我们的 − 网易云的）：取只出现一次的句子算中位数，副歌按它校正后就近挑
+    // Overall offset between the two timelines (ours − NetEase's): the median
+    // over lines that occur only once; choruses pick the nearest occurrence
+    // after correcting by it
     final deltas = <int>[
       for (final (ti, trans) in transLines.indexed)
         for (final text in refTexts[ti])
@@ -295,7 +536,8 @@ class NeteaseTranslationSource
           originalLines.sublist(best.start, best.end + 1),
         );
         for (var i = best.start; i <= best.end; i++) {
-          // 包括没有译词的英文片段：该位置已匹配，不能再被时间兜底占用。
+          // Includes English fragments without a translation: this position
+          // is already matched and must not be taken by the time fallback.
           usedOriginals.add(i);
           attached[i] = parts[i - best.start];
         }
@@ -303,7 +545,8 @@ class NeteaseTranslationSource
       }
     }
 
-    // 2. 时间近邻兜底：偏移校正后 ±1500ms 内最近且未占用的原文行
+    // 2. Nearest-time fallback: the closest unused original line within
+    //    ±1500ms after offset correction
     for (final (ti, trans) in transLines.indexed) {
       if (usedTrans.contains(ti)) continue;
       var best = -1, bestDelta = 1501;
@@ -339,6 +582,115 @@ class NeteaseTranslationSource
     ];
   }
 
+  /// Aligns line-level pronunciation / romanization to [originals] (text
+  /// anchoring + offset-corrected nearest-time matching; not limited to
+  /// Chinese-script lyrics).
+  ///
+  /// Returns a list of strings the same length as [originals]; returns null
+  /// when coverage is insufficient or everything equals the original.
+  static List<String>? alignAuxiliary(
+    List<LyricLine> refLines,
+    List<LyricLine> rawAuxLines,
+    List<LyricLine> originals,
+  ) {
+    final auxLines = rawAuxLines
+        .where((l) => l.words.trim().isNotEmpty && l.words.trim() != '//')
+        .toList();
+    final originalIdx = [
+      for (final (i, l) in originals.indexed)
+        if (_normalize(l.words).isNotEmpty) i,
+    ];
+    final originalLines = [for (final i in originalIdx) originals[i]];
+    if (auxLines.isEmpty || originalLines.isEmpty) return null;
+
+    final attached = <int, String>{};
+    final usedOriginals = <int>{};
+    final usedAux = <int>{};
+
+    final byText = <String, List<int>>{};
+    for (var i = 0; i < originalLines.length; i++) {
+      final norm = _normalize(originalLines[i].words);
+      if (norm.isNotEmpty) {
+        byText.putIfAbsent(norm, () => []).add(i);
+      }
+    }
+
+    final refTexts = [
+      for (final aux in auxLines)
+        {
+          for (final r in refLines)
+            if ((r.startTimeMs / 500).round() ==
+                    (aux.startTimeMs / 500).round() &&
+                r.words.trim().isNotEmpty)
+              _normalize(r.words),
+        },
+    ];
+
+    final deltas = <int>[
+      for (final (ai, aux) in auxLines.indexed)
+        for (final text in refTexts[ai])
+          if (byText[text]?.length == 1)
+            originalLines[byText[text]!.single].startTimeMs - aux.startTimeMs,
+    ]..sort();
+    final offset = deltas.isEmpty ? 0 : deltas[deltas.length ~/ 2];
+
+    for (final (ai, aux) in auxLines.indexed) {
+      final expected = aux.startTimeMs + offset;
+      for (final text in refTexts[ai]) {
+        int? best;
+        for (final idx in byText[text] ?? const []) {
+          if (usedOriginals.contains(idx)) continue;
+          if (best == null ||
+              (originalLines[idx].startTimeMs - expected).abs() <
+                  (originalLines[best].startTimeMs - expected).abs()) {
+            best = idx;
+          }
+        }
+        if (best == null) continue;
+        usedAux.add(ai);
+        usedOriginals.add(best);
+        attached[best] = aux.words.trim();
+        break;
+      }
+    }
+
+    for (final (ai, aux) in auxLines.indexed) {
+      if (usedAux.contains(ai)) continue;
+      var best = -1, bestDelta = 1501;
+      for (var i = 0; i < originalLines.length; i++) {
+        if (usedOriginals.contains(i)) continue;
+        final delta = (originalLines[i].startTimeMs - aux.startTimeMs - offset)
+            .abs();
+        if (delta < bestDelta) {
+          bestDelta = delta;
+          best = i;
+        }
+      }
+      if (best >= 0) {
+        usedOriginals.add(best);
+        usedAux.add(ai);
+        attached[best] = aux.words.trim();
+      }
+    }
+
+    if (usedOriginals.length < originalLines.length * _minCoverage) {
+      return null;
+    }
+    final hasDistinct = attached.entries.any(
+      (e) =>
+          e.value.isNotEmpty &&
+          _normalize(e.value) != _normalize(originalLines[e.key].words),
+    );
+    if (!hasDistinct) return null;
+
+    final byOriginal = {
+      for (final e in attached.entries) originalIdx[e.key]: e.value,
+    };
+    return List<String>.unmodifiable([
+      for (var i = 0; i < originals.length; i++) byOriginal[i] ?? '',
+    ]);
+  }
+
   static final _letters = RegExp(r'[\p{L}\p{N}]', unicode: true);
   static final _nonLetters = RegExp(r'[^\p{L}\p{N}]', unicode: true);
   static final _clauseBreak = RegExp(r'[\s　，,。！？!?；;／/|]+');
@@ -350,7 +702,8 @@ class NeteaseTranslationSource
   static String _normalize(String text) =>
       text.toLowerCase().replaceAll(_nonLetters, '');
 
-  /// tlyric 是中文社区译词；原样外语和纯罗马音不是中文翻译。
+  /// tlyric holds Chinese community translations; untranslated foreign text and
+  /// pure romanization are not Chinese translations.
   static String _translatedText(String text, String original) =>
       ScriptCounts.of(text)[Script.han] > 0 &&
           _normalize(text) != _normalize(original)
@@ -364,8 +717,10 @@ class NeteaseTranslationSource
     final result = List.filled(originals.length, '');
     var start = 0, end = originals.length - 1;
     var remaining = text.trim();
-    // 合句里未翻译的英文常被原样放在首尾。先按原文证明其边界，
-    // 避免把英文逐词按空格切开，或把下一句英文留在上一句中文下面。
+    // Untranslated English in a merged line is often left as-is at the start
+    // or end. Establish its boundaries from the original first, so English
+    // isn't split word by word on spaces and the next English line isn't left
+    // under the previous Chinese line.
     while (start < end) {
       final afterHead = _removeCopiedEdge(remaining, originals[start].words);
       if (afterHead != null) {
@@ -396,7 +751,8 @@ class NeteaseTranslationSource
         result[i] = _translatedText(clauses[i - start], originals[i].words);
       }
     } else {
-      // 没有明确分隔时保留完整译句，不按字数均分或凭空补译。
+      // Without a clear separator, keep the full translated line; don't split
+      // it evenly by length or make up translations.
       result[start] = _translatedText(remaining, originals[start].words);
     }
     return result;
@@ -419,13 +775,15 @@ class NeteaseTranslationSource
     final cut = tail
         ? letters[letters.length - count].start
         : letters[count - 1].end;
-    // Oh（哦）之类是原文加译注，而不是未翻译的 Oh；保留整个词组。
+    // Things like `Oh（哦）` are the original plus a translator's note, not an
+    // untranslated Oh; keep the whole phrase.
     if (tail
         ? RegExp(r'[（(【\[]\s*$').hasMatch(text.substring(0, cut))
         : RegExp(r'^\s*[（(【\[]').hasMatch(text.substring(cut))) {
       return null;
     }
-    // 不把单词后缀（例如 heart 中的 art）误当成独立的未译原文。
+    // Don't mistake a word suffix (e.g. the "art" in heart) for a standalone
+    // untranslated original.
     if (cut > 0 && cut < text.length) {
       Script? wordScript(int code) =>
           code >= 0x30 && code <= 0x39 ? Script.latin : scriptOf(code);

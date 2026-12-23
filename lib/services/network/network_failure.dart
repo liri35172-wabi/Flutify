@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import '../../models/track_playback_exception.dart';
 import '../audio/audio_engine.dart';
-import '../protocol/track_playback_exception.dart';
 
 /// Retry connection failures, not every error classified as a playback error.
 bool isConnectionFailure(Object? error) {
@@ -22,6 +22,13 @@ bool isConnectionFailure(Object? error) {
   // native media engines sometimes only preserve the error message.
   if (error is http.ClientException) return _connectionMessage(error.message);
   return false;
+}
+
+/// Spotify rate-limited the DRM license request (HTTP 429): the track and the
+/// connection are fine, and only waiting helps.
+bool isLicenseThrottled(Object? error) {
+  if (error is TrackPlaybackException) return isLicenseThrottled(error.cause);
+  return error is EmePlaybackException && error.licenseThrottled;
 }
 
 bool _connectionMessage(String message) {

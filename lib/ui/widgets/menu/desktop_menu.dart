@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../../theme/flutify_tokens.dart';
+import '../../shell/shell_breakpoints.dart';
+import '../liquid_artwork_background.dart';
 import '../liquid_glass.dart';
+import 'apple_more_menu_route.dart';
+import 'hyper_menu_route.dart';
 
-/// 沉浸式播放器及其二级菜单使用同一玻璃表面。
+/// The immersive player and its submenus share one glass surface.
 class GlassMenuScope extends InheritedTheme {
   const GlassMenuScope({super.key, required super.child});
 
@@ -17,19 +22,50 @@ class GlassMenuScope extends InheritedTheme {
   bool updateShouldNotify(GlassMenuScope oldWidget) => false;
 }
 
-/// 桌面端弹出菜单（曲目菜单、睡眠定时器、右栏 ⋯ 菜单共用），观感对齐 Spotify 桌面端：
-/// 图标 + 文字 + 右侧快捷键提示 / 二级菜单箭头。
+/// Menus opened in this subtree follow the brightness of the enclosing
+/// [Theme]: they no longer use the forced dark glass of [GlassMenuScope], and
+/// soft-glass menus no longer flip with the brightness of the flowing
+/// background.
+///
+/// The player screen's ⋯ button (PlayerMenuTheme) uses this so its menu
+/// follows the app brightness like the album page does. As an
+/// [InheritedTheme] it is captured by the menu route, so submenus opened from
+/// the menu get it too.
+class MenuFollowsThemeScope extends InheritedTheme {
+  const MenuFollowsThemeScope({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MenuFollowsThemeScope>() !=
+      null;
+
+  @override
+  Widget wrap(BuildContext context, Widget child) =>
+      MenuFollowsThemeScope(child: child);
+
+  @override
+  bool updateShouldNotify(MenuFollowsThemeScope oldWidget) => false;
+}
+
+/// Desktop popup menu (shared by the track menu, sleep timer and right-panel
+/// ⋯ menu), styled after the Spotify desktop app: icon + label + shortcut
+/// hint / submenu arrow on the right.
 class DesktopMenu {
   DesktopMenu._();
 
-  /// 在全局坐标 [position] 处弹出；返回选中的值。
+  /// Opens at the global position [position] and returns the selected value.
+  ///
+  /// [hyperWidth] only applies to soft-glass menus: when given, the menu is
+  /// laid out at that width (e.g. a single-choice dropdown narrowed to its
+  /// option labels); otherwise the default width of [HyperMenuRoute] is used.
   static Future<T?> show<T>(
     BuildContext context,
     Offset position,
-    List<PopupMenuEntry<T>> items,
-  ) {
-    // 菜单显示在根 Navigator 的 Overlay 里：全局坐标需换算到它的本地坐标
-    // （桌面窄窗口时它在标题条之下，并不从窗口原点开始）
+    List<PopupMenuEntry<T>> items, {
+    double? hyperWidth,
+  }) {
+    // The menu lives in the root Navigator's Overlay, so global coordinates
+    // must be converted to its local ones (in a narrow desktop window it sits
+    // below the title bar and does not start at the window origin).
     final overlay =
         Navigator.of(
               context,
@@ -38,7 +74,24 @@ class DesktopMenu {
             as RenderBox;
     final local = overlay.globalToLocal(position);
     final colorScheme = Theme.of(context).colorScheme;
+    final hyper = context.tokens.hyperMaterial;
     final glass = GlassMenuScope.of(context);
+    if (hyper) {
+      // HyperOS 4 popup menu: miuix ArcAnimation (see HyperMenuRoute)
+      final navigator = Navigator.of(context, rootNavigator: true);
+      return navigator.push(
+        HyperMenuRoute<T>(
+          anchor: _anchorRect(context, overlay, position),
+          items: items,
+          width: hyperWidth ?? HyperMenuRoute.defaultWidth,
+          theme: _menuTheme(context),
+          capturedThemes: InheritedTheme.capture(
+            from: context,
+            to: navigator.context,
+          ),
+        ),
+      );
+    }
     return showMenu<T>(
       context: context,
       useRootNavigator: true,
@@ -56,14 +109,83 @@ class DesktopMenu {
     );
   }
 
-  /// 组件左下角的全局坐标（按钮触发的菜单从这里弹出）。
+  /// The menu anchor (in Overlay coordinates): the widget itself when the
+  /// position hugs the trigger (button menus), otherwise (context menus) a
+  /// small square at the pointer.
+  static Rect _anchorRect(
+    BuildContext context,
+    RenderBox overlay,
+    Offset position,
+  ) {
+    final local = overlay.globalToLocal(position);
+    final box = context.findRenderObject();
+    if (box is RenderBox && box.hasSize && box.attached) {
+      final rect = MatrixUtils.transformRect(
+        box.getTransformTo(overlay),
+        Offset.zero & box.size,
+      );
+      // Only menus opened from the widget's bottom-left corner (button menus,
+      // see [anchorOf]) anchor to the widget itself; a context menu, even
+      // though it lands inside the widget (e.g. a whole track row), should
+      // expand from the pointer.
+      if ((rect.bottomLeft - local).distance <= 2) return rect;
+    }
+    return Rect.fromCenter(center: local, width: 24, height: 24);
+  }
+
+  /// Theme for soft-glass menus: on the player screen, dark or light based on
+  /// the actual brightness of the flowing background; elsewhere the app
+  /// theme.
+  static ThemeData _menuTheme(BuildContext context) {
+    // Player screen ⋯ menu: the enclosing Theme already follows the app
+    // brightness, so use it as is
+    if (MenuFollowsThemeScope.of(context)) return Theme.of(context);
+    final app = Theme.of(overlayContext(context));
+    if (!GlassMenuScope.of(context)) return app;
+    final lum = LiquidArtworkBackground.luminance.value;
+    // The player background is always a darkened cover; default to dark while
+    // sampling is pending or when the platform uses the native background.
+    final brightness = lum == null || lum < 0.4
+        ? Brightness.dark
+        : Brightness.light;
+    if (brightness == app.brightness) return app;
+    final scheme = ColorScheme.fromSeed(
+      seedColor: app.colorScheme.primary,
+      brightness: brightness,
+    );
+    // Text and icon colors must switch too, or they keep the app theme's
+    // dark / light text
+    return app.copyWith(
+      brightness: brightness,
+      colorScheme: scheme,
+      textTheme: app.textTheme.apply(
+        bodyColor: scheme.onSurface,
+        displayColor: scheme.onSurface,
+      ),
+      iconTheme: IconThemeData(color: scheme.onSurface),
+      dividerColor: scheme.outlineVariant.withValues(alpha: 0.4),
+      popupMenuTheme: PopupMenuThemeData(
+        labelTextStyle: WidgetStatePropertyAll(
+          app.textTheme.labelLarge?.copyWith(color: scheme.onSurface),
+        ),
+      ),
+    );
+  }
+
+  /// The context of the root Navigator's Overlay: its Theme is the app's own.
+  static BuildContext overlayContext(BuildContext context) =>
+      Navigator.of(context, rootNavigator: true).overlay!.context;
+
+  /// Global position of the widget's bottom-left corner (button-triggered
+  /// menus open from here).
   static Offset anchorOf(BuildContext context) {
     final box = context.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return Offset.zero;
     return box.localToGlobal(box.size.bottomLeft(Offset.zero));
   }
 
-  /// 菜单项。[shortcut] 为右侧灰色快捷键提示；[submenu] 为 true 时右侧显示 ▸。
+  /// A menu item. [shortcut] is the gray shortcut hint on the right; when
+  /// [submenu] is true a ▸ is shown on the right.
   static PopupMenuItem<T> item<T>(
     T value,
     IconData icon,
@@ -111,7 +233,10 @@ class DesktopMenu {
     );
   }
 
-  /// 带勾选标记的选项（例如当前生效的定时器预设）。
+  /// An option with a check mark (e.g. the currently active timer preset).
+  ///
+  /// Soft glass: like HyperOS, no check mark; the selected item just uses the
+  /// theme's blue text.
   static PopupMenuItem<T> check<T>(
     T value,
     String label, {
@@ -121,29 +246,48 @@ class DesktopMenu {
       value: value,
       height: 40,
       child: Builder(
-        builder: (context) => Row(
-          children: [
-            SizedBox(
-              width: 20,
-              child: checked
-                  ? Icon(
-                      Icons.check_rounded,
-                      size: 20,
-                      color: Theme.of(context).colorScheme.primary,
-                    )
-                  : null,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-          ],
-        ),
+        builder: (context) {
+          if (context.tokens.hyperMaterial) {
+            return Semantics(
+              selected: checked,
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: checked
+                    ? TextStyle(color: Theme.of(context).colorScheme.primary)
+                    : null,
+              ),
+            );
+          }
+          return Row(
+            children: [
+              SizedBox(
+                width: 20,
+                child: checked
+                    ? Icon(
+                        Icons.check_rounded,
+                        size: 20,
+                        color: Theme.of(context).colorScheme.primary,
+                      )
+                    : null,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
-  /// 分组小标题（不可点击），例如「排序方式」「查看方式」。
+  /// A non-clickable group subheading, e.g. `排序方式` or `查看方式`.
   static PopupMenuItem<T> heading<T>(String label) {
     return PopupMenuItem<T>(
       enabled: false,
@@ -153,7 +297,7 @@ class DesktopMenu {
           label,
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),
@@ -163,8 +307,9 @@ class DesktopMenu {
   static const PopupMenuDivider divider = PopupMenuDivider(height: 8);
 }
 
-/// 保留 showMenu 的定位、滚动、键盘导航、Esc 与外部点击关闭行为；
-/// 把标准菜单项放进一个玻璃容器，避免每一行单独模糊背景。
+/// Keeps showMenu's positioning, scrolling, keyboard navigation, and Esc /
+/// outside-tap dismissal, but puts the standard menu items in one glass
+/// container so each row does not blur the background separately.
 class _GlassMenuEntry<T> extends PopupMenuEntry<T> {
   final List<PopupMenuEntry<T>> items;
   const _GlassMenuEntry(this.items);
@@ -182,7 +327,23 @@ class _GlassMenuEntry<T> extends PopupMenuEntry<T> {
 class _GlassMenuEntryState<T> extends State<_GlassMenuEntry<T>> {
   @override
   Widget build(BuildContext context) {
+    final items = Material(
+      type: MaterialType.transparency,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(mainAxisSize: MainAxisSize.min, children: widget.items),
+      ),
+    );
     final theme = Theme.of(context);
+    // Theme-following menus (player screen ⋯) use light glass in light mode,
+    // with the same base color as the morphing menu (AppleMoreMenu)
+    if (MenuFollowsThemeScope.of(context) &&
+        theme.brightness == Brightness.light) {
+      return LiquidGlass(
+        borderRadius: BorderRadius.circular(20),
+        child: ColoredBox(color: const Color(0xCCF7F7F8), child: items),
+      );
+    }
     final dark = ColorScheme.fromSeed(
       seedColor: theme.colorScheme.primary,
       brightness: Brightness.dark,
@@ -204,18 +365,103 @@ class _GlassMenuEntryState<T> extends State<_GlassMenuEntry<T>> {
         borderRadius: BorderRadius.circular(20),
         child: ColoredBox(
           color: Colors.black.withValues(alpha: 0.30),
-          child: Material(
-            type: MaterialType.transparency,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: widget.items,
-              ),
-            ),
-          ),
+          child: items,
         ),
       ),
+    );
+  }
+}
+
+/// A menu button with the same parameters as [PopupMenuButton]: when the
+/// material is soft glass, it opens a HyperOS 4 menu at the button
+/// ([DesktopMenu.show] → HyperMenuRoute); otherwise it uses
+/// [PopupMenuButton] as is.
+class FlutifyPopupMenuButton<T> extends StatelessWidget {
+  const FlutifyPopupMenuButton({
+    super.key,
+    required this.itemBuilder,
+    this.onSelected,
+    this.initialValue,
+    this.tooltip,
+    this.icon,
+    this.child,
+    this.position,
+    this.morph = false,
+  });
+
+  final PopupMenuItemBuilder<T> itemBuilder;
+  final PopupMenuItemSelected<T>? onSelected;
+  final T? initialValue;
+  final String? tooltip;
+  final Widget? icon;
+  final Widget? child;
+  final PopupMenuPosition? position;
+
+  /// The ⋯ more button: at phone widths, an Apple Music style context menu
+  /// ([AppleMoreMenu]) morphs out of the button regardless of the material
+  /// setting; desktop widths are unchanged. Only explicit ⋯ entry points open
+  /// it; other dropdown menus are unaffected.
+  final bool morph;
+
+  @override
+  Widget build(BuildContext context) {
+    if (morph &&
+        child == null &&
+        !ShellBreakpoints.isDesktop(MediaQuery.sizeOf(context).width)) {
+      return AppleMoreMenuSource(
+        child: Builder(
+          builder: (anchor) => IconButton(
+            icon: icon ?? const Icon(Icons.more_horiz_rounded),
+            tooltip: tooltip,
+            onPressed: () async {
+              final value = await AppleMoreMenu.show<T>(
+                anchor,
+                itemBuilder(anchor),
+              );
+              if (value != null) onSelected?.call(value);
+            },
+          ),
+        ),
+      );
+    }
+    if (!context.tokens.hyperMaterial) {
+      return PopupMenuButton<T>(
+        itemBuilder: itemBuilder,
+        onSelected: onSelected,
+        initialValue: initialValue,
+        tooltip: tooltip,
+        icon: icon,
+        position: position,
+        child: child,
+      );
+    }
+    return Builder(
+      builder: (anchor) {
+        Future<void> open() async {
+          final value = await DesktopMenu.show<T>(
+            anchor,
+            DesktopMenu.anchorOf(anchor),
+            itemBuilder(anchor),
+          );
+          if (value != null) onSelected?.call(value);
+        }
+
+        if (child == null) {
+          return IconButton(
+            icon: icon ?? const Icon(Icons.more_vert_rounded),
+            tooltip: tooltip,
+            onPressed: open,
+          );
+        }
+        return Tooltip(
+          message: tooltip ?? '',
+          child: InkWell(
+            borderRadius: context.tokens.radius(12),
+            onTap: open,
+            child: child,
+          ),
+        );
+      },
     );
   }
 }

@@ -1,34 +1,59 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../l10n/l10n.dart';
+import '../../models/album.dart';
 import '../../models/app_preferences.dart';
+import '../../models/artist.dart';
+import '../../models/playback_context.dart';
+import '../../models/playlist.dart';
+import '../../models/share_target.dart';
+import '../../models/shortcut_settings.dart';
+import '../../models/track.dart';
+import '../../providers/appearance_provider.dart';
+import '../../providers/playback_provider.dart';
 import '../../providers/preferences_provider.dart';
 import '../../providers/spotify_provider.dart';
-import '../../services/storage_service.dart';
+import '../../services/deep_link/spotify_link_handler.dart';
+import '../../services/storage/preferences_store.dart';
+import '../../theme/artist_artwork_scheme.dart';
 import '../navigation/app_routes.dart';
 import '../navigation/content_history.dart';
 import '../navigation/tab_navigator.dart';
+import '../shell/desktop/desktop_integration.dart';
 import '../shell/desktop/desktop_shell.dart';
 import '../shell/desktop/desktop_top_bar.dart';
+import '../shell/desktop/desktop_window.dart';
 import '../shell/desktop/mac_menu_bar.dart';
-import '../shell/shell_breakpoints.dart';
+import '../shell/mobile/android_floating_bar.dart';
 import '../shell/mobile/mobile_bottom_bar.dart';
+import '../shell/shell_breakpoints.dart';
+import '../shell/shell_chrome.dart';
 import '../shell/shell_layout_controller.dart';
 import '../widgets/connect/playback_shortcuts.dart';
+import '../widgets/freeze_when_covered.dart';
 import '../widgets/keyboard_shortcuts.dart';
 import '../widgets/playback_error_listener.dart';
+import '../widgets/toast/app_toast.dart';
 import '../widgets/track_hotkeys.dart';
 import 'home/home_screen.dart';
 import 'library/library_screen.dart';
 import 'player/immersive_lyrics_screen.dart';
 import 'search/search_screen.dart';
 import 'settings/settings_screen.dart';
+import 'settings/widgets/shortcuts_dialog.dart';
 
-/// 响应式主框架：持有三个 Tab 的嵌套 Navigator、导航历史、全局搜索词与桌面布局状态，
-/// 按窗口宽度交给桌面三栏框架（[DesktopShell]）或移动端底部导航布局。
+/// Responsive main frame: holds the three tabs' nested Navigators, navigation
+/// history, the global search query, and desktop layout state, and hands off
+/// by window width to the desktop three-column frame ([DesktopShell]) or the
+/// mobile bottom-navigation layout.
 ///
-/// 两种布局共用同一组 Navigator 与根页面，窗口跨越断点时浏览位置不丢失。
+/// Both layouts share the same Navigators and root pages, so the browsing
+/// position survives the window crossing a breakpoint.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -41,25 +66,43 @@ class _MainShellState extends State<MainShell> {
   static const int _search = 1;
   static const int _library = 2;
 
-  /// 初始 Tab 按设置页「启动时打开」决定（initState 中读取）。
+  /// The initial tab is decided by the Settings "Open on startup" option
+  /// (read in initState).
   late int _currentIndex;
 
   final List<GlobalKey<NavigatorState>> _navigatorKeys = List.generate(
     3,
     (_) => GlobalKey<NavigatorState>(),
   );
+
+  /// Keeps the three tabs' whole page group as the same subtree when it moves
+  /// between the two layouts across a breakpoint.
+  ///
+  /// Giving only each tab's Navigator a GlobalKey is not enough: the outer
+  /// back handling (NavigatorPopHandler) gets rebuilt, and the new one does
+  /// not know a detail page is already pushed in the tab, so after rotating a
+  /// tablet the system back button skips the playlist and sends the whole app
+  /// to the background.
+  final GlobalKey _pagesKey = GlobalKey(debugLabel: 'tab-pages');
+
   final List<ContentHistory> _histories = List.generate(
     3,
     (_) => ContentHistory(),
   );
 
-  /// 搜索词在桌面顶栏与搜索页之间共享。
+  /// The search query is shared between the desktop top bar and the search
+  /// page.
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocus = FocusNode(debugLabel: 'desktop-search');
 
   final ShellLayoutController _layout = ShellLayoutController();
 
-  // 各 Tab 根页面只创建一次，切换 Tab 与窗口尺寸变化时不再重新构造
+  /// Scroll position of mobile pages; the Android floating bottom bar shows
+  /// and hides based on it.
+  final FloatingBarFold _barFold = FloatingBarFold();
+
+  // Each tab's root page is created once and not rebuilt on tab switches or
+  // window size changes
   late final List<Widget> _roots = [
     HomeScreen(onOpenSettings: _openSettings),
     SearchScreen(controller: _searchController),
@@ -70,11 +113,11 @@ class _MainShellState extends State<MainShell> {
   void initState() {
     super.initState();
     _currentIndex = _startIndex();
-    AppRoutes.contentNavigator = () =>
-        _navigatorKeys[_currentIndex].currentState;
+    AppRoutes.contentNavigator = _contentNavigator;
     AppRoutes.navigateBack = _navigateBack;
     AppRoutes.navigateForward = _navigateForward;
-    // macOS 菜单栏常驻在 App 根部（见 MacMenuBar），这里只登记依赖主界面的动作
+    // The macOS menu bar lives at the app root (see MacMenuBar); only the
+    // actions that depend on the main UI are registered here
     _menuActions = MacMenuActions(
       onSearch: _searchFocus.requestFocus,
       onBack: _navigateBack,
@@ -86,12 +129,26 @@ class _MainShellState extends State<MainShell> {
       playback: PlaybackShortcuts.actions(context),
     );
     MacMenuBar.actions.value = _menuActions;
+    // spotify: links opened from the system: accept them after the first
+    // frame (once the navigator is ready)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(SpotifyLinkHandler.attach(_onExternalLink));
+    });
   }
 
   late final MacMenuActions _menuActions;
 
-  // 根部鼠标监听与原生菜单不受模态路由的焦点隔离保护。
-  // 弹窗、播放器或全屏歌词覆盖主界面时，保留底下的内容历史。
+  NavigatorState? _contentNavigator() =>
+      _navigatorKeys[_currentIndex].currentState;
+
+  void _onExternalLink(String link) {
+    if (mounted) unawaited(_tryOpenSpotifyLink(link));
+  }
+
+  // Root mouse listeners and native menus are not protected by modal routes'
+  // focus isolation.
+  // While a dialog, the player, or full-screen lyrics covers the main UI,
+  // keep the content history underneath.
   bool get _canNavigateContent =>
       mounted && ModalRoute.of(context)?.isCurrent == true;
 
@@ -105,13 +162,14 @@ class _MainShellState extends State<MainShell> {
     _histories[_currentIndex].forward();
   }
 
-  /// 启动页：主页 / 音乐库 / 上次所在 Tab（未注入 Provider 的测试一律主页）。
+  /// Startup page: home / library / last tab (tests without an injected
+  /// Provider always use home).
   int _startIndex() {
     final prefs = Provider.of<PreferencesProvider?>(
       context,
       listen: false,
     )?.prefs;
-    final storage = Provider.of<StorageService?>(context, listen: false);
+    final storage = Provider.of<PreferencesStore?>(context, listen: false);
     return switch (prefs?.startPage) {
       StartPage.library => _library,
       StartPage.last => (storage?.lastTab ?? _home).clamp(_home, _library),
@@ -119,32 +177,45 @@ class _MainShellState extends State<MainShell> {
     };
   }
 
-  /// 切换 Tab 并记录（供「上次位置」使用）。
+  /// Switches tab and records it (for "last location").
   void _setIndex(int index) {
     setState(() => _currentIndex = index);
-    Provider.of<StorageService?>(context, listen: false)?.setLastTab(index);
+    Provider.of<PreferencesStore?>(context, listen: false)?.setLastTab(index);
   }
 
   @override
   void dispose() {
-    AppRoutes.contentNavigator = null;
-    AppRoutes.navigateBack = null;
-    AppRoutes.navigateForward = null;
-    if (identical(MacMenuBar.actions.value, _menuActions))
+    SpotifyLinkHandler.detach(_onExternalLink);
+    // A new main UI may be built before the old one goes away (e.g. signing
+    // in again), so only clear the entries that still belong to this one
+    if (AppRoutes.contentNavigator == _contentNavigator) {
+      AppRoutes.contentNavigator = null;
+    }
+    if (AppRoutes.navigateBack == _navigateBack) {
+      AppRoutes.navigateBack = null;
+    }
+    if (AppRoutes.navigateForward == _navigateForward) {
+      AppRoutes.navigateForward = null;
+    }
+    if (identical(MacMenuBar.actions.value, _menuActions)) {
       MacMenuBar.actions.value = null;
+    }
     _searchController.dispose();
     _searchFocus.dispose();
     _layout.dispose();
+    _barFold.dispose();
     for (final h in _histories) {
       h.dispose();
     }
     super.dispose();
   }
 
-  /// 打开设置：
-  /// - 桌面布局：推入当前 Tab 的内容区，保留顶栏（后退 / 搜索 / 窗口按钮）、侧栏与播放栏；
-  ///   已在设置页时不重复推入；
-  /// - 移动端布局：根 Navigator 全屏推入（iOS「设置」式，盖住底部导航）。
+  /// Opens Settings:
+  /// - Desktop layout: pushed into the current tab's content area, keeping
+  ///   the top bar (back / search / window buttons), sidebar, and player bar;
+  ///   not pushed again when already on Settings;
+  /// - Mobile layout: pushed full-screen on the root Navigator (iOS
+  ///   "Settings" style, covering the bottom navigation).
   void _openSettings() {
     if (!ShellBreakpoints.isDesktop(MediaQuery.sizeOf(context).width)) {
       Navigator.of(
@@ -169,7 +240,8 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
-  /// 再次点击当前 Tab：回到该 Tab 根页面（Spotify 行为）。
+  /// Tapping the current tab again returns to that tab's root page (Spotify
+  /// behavior).
   void _select(int index) {
     if (index == _currentIndex) {
       _histories[index].popToRoot();
@@ -178,7 +250,8 @@ class _MainShellState extends State<MainShell> {
     _setIndex(index);
   }
 
-  /// 桌面顶栏搜索：聚焦或输入即切到搜索页，并回到搜索根页（显示浏览 / 结果）。
+  /// Desktop top bar search: focusing or typing switches to the search page
+  /// and returns to the search root (showing browse / results).
   void _activateSearch() {
     if (_currentIndex != _search) _setIndex(_search);
     _histories[_search].popToRoot();
@@ -192,40 +265,139 @@ class _MainShellState extends State<MainShell> {
   void _onSearchSubmitted(String query) {
     _searchFocus.unfocus();
     context.read<SpotifyProvider>().commitRecentSearch(query);
+    unawaited(_tryOpenSpotifyLink(query));
   }
 
-  /// 桌面快捷键（与 Spotify 桌面端一致）。输入框聚焦时空格会被 TextField 拦截，不会误触。
-  /// 播放类按键在远程模式下控制正在播放的其他设备（[PlaybackShortcuts]）。
-  /// 主修饰键按平台取（macOS ⌘，其余 Ctrl），见 [PlatformShortcuts]。
-  Map<ShortcutActivator, VoidCallback> _shortcuts() => {
-    ...PlaybackShortcuts.bindings(context),
-    PlatformShortcuts.primary(LogicalKeyboardKey.keyK):
-        _searchFocus.requestFocus,
-    PlatformShortcuts.primary(LogicalKeyboardKey.keyL):
-        _searchFocus.requestFocus,
-    const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): _navigateBack,
-    const SingleActivator(LogicalKeyboardKey.arrowRight, alt: true):
-        _navigateForward,
-    // 浏览器式后退 / 前进：鼠标驱动（如 Logi Options+）常把侧键模拟成 ⌘[ / ⌘]
-    if (PlatformShortcuts.useMeta) ...{
-      const SingleActivator(LogicalKeyboardKey.bracketLeft, meta: true):
-          _navigateBack,
-      const SingleActivator(LogicalKeyboardKey.bracketRight, meta: true):
-          _navigateForward,
-    },
-    const SingleActivator(LogicalKeyboardKey.f11): () =>
-        ImmersiveLyricsScreen.open(context),
-    // Mac 键盘上 F11 默认是「显示桌面」：另给 ⌘⇧F（与 Apple Music 全屏播放器同键，菜单栏「窗口」里有同一项）
-    if (PlatformShortcuts.useMeta)
-      const SingleActivator(
-        LogicalKeyboardKey.keyF,
-        meta: true,
-        shift: true,
-      ): () =>
+  Future<void> _tryOpenSpotifyLink(String raw) async {
+    final link = SpotifyLink.parse(raw);
+    if (link == null || !mounted) return;
+    switch (link.kind) {
+      case ShareKind.track:
+        final spotify = context.read<SpotifyProvider>();
+        final playback = context.read<PlaybackProvider?>();
+        if (playback == null) return;
+        SpotifyTrack? track = spotify.searchTracks
+            .where((t) => t.id == link.id)
+            .firstOrNull;
+        track ??= await spotify.resolveTrackByUri(link.uri);
+        if (!mounted || track == null) return;
+        await playback.playTrack(
+          track,
+          context: PlaybackContext.track(track.name, uri: track.uri),
+        );
+      case ShareKind.album:
+        AppRoutes.openAlbum(context, SpotifyAlbum(id: link.id, name: ''));
+      case ShareKind.playlist:
+        final spotify = context.read<SpotifyProvider>();
+        final existing = spotify.searchPlaylists
+            .where((p) => p.id == link.id)
+            .firstOrNull;
+        AppRoutes.openPlaylist(
+          context,
+          existing ?? SpotifyPlaylist(id: link.id, name: ''),
+        );
+      case ShareKind.artist:
+        final spotify = context.read<SpotifyProvider>();
+        final existing = spotify.searchArtists
+            .where((a) => a.id == link.id)
+            .firstOrNull;
+        AppRoutes.openArtist(
+          context,
+          existing ?? SpotifyArtist(id: link.id, name: ''),
+        );
+    }
+  }
+
+  /// Desktop shortcuts (same as the Spotify desktop app). While an input is
+  /// focused, Space is intercepted by the TextField, so it cannot misfire.
+  /// Playback keys control the other device that is playing in remote mode
+  /// ([PlaybackShortcuts]).
+  /// The primary modifier depends on the platform (⌘ on macOS, Ctrl
+  /// elsewhere), see [PlatformShortcuts].
+  Map<ShortcutActivator, VoidCallback> _shortcuts() {
+    final settings = AppShortcuts.of(context);
+    return {
+      ...PlaybackShortcuts.bindings(context),
+      ?AppShortcuts.activator(settings, AppShortcut.search):
+          _searchFocus.requestFocus,
+      PlatformShortcuts.primary(LogicalKeyboardKey.keyL):
+          _searchFocus.requestFocus,
+      ?AppShortcuts.activator(settings, AppShortcut.back): _navigateBack,
+      ?AppShortcuts.activator(settings, AppShortcut.forward): _navigateForward,
+      // Browser-style back / forward: mouse drivers (e.g. Logi Options+)
+      // often map the side buttons to ⌘[ / ⌘]
+      if (PlatformShortcuts.useMeta) ...{
+        const SingleActivator(LogicalKeyboardKey.bracketLeft, meta: true):
+            _navigateBack,
+        const SingleActivator(LogicalKeyboardKey.bracketRight, meta: true):
+            _navigateForward,
+      },
+      ?AppShortcuts.activator(settings, AppShortcut.immersive): () =>
           ImmersiveLyricsScreen.open(context),
-  };
+      // On Mac keyboards F11 defaults to "Show Desktop": also bind ⌘⇧F (the
+      // same key as Apple Music's full-screen player; the same item is in
+      // the menu bar's "Window" menu)
+      if (PlatformShortcuts.useMeta)
+        const SingleActivator(
+          LogicalKeyboardKey.keyF,
+          meta: true,
+          shift: true,
+        ): () =>
+            ImmersiveLyricsScreen.open(context),
+    };
+  }
+
+  ShortcutSettings? _appliedShortcuts;
+  (bool, Locale)? _appliedTray;
+
+  /// Global shortcuts and tray: re-registered after settings or language
+  /// changes (a no-op in tests and on mobile).
+  void _syncDesktopIntegration(AppPreferences? prefs) {
+    if (prefs == null || !DesktopWindow.enabled) return;
+    final tray = (prefs.closeToTray, Localizations.localeOf(context));
+    if (prefs.shortcuts == _appliedShortcuts && tray == _appliedTray) return;
+    _appliedShortcuts = prefs.shortcuts;
+    _appliedTray = tray;
+    final playback = PlaybackShortcuts.actions(context);
+    void playPause() => PlaybackShortcuts.togglePlayPause(context);
+    unawaited(
+      GlobalHotkeys.apply(prefs.shortcuts, {
+        AppShortcut.playPause: playPause,
+        AppShortcut.next: playback.next,
+        AppShortcut.previous: playback.previous,
+        AppShortcut.volumeUp: playback.volumeUp,
+        AppShortcut.volumeDown: playback.volumeDown,
+      }).then((failed) {
+        if (failed.isEmpty || !mounted) return;
+        final l10n = context.l10n;
+        AppToast.show(
+          context,
+          l10n.shortcutGlobalFailed(
+            failed.map((a) => ShortcutsDialog.labelOf(l10n, a)).join('、'),
+          ),
+          tone: ToastTone.warning,
+        );
+      }),
+    );
+    final l10n = context.l10n;
+    unawaited(
+      DesktopTray.instance.apply(
+        enabled: prefs.closeToTray,
+        items: [
+          ('show', l10n.trayShow, DesktopWindow.showWindow),
+          ('sep1', null, () {}),
+          ('playPause', l10n.shortcutPlayPause, playPause),
+          ('next', l10n.shortcutNext, playback.next),
+          ('previous', l10n.shortcutPrevious, playback.previous),
+          ('sep2', null, () {}),
+          ('quit', l10n.trayQuit, DesktopWindow.quit),
+        ],
+      ),
+    );
+  }
 
   Widget _pages() => IndexedStack(
+    key: _pagesKey,
     index: _currentIndex,
     children: [
       for (var i = 0; i < _roots.length; i++)
@@ -243,16 +415,26 @@ class _MainShellState extends State<MainShell> {
       PlaybackErrorListener(child: _buildLayout(context));
 
   Widget _buildLayout(BuildContext context) {
-    // sizeOf 只在尺寸变化时触发重建（MediaQuery.of 会随键盘动画每帧重建）
+    // Rebuild right after rebinding keys: the binding table is generated in
+    // build
+    final prefs = context.select<PreferencesProvider?, AppPreferences?>(
+      (p) => p?.prefs,
+    );
+    _syncDesktopIntegration(prefs);
+    // sizeOf only triggers a rebuild on size changes (MediaQuery.of rebuilds
+    // every frame during the keyboard animation)
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = ShellBreakpoints.isDesktop(width);
 
     if (isDesktop) {
-      // 先同步右栏形态，播放栏与三栏框架在同一帧里读到一致的可见状态
+      // Sync the right panel's form first, so the player bar and the
+      // three-column frame read a consistent visibility state in the same
+      // frame
       _layout.docked = width >= ShellBreakpoints.threeColumn;
       return ChangeNotifierProvider<ShellLayoutController>.value(
         value: _layout,
-        // 曲目快捷键在更外层：全局快捷键（Ctrl/⌘+S 等）先匹配，字母键再交给悬停的曲目行
+        // Track shortcuts sit further out: global shortcuts (Ctrl/⌘+S, etc.)
+        // match first, then letter keys go to the hovered track row
         child: TrackHotkeys(
           child: CallbackShortcuts(
             bindings: _shortcuts(),
@@ -265,7 +447,7 @@ class _MainShellState extends State<MainShell> {
                 // Wide layouts also run on Android tablets and foldables.
                 child: SafeArea(
                   child: DesktopShell(
-                    pages: _pages(),
+                    pages: DesktopContentScope(child: _pages()),
                     topBar: DesktopTopBar(
                       history: _histories[_currentIndex],
                       homeSelected: _currentIndex == _home,
@@ -286,14 +468,100 @@ class _MainShellState extends State<MainShell> {
       );
     }
 
-    // 移动端：内容铺到底部导航之下（毛玻璃透出内容），导航与迷你播放器高度经 MediaQuery 传给页面
-    return Scaffold(
-      extendBody: true,
-      body: _pages(),
-      bottomNavigationBar: MobileBottomBar(
-        selectedIndex: _currentIndex,
-        onSelected: _select,
-      ),
+    // Mobile: content extends under the bottom navigation (shown through the
+    // frosted glass); the navigation and mini player heights are passed to
+    // pages via MediaQuery.
+    // The player screen is presented full-screen (like Apple Music's
+    // wantsFullScreen: the page underneath stays still at 1:1 and is only
+    // dimmed by the route scrim; no half-sheet 0.93 scaling or tree
+    // restructuring, which would remount TabNavigator the moment it opens and
+    // make the whole window jitter).
+    // When the top of the current tab is a full-screen immersive page (the
+    // discovery feed), the whole chrome is hidden, see ShellChrome.
+    final pages = NotificationListener<ScrollNotification>(
+      onNotification: _barFold.handle,
+      child: _pages(),
+    );
+    return ListenableBuilder(
+      listenable: ShellChrome.instance,
+      builder: (context, _) {
+        final hidden = ShellChrome.instance.hiddenFor(
+          _navigatorKeys[_currentIndex].currentState,
+        );
+        return Scaffold(
+          extendBody: true,
+          // Android: while the player screen, a menu, a share sheet, or
+          // another overlay covers the page, the page is frozen into an
+          // image, so the overlay's background blur does not repaint the
+          // whole page every frame.
+          // The bottom navigation and mini player bar are not inside it and
+          // paint as usual
+          body: FreezeWhenCovered(
+            enabled: defaultTargetPlatform == TargetPlatform.android,
+            child: pages,
+          ),
+          bottomNavigationBar: hidden
+              ? null
+              : _BackdropTheme(
+                  backdrop: ShellChrome.instance.backdropFor(
+                    _navigatorKeys[_currentIndex].currentState,
+                  ),
+                  child: MobileBottomBar(
+                    selectedIndex: _currentIndex,
+                    onSelected: _select,
+                    fold: _barFold,
+                  ),
+                ),
+        );
+      },
+    );
+  }
+}
+
+/// When the current page has its own background color (artist page, album
+/// page), the bottom navigation and mini player bar pick a dark or light
+/// theme from that color and switch their surface color to the page
+/// background; modeled on Apple Music's FloatingElementColorScheme
+/// (luminance < 0.43 counts as dark, 250ms transition, the app theme is
+/// restored after leaving the page).
+class _BackdropTheme extends StatelessWidget {
+  final Color? backdrop;
+  final Widget child;
+
+  const _BackdropTheme({required this.backdrop, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final base = Theme.of(context);
+    final appearance = context.watch<AppearanceProvider?>();
+    // Only tween the background color: lerping whole ThemeData objects
+    // asserts when text styles disagree on inherit
+    return TweenAnimationBuilder<Color?>(
+      tween: ColorTween(end: backdrop ?? base.scaffoldBackgroundColor),
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.decelerate,
+      child: child,
+      builder: (context, color, child) {
+        if (color == null ||
+            (backdrop == null && color == base.scaffoldBackgroundColor)) {
+          return child!;
+        }
+        final brightness =
+            ArtistArtworkScheme.appleLuminance(color) <
+                ArtistArtworkScheme.darkLuminanceThreshold
+            ? Brightness.dark
+            : Brightness.light;
+        final themed = brightness == base.brightness
+            ? base
+            : appearance?.theme(brightness) ?? base;
+        return Theme(
+          data: themed.copyWith(
+            scaffoldBackgroundColor: color,
+            colorScheme: themed.colorScheme.copyWith(surface: color),
+          ),
+          child: child!,
+        );
+      },
     );
   }
 }

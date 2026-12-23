@@ -2,128 +2,249 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
-import '../services/network/proxy_mode.dart';
 import 'lyrics_source.dart';
 import 'playback_state.dart' show SpotifyRepeatMode;
-import '../services/network/spotify_gateway.dart';
+import 'proxy_mode.dart';
+import 'shortcut_settings.dart';
+import 'spotify_gateway.dart';
 
-/// 网络代理：跟随系统 / 不使用（直连）/ 手动指定 HTTP 代理。
-/// ProxyMode 已移至 services/network/proxy_mode.dart（纯 Dart，供命令行探针复用），这里再导出保持兼容。
-export '../services/network/proxy_mode.dart' show ProxyMode;
+/// Network proxy: follow system / none (direct) / manual HTTP proxy (defined
+/// in `proxy_mode.dart`).
 export 'lyrics_source.dart';
 
-/// 界面语言：跟随系统 / 固定中文 / 固定英文。
+/// UI language: follow system / always Chinese / always English.
 enum AppLanguage { system, zh, zhHant, en, ja }
 
-/// 启动时打开的页面；[last] 为上次关闭时所在的 Tab。
+/// Page opened at startup; [last] is the tab that was open when the app was
+/// last closed.
 enum StartPage { home, library, last }
 
-/// 歌词行的对齐方式。
+/// Alignment of lyric lines.
 enum LyricsAlign { left, center }
 
-/// 任务栏歌词的文字颜色：自动（按任务栏背景明暗取黑 / 白）、白、黑、跟随强调色、自定义。
+/// Text color of taskbar lyrics: auto (black / white based on how light the
+/// taskbar background is), white, black, follow accent, custom.
 enum TaskbarLyricsColor { auto, white, black, accent, custom }
 
-/// 非外观类的界面偏好（外观见 `AppearanceSettings`，播放类偏好由 PlaybackProvider 持有）。
+/// Replaces the system media info with the current lyric line while a
+/// Bluetooth audio device is connected (lyrics on the car head unit screen).
+/// - [off]: no replacement;
+/// - [car]: replace only for devices recognized as car (car audio / hands-free)
+///   and devices the user added manually;
+/// - [all]: replace for every Bluetooth audio device.
+enum BluetoothLyricsMode { off, car, all }
+
+/// Sort order of the library list (shared by the phone "Library" page and the
+/// desktop sidebar).
+enum LibrarySort { recent, alphabetical }
+
+/// Non-appearance UI preferences (appearance lives in `AppearanceSettings`;
+/// playback preferences are held by PlaybackProvider).
 ///
-/// 不可变；整体序列化为一段 JSON 存在 `app_prefs` 键下。
-/// 解析规则：缺失 / 类型不对 / 越界的字段一律回退到默认值并夹到合法范围，
-/// 旧版本或手改坏的数据不会导致启动失败。
+/// Immutable; serialized as a single JSON blob under the `app_prefs` key.
+/// Parsing rules: any missing / mistyped / out-of-range field falls back to
+/// its default and is clamped into the valid range, so data from older
+/// versions or hand-edited broken data never makes startup fail.
 @immutable
 class AppPreferences {
   final AppLanguage language;
 
-  /// 歌词字号倍率（乘在各歌词视图自身的基准字号上）。
+  /// Lyrics font size multiplier (applied to each lyrics view's own base
+  /// size).
   final double lyricsScale;
   final LyricsAlign lyricsAlign;
 
-  /// 当前歌词行顶端在可见歌词区域中的纵向比例，避开顶部 / 底部控件。
+  /// Vertical position of the current lyric line's top within the visible
+  /// lyrics area, as a fraction, keeping clear of top / bottom controls.
   final double lyricsFocusPosition;
 
   final StartPage startPage;
 
-  /// 启动时的循环方式（无循环 / 列表循环 / 单曲循环）；覆盖上次会话里记下的循环状态。
+  /// Repeat mode at startup (off / repeat all / repeat one); overrides the
+  /// repeat state saved from the last session.
   final SpotifyRepeatMode defaultRepeatMode;
 
-  /// 桌面端：记住窗口大小与位置（含最大化状态）。
+  /// Desktop: remember window size and position (including maximized state).
   final bool rememberWindow;
 
-  /// 是否接入 Spotify Connect（关闭后不再显示 / 遥控其他设备）。
+  /// Whether Spotify Connect is enabled (when off, other devices are no longer
+  /// shown / controlled).
   final bool connectEnabled;
 
-  /// 启动后即使未播放，也把本机当前曲目（暂停）同步给 Connect，让其他设备看到 Flutify 的状态。
+  /// Sync this device's current track (paused) to Connect after startup even
+  /// when nothing is playing, so other devices can see Flutify's state.
   final bool connectReportOnLaunch;
 
-  /// 本机在其他设备「设备列表」里显示的名字；空表示默认「Web Player」。
+  /// Name this device shows in other devices' device lists; empty means the
+  /// default "Web Player".
   final String connectDeviceName;
 
-  /// 远程播放时歌词的提前量（毫秒）：正数让歌词更早切行，负数推迟。只影响歌词，不影响进度条。
+  /// Lyrics offset during remote playback (ms): positive switches lines
+  /// earlier, negative later. Only affects lyrics, not the progress bar.
   final int remoteLyricsLeadMs;
 
-  /// 桌面曲目表格用紧凑视图（无封面、艺人单独一列、行更矮），在歌单页的「查看方式」里切换。
+  /// Compact view for desktop track tables (no covers, artist in its own
+  /// column, shorter rows), toggled under "View as" on the playlist page.
   final bool compactTrackList;
 
-  /// 网络代理方式；[proxyHost] / [proxyPort] 只在 [ProxyMode.manual] 下使用（端口 0 表示未填写）。
+  /// Sort order of the library list (shared by the phone library page and the
+  /// desktop sidebar; once chosen it sticks).
+  final LibrarySort librarySort;
+
+  /// Track sort chosen on each playlist page: playlist id -> the result of
+  /// `TrackSort.encode()`; no entry means custom order.
+  final Map<String, String> playlistTrackSorts;
+
+  /// Network proxy mode; [proxyHost] / [proxyPort] are only used with
+  /// [ProxyMode.manual] (port 0 means not filled in).
   final ProxyMode proxyMode;
   final String proxyHost;
   final int proxyPort;
   final SpotifyGateway gateway;
 
-  /// 手动代理的认证用户名（空表示代理不需要认证）；密码是敏感信息，单独存在
-  /// StorageService 的 `sp_proxy_password` 键下，不进这份 JSON。
+  /// Username for manual proxy authentication (empty means the proxy needs no
+  /// auth); the password is sensitive and is stored separately under
+  /// StorageService's `sp_proxy_password` key, not in this JSON.
   final String proxyUsername;
 
-  /// 登录 / 播放前的网络出口地区检测（检测到中国大陆就停下列表）。
-  /// 默认开启；关闭后不再发起任何检测，也不拦截登录和播放。
+  /// Network egress region check before login / playback (stops the list if
+  /// mainland China is detected).
+  /// On by default; when off, no check is made and login and playback are not
+  /// blocked.
   final bool regionCheckEnabled;
 
-  /// 网络环境变动时自动复查出口地区（仅在 [regionCheckEnabled] 开启时有意义）。
+  /// Re-check the egress region automatically when the network changes (only
+  /// meaningful when [regionCheckEnabled] is on).
   final bool regionCheckOnNetworkChange;
 
-  /// 是否开启歌单备份功能（独立 WebView 多账号备份 + 本机账号自动备份落盘）。
+  /// Whether playlist backup is enabled (multi-account backup in a separate
+  /// WebView + automatic on-disk backup of the local account).
   final bool backupEnabled;
 
-  /// 开启歌单备份时，是否自动备份本机当前已登录的账号（且本机收藏改动立即落盘）。
+  /// With playlist backup on, whether to automatically back up the account
+  /// currently signed in on this device (and write local library changes to
+  /// disk immediately).
   final bool backupAutoCurrentAccount;
 
-  /// 多账号后台轮询备份间隔（分钟），最短 [minBackupIntervalMinutes]（20 分钟）防限流。
+  /// Background polling backup interval for multiple accounts (minutes), at
+  /// least [minBackupIntervalMinutes] (20 minutes) to avoid rate limits.
   final int backupIntervalMinutes;
 
-  /// Spotify 没有逐行同步歌词（只有纯文本或完全没有）时，从 LRCLIB 补全。
+  /// Fill in from LRCLIB when Spotify has no line-synced lyrics (only plain
+  /// text or none at all).
   final bool lyricsFallback;
 
-  /// 歌词来源优先级，始终包含 [LyricsSource.values] 里的每一项各一次。
+  /// Lyrics source priority; always contains each item of
+  /// [LyricsSource.values] exactly once.
   final List<LyricsSource> lyricsSourceOrder;
+
+  /// Format version of the saved [lyricsSourceOrder]; older settings get AMLL
+  /// moved back after Spotify when read.
+  static const int lyricsSourceOrderVersion = 2;
   final bool canvasEnabled;
+
+  /// Prefer Apple Music animated video on artist pages, otherwise keep the
+  /// Spotify image (sends the artist name to Apple).
+  final bool appleMusicArtistMedia;
+
+  /// Swipe right on a playlist / album track row on phones to "Play next"
+  /// (settings "Swipe gestures", off by default).
+  final bool swipeToPlayNext;
+
+  /// Swipe left on a playlist / album track row on phones to add to / remove
+  /// from the library (synced to the Spotify account's Liked Songs).
+  final bool swipeToLibrary;
+
+  /// Keep the screen on while the lyrics view is open (settings
+  /// "Lyrics", off by default; OLED screens risk burn-in).
+  final bool lyricsKeepScreenOn;
+
+  /// The lyrics background follows the beat of the playing track (settings
+  /// "Lyrics", on by default); paused it keeps the plain flow.
+  final bool lyricsRhythmBackground;
   final List<String> lyricsExcludedLanguages;
   final bool lyricsExcludeInterfaceLanguage;
   final bool lyricsAutoTranslate;
 
-  /// 双语歌词：在原文下方显示翻译（LRCLIB 对照版拆出的译文，或网易云社区翻译）。
-  /// 默认关闭；开启后预取网易云译文。主动翻译 / 自动翻译仍可独立查询，会发送曲名与歌手。
+  /// Bilingual lyrics: show the translation below the original (translation
+  /// split from an LRCLIB bilingual version, or NetEase Cloud community
+  /// translations).
+  /// Off by default; when on, NetEase translations are prefetched. Manual /
+  /// automatic translation can still be queried independently and sends the
+  /// track title and artist.
   final bool lyricsBilingual;
 
-  /// Windows：把当前歌词嵌入任务栏（天气小组件右侧）。
-  final bool taskbarLyrics;
+  /// Master switch for Apple Music line-by-line / word-synced rich lyrics
+  /// (off by default, turn on as needed); classic lyrics are used when off.
+  final bool richLyricsEnabled;
 
-  /// Android: show the current lyric line in a draggable overlay above other apps.
-  final bool floatingLyrics;
-  final bool floatingLyricsClickThrough;
-  final bool floatingLyricsTransparent;
-  final TaskbarLyricsColor floatingLyricsColor;
-  final int floatingLyricsCustomColor;
-  final int floatingLyricsFontScale;
+  /// Word-by-word karaoke sweep and rich-sync effects (only when
+  /// [richLyricsEnabled] is on).
+  final bool lyricsKaraoke;
+
+  /// Prefer word-synced rich lyrics (only when [richLyricsEnabled] is on):
+  /// if the first hit is only line-synced, keep querying the AMLL / QQ /
+  /// NetEase / LRCLIB word-synced sources.
+  final bool lyricsPreferRich;
+
+  /// Show lyric pronunciation / romanization automatically (only when
+  /// [richLyricsEnabled] is on).
+  final bool lyricsAutoPronunciation;
+
+  /// Custom mirror URL for the AMLL TTML lyrics database (only when
+  /// [richLyricsEnabled] is on). An empty string uses the default third-party
+  /// mirror `amll-ttml-db.stevexmh.net` (easier to reach from China), falling
+  /// back to the original GitHub repo on network failure; see
+  /// `AmllTtmlLyricsSource.defaultBaseUrl`.
+  final String amllMirrorUrl;
+
+  /// Idle retention in days for the smart lyrics cache (30 days by default;
+  /// 0 means never expire).
+  /// Tracks not played for longer than that have their parsed cache and
+  /// external source cache cleaned up automatically.
+  final int lyricsCacheTtlDays;
+
+  /// Windows: embed the current lyrics in the taskbar (to the right of the
+  /// weather widget).
+  final bool taskbarLyrics;
   final TaskbarLyricsColor taskbarLyricsColor;
 
-  /// [TaskbarLyricsColor.custom] 时的颜色（ARGB）。
+  /// Color (ARGB) used with [TaskbarLyricsColor.custom].
   final int taskbarLyricsCustomColor;
 
-  /// 任务栏歌词文字整体不透明度（百分比，[minTaskbarLyricsOpacity] ~ 100）。
+  /// Overall opacity of the taskbar lyrics text (percent,
+  /// [minTaskbarLyricsOpacity] ~ 100).
   final int taskbarLyricsOpacity;
 
-  /// 任务栏歌词字号（百分比，[minTaskbarLyricsFontScale] ~ [maxTaskbarLyricsFontScale]）；
-  /// 放不下时原生层仍会自动缩小或折行。
+  /// Taskbar lyrics font size (percent, [minTaskbarLyricsFontScale] ~
+  /// [maxTaskbarLyricsFontScale]); when it doesn't fit, the native layer
+  /// still shrinks or wraps it automatically.
   final int taskbarLyricsFontScale;
+
+  /// Bluetooth lyrics (Android): see [BluetoothLyricsMode].
+  final BluetoothLyricsMode bluetoothLyrics;
+
+  /// Include the translation in Bluetooth lyrics ("original / translation").
+  final bool bluetoothLyricsTranslation;
+
+  /// Devices manually added for Bluetooth lyrics (Bluetooth MAC addresses);
+  /// with [BluetoothLyricsMode.car] they apply together with automatically
+  /// recognized car devices.
+  final List<String> bluetoothLyricsDevices;
+
+  /// Meizu Flyme status bar lyrics (Android, Flyme only).
+  final bool flymeStatusBarLyrics;
+
+  /// Local audio output device id; an empty string follows the system
+  /// default device.
+  final String audioOutputDevice;
+
+  /// Custom keyboard shortcuts and global shortcuts.
+  final ShortcutSettings shortcuts;
+
+  /// Windows: minimize to the system tray when the window is closed, and keep
+  /// the music playing.
+  final bool closeToTray;
 
   const AppPreferences({
     this.language = AppLanguage.zh,
@@ -138,6 +259,8 @@ class AppPreferences {
     this.connectDeviceName = '',
     this.remoteLyricsLeadMs = 0,
     this.compactTrackList = false,
+    this.librarySort = LibrarySort.recent,
+    this.playlistTrackSorts = const {},
     this.proxyMode = ProxyMode.system,
     this.proxyHost = '',
     this.proxyPort = 0,
@@ -151,21 +274,33 @@ class AppPreferences {
     this.lyricsFallback = true,
     this.lyricsSourceOrder = LyricsSource.defaultOrder,
     this.canvasEnabled = true,
+    this.appleMusicArtistMedia = true,
+    this.swipeToPlayNext = false,
+    this.swipeToLibrary = false,
+    this.lyricsKeepScreenOn = false,
+    this.lyricsRhythmBackground = true,
     this.lyricsExcludedLanguages = const [],
     this.lyricsExcludeInterfaceLanguage = true,
     this.lyricsAutoTranslate = true,
     this.lyricsBilingual = false,
+    this.richLyricsEnabled = false,
+    this.lyricsKaraoke = true,
+    this.lyricsPreferRich = true,
+    this.lyricsAutoPronunciation = false,
+    this.amllMirrorUrl = '',
+    this.lyricsCacheTtlDays = defaultLyricsCacheTtlDays,
     this.taskbarLyrics = false,
-    this.floatingLyrics = false,
-    this.floatingLyricsClickThrough = false,
-    this.floatingLyricsTransparent = false,
-    this.floatingLyricsColor = TaskbarLyricsColor.auto,
-    this.floatingLyricsCustomColor = defaultTaskbarLyricsCustomColor,
-    this.floatingLyricsFontScale = 100,
     this.taskbarLyricsColor = TaskbarLyricsColor.auto,
     this.taskbarLyricsCustomColor = defaultTaskbarLyricsCustomColor,
     this.taskbarLyricsOpacity = 100,
     this.taskbarLyricsFontScale = 100,
+    this.bluetoothLyrics = BluetoothLyricsMode.off,
+    this.bluetoothLyricsTranslation = false,
+    this.bluetoothLyricsDevices = const [],
+    this.flymeStatusBarLyrics = false,
+    this.audioOutputDevice = '',
+    this.shortcuts = const ShortcutSettings(),
+    this.closeToTray = false,
   });
 
   static const AppPreferences defaults = AppPreferences();
@@ -179,12 +314,13 @@ class AppPreferences {
   static const int defaultTaskbarLyricsCustomColor = 0xFF1ED760;
   static const int minTaskbarLyricsFontScale = 80;
   static const int maxTaskbarLyricsFontScale = 130;
-  static const int minFloatingLyricsFontScale = 80;
-  static const int maxFloatingLyricsFontScale = 150;
   static const int minBackupIntervalMinutes = 20;
   static const int maxBackupIntervalMinutes = 1440;
   static const int defaultBackupIntervalMinutes = 60;
   static const List<int> backupIntervalOptions = [20, 60, 120, 720, 1440];
+  static const int defaultLyricsCacheTtlDays = 30;
+  static const int maxLyricsCacheTtlDays = 365;
+  static const List<int> lyricsCacheTtlOptions = [7, 14, 30, 90, 0];
 
   AppPreferences copyWith({
     AppLanguage? language,
@@ -199,6 +335,8 @@ class AppPreferences {
     String? connectDeviceName,
     int? remoteLyricsLeadMs,
     bool? compactTrackList,
+    LibrarySort? librarySort,
+    Map<String, String>? playlistTrackSorts,
     ProxyMode? proxyMode,
     String? proxyHost,
     int? proxyPort,
@@ -212,21 +350,33 @@ class AppPreferences {
     bool? lyricsFallback,
     List<LyricsSource>? lyricsSourceOrder,
     bool? canvasEnabled,
+    bool? appleMusicArtistMedia,
+    bool? swipeToPlayNext,
+    bool? swipeToLibrary,
+    bool? lyricsKeepScreenOn,
+    bool? lyricsRhythmBackground,
     List<String>? lyricsExcludedLanguages,
     bool? lyricsExcludeInterfaceLanguage,
     bool? lyricsAutoTranslate,
     bool? lyricsBilingual,
+    bool? richLyricsEnabled,
+    bool? lyricsKaraoke,
+    bool? lyricsPreferRich,
+    bool? lyricsAutoPronunciation,
+    String? amllMirrorUrl,
+    int? lyricsCacheTtlDays,
     bool? taskbarLyrics,
-    bool? floatingLyrics,
-    bool? floatingLyricsClickThrough,
-    bool? floatingLyricsTransparent,
-    TaskbarLyricsColor? floatingLyricsColor,
-    int? floatingLyricsCustomColor,
-    int? floatingLyricsFontScale,
     TaskbarLyricsColor? taskbarLyricsColor,
     int? taskbarLyricsCustomColor,
     int? taskbarLyricsOpacity,
     int? taskbarLyricsFontScale,
+    BluetoothLyricsMode? bluetoothLyrics,
+    bool? bluetoothLyricsTranslation,
+    List<String>? bluetoothLyricsDevices,
+    bool? flymeStatusBarLyrics,
+    String? audioOutputDevice,
+    ShortcutSettings? shortcuts,
+    bool? closeToTray,
   }) {
     return AppPreferences(
       language: language ?? this.language,
@@ -242,6 +392,10 @@ class AppPreferences {
       connectDeviceName: connectDeviceName ?? this.connectDeviceName,
       remoteLyricsLeadMs: remoteLyricsLeadMs ?? this.remoteLyricsLeadMs,
       compactTrackList: compactTrackList ?? this.compactTrackList,
+      librarySort: librarySort ?? this.librarySort,
+      playlistTrackSorts: playlistTrackSorts == null
+          ? this.playlistTrackSorts
+          : Map.unmodifiable(playlistTrackSorts),
       proxyMode: proxyMode ?? this.proxyMode,
       proxyHost: proxyHost ?? this.proxyHost,
       proxyPort: proxyPort ?? this.proxyPort,
@@ -266,33 +420,48 @@ class AppPreferences {
               lyricsSourceOrder.map((s) => s.name).toList(),
             ),
       canvasEnabled: canvasEnabled ?? this.canvasEnabled,
+      appleMusicArtistMedia:
+          appleMusicArtistMedia ?? this.appleMusicArtistMedia,
+      swipeToPlayNext: swipeToPlayNext ?? this.swipeToPlayNext,
+      swipeToLibrary: swipeToLibrary ?? this.swipeToLibrary,
+      lyricsKeepScreenOn: lyricsKeepScreenOn ?? this.lyricsKeepScreenOn,
+      lyricsRhythmBackground:
+          lyricsRhythmBackground ?? this.lyricsRhythmBackground,
       lyricsExcludedLanguages:
           lyricsExcludedLanguages ?? this.lyricsExcludedLanguages,
       lyricsExcludeInterfaceLanguage:
           lyricsExcludeInterfaceLanguage ?? this.lyricsExcludeInterfaceLanguage,
       lyricsAutoTranslate: lyricsAutoTranslate ?? this.lyricsAutoTranslate,
       lyricsBilingual: lyricsBilingual ?? this.lyricsBilingual,
+      richLyricsEnabled: richLyricsEnabled ?? this.richLyricsEnabled,
+      lyricsKaraoke: lyricsKaraoke ?? this.lyricsKaraoke,
+      lyricsPreferRich: lyricsPreferRich ?? this.lyricsPreferRich,
+      lyricsAutoPronunciation:
+          lyricsAutoPronunciation ?? this.lyricsAutoPronunciation,
+      amllMirrorUrl: amllMirrorUrl != null
+          ? amllMirrorUrl.trim()
+          : this.amllMirrorUrl,
+      lyricsCacheTtlDays: lyricsCacheTtlDays != null
+          ? (lyricsCacheTtlDays <= 0
+                ? 0
+                : lyricsCacheTtlDays.clamp(1, maxLyricsCacheTtlDays))
+          : this.lyricsCacheTtlDays,
       taskbarLyrics: taskbarLyrics ?? this.taskbarLyrics,
-      floatingLyrics: floatingLyrics ?? this.floatingLyrics,
-      floatingLyricsClickThrough:
-          floatingLyricsClickThrough ?? this.floatingLyricsClickThrough,
-      floatingLyricsTransparent:
-          floatingLyricsTransparent ?? this.floatingLyricsTransparent,
-      floatingLyricsColor: floatingLyricsColor ?? this.floatingLyricsColor,
-      floatingLyricsCustomColor:
-          floatingLyricsCustomColor ?? this.floatingLyricsCustomColor,
-      floatingLyricsFontScale: floatingLyricsFontScale != null
-          ? floatingLyricsFontScale.clamp(
-              minFloatingLyricsFontScale,
-              maxFloatingLyricsFontScale,
-            )
-          : this.floatingLyricsFontScale,
       taskbarLyricsColor: taskbarLyricsColor ?? this.taskbarLyricsColor,
       taskbarLyricsCustomColor:
           taskbarLyricsCustomColor ?? this.taskbarLyricsCustomColor,
       taskbarLyricsOpacity: taskbarLyricsOpacity ?? this.taskbarLyricsOpacity,
       taskbarLyricsFontScale:
           taskbarLyricsFontScale ?? this.taskbarLyricsFontScale,
+      bluetoothLyrics: bluetoothLyrics ?? this.bluetoothLyrics,
+      bluetoothLyricsTranslation:
+          bluetoothLyricsTranslation ?? this.bluetoothLyricsTranslation,
+      bluetoothLyricsDevices:
+          bluetoothLyricsDevices ?? this.bluetoothLyricsDevices,
+      flymeStatusBarLyrics: flymeStatusBarLyrics ?? this.flymeStatusBarLyrics,
+      audioOutputDevice: audioOutputDevice ?? this.audioOutputDevice,
+      shortcuts: shortcuts ?? this.shortcuts,
+      closeToTray: closeToTray ?? this.closeToTray,
     );
   }
 
@@ -309,6 +478,8 @@ class AppPreferences {
     'connectDeviceName': connectDeviceName,
     'remoteLyricsLeadMs': remoteLyricsLeadMs,
     'compactTrackList': compactTrackList,
+    'librarySort': librarySort.name,
+    'playlistTrackSorts': playlistTrackSorts,
     'proxyMode': proxyMode.name,
     'proxyHost': proxyHost,
     'proxyPort': proxyPort,
@@ -321,22 +492,35 @@ class AppPreferences {
     'backupIntervalMinutes': backupIntervalMinutes,
     'lyricsFallback': lyricsFallback,
     'lyricsSourceOrder': [for (final s in lyricsSourceOrder) s.name],
+    'lyricsSourceOrderVersion': lyricsSourceOrderVersion,
     'canvasEnabled': canvasEnabled,
+    'appleMusicArtistMedia': appleMusicArtistMedia,
+    'swipeToPlayNext': swipeToPlayNext,
+    'swipeToLibrary': swipeToLibrary,
+    'lyricsKeepScreenOn': lyricsKeepScreenOn,
+    'lyricsRhythmBackground': lyricsRhythmBackground,
     'lyricsExcludedLanguages': lyricsExcludedLanguages,
     'lyricsExcludeInterfaceLanguage': lyricsExcludeInterfaceLanguage,
     'lyricsAutoTranslate': lyricsAutoTranslate,
     'lyricsBilingual': lyricsBilingual,
+    'richLyricsEnabled': richLyricsEnabled,
+    'lyricsKaraoke': lyricsKaraoke,
+    'lyricsPreferRich': lyricsPreferRich,
+    'lyricsAutoPronunciation': lyricsAutoPronunciation,
+    'amllMirrorUrl': amllMirrorUrl,
+    'lyricsCacheTtlDays': lyricsCacheTtlDays,
     'taskbarLyrics': taskbarLyrics,
-    'floatingLyrics': floatingLyrics,
-    'floatingLyricsClickThrough': floatingLyricsClickThrough,
-    'floatingLyricsTransparent': floatingLyricsTransparent,
-    'floatingLyricsColor': floatingLyricsColor.name,
-    'floatingLyricsCustomColor': floatingLyricsCustomColor,
-    'floatingLyricsFontScale': floatingLyricsFontScale,
     'taskbarLyricsColor': taskbarLyricsColor.name,
     'taskbarLyricsCustomColor': taskbarLyricsCustomColor,
     'taskbarLyricsOpacity': taskbarLyricsOpacity,
     'taskbarLyricsFontScale': taskbarLyricsFontScale,
+    'bluetoothLyrics': bluetoothLyrics.name,
+    'bluetoothLyricsTranslation': bluetoothLyricsTranslation,
+    'bluetoothLyricsDevices': bluetoothLyricsDevices,
+    'flymeStatusBarLyrics': flymeStatusBarLyrics,
+    'audioOutputDevice': audioOutputDevice,
+    'shortcuts': shortcuts.toJson(),
+    'closeToTray': closeToTray,
   };
 
   factory AppPreferences.fromJson(Map<String, dynamic> json) {
@@ -350,11 +534,11 @@ class AppPreferences {
     final lead = json['remoteLyricsLeadMs'];
     final port = json['proxyPort'];
     final customColor = json['taskbarLyricsCustomColor'];
-    final overlayCustomColor = json['floatingLyricsCustomColor'];
-    final overlayFontScale = json['floatingLyricsFontScale'];
     final opacity = json['taskbarLyricsOpacity'];
     final fontScale = json['taskbarLyricsFontScale'];
     final backupInterval = json['backupIntervalMinutes'];
+    final lyricsCacheTtl = json['lyricsCacheTtlDays'];
+    final trackSorts = json['playlistTrackSorts'];
     return AppPreferences(
       language: pick(AppLanguage.values, json['language'], d.language),
       lyricsScale: number(
@@ -389,6 +573,17 @@ class AppPreferences {
           ? lead.clamp(-maxRemoteLyricsLeadMs, maxRemoteLyricsLeadMs)
           : 0,
       compactTrackList: flag(json['compactTrackList'], d.compactTrackList),
+      librarySort: pick(LibrarySort.values, json['librarySort'], d.librarySort),
+      playlistTrackSorts: trackSorts is Map
+          ? Map.unmodifiable({
+              for (final e in trackSorts.entries)
+                if (e.key is String &&
+                    (e.key as String).isNotEmpty &&
+                    e.value is String &&
+                    (e.value as String).isNotEmpty)
+                  e.key as String: e.value as String,
+            })
+          : d.playlistTrackSorts,
       proxyMode: pick(ProxyMode.values, json['proxyMode'], d.proxyMode),
       proxyHost: json['proxyHost'] is String
           ? (json['proxyHost'] as String).trim()
@@ -418,8 +613,28 @@ class AppPreferences {
             )
           : d.backupIntervalMinutes,
       lyricsFallback: flag(json['lyricsFallback'], d.lyricsFallback),
-      lyricsSourceOrder: LyricsSource.parseOrder(json['lyricsSourceOrder']),
+      lyricsSourceOrder: switch (json['lyricsSourceOrderVersion']) {
+        final int v when v >= lyricsSourceOrderVersion =>
+          LyricsSource.parseOrder(json['lyricsSourceOrder']),
+        _ => LyricsSource.withAmllAfterSpotify(
+          LyricsSource.parseOrder(json['lyricsSourceOrder']),
+        ),
+      },
       canvasEnabled: flag(json['canvasEnabled'], d.canvasEnabled),
+      appleMusicArtistMedia: flag(
+        json['appleMusicArtistMedia'],
+        d.appleMusicArtistMedia,
+      ),
+      swipeToPlayNext: flag(json['swipeToPlayNext'], d.swipeToPlayNext),
+      swipeToLibrary: flag(json['swipeToLibrary'], d.swipeToLibrary),
+      lyricsKeepScreenOn: flag(
+        json['lyricsKeepScreenOn'],
+        d.lyricsKeepScreenOn,
+      ),
+      lyricsRhythmBackground: flag(
+        json['lyricsRhythmBackground'],
+        d.lyricsRhythmBackground,
+      ),
       lyricsExcludedLanguages: json['lyricsExcludedLanguages'] is List
           ? List.unmodifiable(
               (json['lyricsExcludedLanguages'] as List)
@@ -442,39 +657,31 @@ class AppPreferences {
         d.lyricsAutoTranslate,
       ),
       lyricsBilingual: flag(json['lyricsBilingual'], d.lyricsBilingual),
+      richLyricsEnabled: flag(json['richLyricsEnabled'], d.richLyricsEnabled),
+      lyricsKaraoke: flag(json['lyricsKaraoke'], d.lyricsKaraoke),
+      lyricsPreferRich: flag(json['lyricsPreferRich'], d.lyricsPreferRich),
+      lyricsAutoPronunciation: flag(
+        json['lyricsAutoPronunciation'],
+        d.lyricsAutoPronunciation,
+      ),
+      amllMirrorUrl: json['amllMirrorUrl'] is String
+          ? (json['amllMirrorUrl'] as String).trim()
+          : d.amllMirrorUrl,
+      lyricsCacheTtlDays: lyricsCacheTtl is int
+          ? (lyricsCacheTtl == 0
+                ? 0
+                : lyricsCacheTtl > 0
+                ? lyricsCacheTtl.clamp(1, maxLyricsCacheTtlDays)
+                : d.lyricsCacheTtlDays)
+          : d.lyricsCacheTtlDays,
       taskbarLyrics: flag(json['taskbarLyrics'], d.taskbarLyrics),
-      floatingLyrics: flag(json['floatingLyrics'], d.floatingLyrics),
-      floatingLyricsClickThrough: flag(
-        json['floatingLyricsClickThrough'],
-        d.floatingLyricsClickThrough,
-      ),
-      floatingLyricsTransparent: flag(
-        json['floatingLyricsTransparent'],
-        d.floatingLyricsTransparent,
-      ),
-      floatingLyricsColor: pick(
-        TaskbarLyricsColor.values,
-        json['floatingLyricsColor'],
-        d.floatingLyricsColor,
-      ),
-      floatingLyricsCustomColor:
-          overlayCustomColor is int &&
-              overlayCustomColor >= 0 &&
-              overlayCustomColor <= 0xFFFFFFFF
-          ? 0xFF000000 | overlayCustomColor
-          : d.floatingLyricsCustomColor,
-      floatingLyricsFontScale: overlayFontScale is int
-          ? overlayFontScale.clamp(
-              minFloatingLyricsFontScale,
-              maxFloatingLyricsFontScale,
-            )
-          : d.floatingLyricsFontScale,
       taskbarLyricsColor: pick(
         TaskbarLyricsColor.values,
         json['taskbarLyricsColor'],
         d.taskbarLyricsColor,
       ),
-      // 只认不透明颜色：自定义色存的总是 0xFFxxxxxx
+      // Only opaque colors are accepted: custom colors are always stored as
+      // 0xFFxxxxxx
       taskbarLyricsCustomColor:
           customColor is int && customColor >= 0 && customColor <= 0xFFFFFFFF
           ? 0xFF000000 | customColor
@@ -488,10 +695,37 @@ class AppPreferences {
               maxTaskbarLyricsFontScale,
             )
           : d.taskbarLyricsFontScale,
+      bluetoothLyrics: pick(
+        BluetoothLyricsMode.values,
+        json['bluetoothLyrics'],
+        d.bluetoothLyrics,
+      ),
+      bluetoothLyricsTranslation: flag(
+        json['bluetoothLyricsTranslation'],
+        d.bluetoothLyricsTranslation,
+      ),
+      bluetoothLyricsDevices: json['bluetoothLyricsDevices'] is List
+          ? List.unmodifiable(
+              (json['bluetoothLyricsDevices'] as List)
+                  .whereType<String>()
+                  .where((v) => v.isNotEmpty)
+                  .toSet(),
+            )
+          : d.bluetoothLyricsDevices,
+      flymeStatusBarLyrics: flag(
+        json['flymeStatusBarLyrics'],
+        d.flymeStatusBarLyrics,
+      ),
+      audioOutputDevice: json['audioOutputDevice'] is String
+          ? json['audioOutputDevice'] as String
+          : d.audioOutputDevice,
+      shortcuts: ShortcutSettings.fromJson(json['shortcuts']),
+      closeToTray: flag(json['closeToTray'], d.closeToTray),
     );
   }
 
-  /// 从持久化字符串解析；空串或损坏时返回默认值。
+  /// Parses from the persisted string; returns the default when empty or
+  /// corrupted.
   factory AppPreferences.decode(String raw) {
     if (raw.isEmpty) return defaults;
     try {
@@ -505,6 +739,14 @@ class AppPreferences {
   }
 
   String encode() => jsonEncode(toJson());
+
+  /// Records the track sort for playlist [playlistId]; removes the entry when
+  /// [sort] is null (custom order).
+  AppPreferences withPlaylistTrackSort(String playlistId, String? sort) {
+    final next = {...playlistTrackSorts}..remove(playlistId);
+    if (sort != null) next[playlistId] = sort;
+    return copyWith(playlistTrackSorts: next);
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -521,6 +763,8 @@ class AppPreferences {
       other.connectDeviceName == connectDeviceName &&
       other.remoteLyricsLeadMs == remoteLyricsLeadMs &&
       other.compactTrackList == compactTrackList &&
+      other.librarySort == librarySort &&
+      mapEquals(other.playlistTrackSorts, playlistTrackSorts) &&
       other.proxyMode == proxyMode &&
       other.proxyHost == proxyHost &&
       other.proxyPort == proxyPort &&
@@ -534,21 +778,33 @@ class AppPreferences {
       other.lyricsFallback == lyricsFallback &&
       listEquals(other.lyricsSourceOrder, lyricsSourceOrder) &&
       other.canvasEnabled == canvasEnabled &&
+      other.appleMusicArtistMedia == appleMusicArtistMedia &&
+      other.swipeToPlayNext == swipeToPlayNext &&
+      other.swipeToLibrary == swipeToLibrary &&
+      other.lyricsKeepScreenOn == lyricsKeepScreenOn &&
+      other.lyricsRhythmBackground == lyricsRhythmBackground &&
       listEquals(other.lyricsExcludedLanguages, lyricsExcludedLanguages) &&
       other.lyricsExcludeInterfaceLanguage == lyricsExcludeInterfaceLanguage &&
       other.lyricsAutoTranslate == lyricsAutoTranslate &&
       other.lyricsBilingual == lyricsBilingual &&
+      other.richLyricsEnabled == richLyricsEnabled &&
+      other.lyricsKaraoke == lyricsKaraoke &&
+      other.lyricsPreferRich == lyricsPreferRich &&
+      other.lyricsAutoPronunciation == lyricsAutoPronunciation &&
+      other.amllMirrorUrl == amllMirrorUrl &&
+      other.lyricsCacheTtlDays == lyricsCacheTtlDays &&
       other.taskbarLyrics == taskbarLyrics &&
-      other.floatingLyrics == floatingLyrics &&
-      other.floatingLyricsClickThrough == floatingLyricsClickThrough &&
-      other.floatingLyricsTransparent == floatingLyricsTransparent &&
-      other.floatingLyricsColor == floatingLyricsColor &&
-      other.floatingLyricsCustomColor == floatingLyricsCustomColor &&
-      other.floatingLyricsFontScale == floatingLyricsFontScale &&
       other.taskbarLyricsColor == taskbarLyricsColor &&
       other.taskbarLyricsCustomColor == taskbarLyricsCustomColor &&
       other.taskbarLyricsOpacity == taskbarLyricsOpacity &&
-      other.taskbarLyricsFontScale == taskbarLyricsFontScale;
+      other.taskbarLyricsFontScale == taskbarLyricsFontScale &&
+      other.bluetoothLyrics == bluetoothLyrics &&
+      other.bluetoothLyricsTranslation == bluetoothLyricsTranslation &&
+      listEquals(other.bluetoothLyricsDevices, bluetoothLyricsDevices) &&
+      other.flymeStatusBarLyrics == flymeStatusBarLyrics &&
+      other.audioOutputDevice == audioOutputDevice &&
+      other.shortcuts == shortcuts &&
+      other.closeToTray == closeToTray;
 
   @override
   int get hashCode => Object.hashAll([
@@ -564,6 +820,10 @@ class AppPreferences {
     connectDeviceName,
     remoteLyricsLeadMs,
     compactTrackList,
+    librarySort,
+    Object.hashAllUnordered(
+      playlistTrackSorts.entries.map((e) => Object.hash(e.key, e.value)),
+    ),
     proxyMode,
     proxyHost,
     proxyPort,
@@ -577,20 +837,32 @@ class AppPreferences {
     lyricsFallback,
     Object.hashAll(lyricsSourceOrder),
     canvasEnabled,
+    appleMusicArtistMedia,
+    swipeToPlayNext,
+    swipeToLibrary,
+    lyricsKeepScreenOn,
+    lyricsRhythmBackground,
     Object.hashAll(lyricsExcludedLanguages),
     lyricsExcludeInterfaceLanguage,
     lyricsAutoTranslate,
     lyricsBilingual,
+    richLyricsEnabled,
+    lyricsKaraoke,
+    lyricsPreferRich,
+    lyricsAutoPronunciation,
+    amllMirrorUrl,
+    lyricsCacheTtlDays,
     taskbarLyrics,
-    floatingLyrics,
-    floatingLyricsClickThrough,
-    floatingLyricsTransparent,
-    floatingLyricsColor,
-    floatingLyricsCustomColor,
-    floatingLyricsFontScale,
     taskbarLyricsColor,
     taskbarLyricsCustomColor,
     taskbarLyricsOpacity,
     taskbarLyricsFontScale,
+    bluetoothLyrics,
+    bluetoothLyricsTranslation,
+    Object.hashAll(bluetoothLyricsDevices),
+    flymeStatusBarLyrics,
+    audioOutputDevice,
+    shortcuts,
+    closeToTray,
   ]);
 }

@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutify_app/models/proxy_mode.dart';
 import 'package:flutify_app/services/network/network_proxy.dart';
-import 'package:flutify_app/services/network/proxy_mode.dart';
 import 'package:flutify_app/services/network/windows_trust_store.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -79,13 +79,51 @@ void main() {
         throwsA(isA<HandshakeException>()),
       );
     },
-    // macOS 上 dart:io 的信任评估走 Security.framework，Apple TLS 策略拒绝
-    // 有效期 >825 天的自签证书（本测试用 100 年 fixture 避免过期），与 Windows
-    // 行为不同，属平台限制而非 trust-store 逻辑回归。
+    // On macOS, dart:io trust evaluation goes through Security.framework, and
+    // Apple's TLS policy rejects self-signed certificates valid for >825 days
+    // (this test uses a 100-year fixture to avoid expiry). This differs from
+    // Windows and is a platform limitation, not a trust-store logic regression.
     skip: Platform.isMacOS
         ? 'Apple TLS policy rejects the 100y fixture cert (>825d validity)'
         : false,
   );
+
+  test('rejected chain: learns the root only when Windows trusts it', () async {
+    final pem = await certFile.readAsString();
+    final der = base64Decode(
+      pem.replaceAll(RegExp(r'-----[^\n]+-----|\s'), ''),
+    );
+    final certificate = _FakeCertificate(der);
+    var calls = 0;
+    Uint8List? answer;
+    messenger.setMockMethodCallHandler(WindowsTrustStore.channel, (call) async {
+      expect(call.method, 'rootFor');
+      expect(call.arguments, der);
+      calls++;
+      return answer;
+    });
+    addTearDown(WindowsTrustStore.resetLearned);
+
+    // Not trusted by Windows: don't add it, and don't ask again
+    final context = SecurityContext();
+    expect(
+      await WindowsTrustStore.learnRootFor(certificate, context: context),
+      isFalse,
+    );
+    expect(
+      await WindowsTrustStore.learnRootFor(certificate, context: context),
+      isFalse,
+    );
+    expect(calls, 1);
+
+    WindowsTrustStore.resetLearned();
+    answer = der;
+    expect(
+      await WindowsTrustStore.learnRootFor(certificate, context: context),
+      isTrue,
+    );
+    expect(calls, 2);
+  });
 
   test('native store unavailable preserves existing trust context', () async {
     final context = SecurityContext();
@@ -96,4 +134,17 @@ void main() {
     messenger.setMockMethodCallHandler(WindowsTrustStore.channel, null);
     expect(await WindowsTrustStore.loadInto(context), 0);
   });
+}
+
+class _FakeCertificate implements X509Certificate {
+  _FakeCertificate(this.der);
+
+  @override
+  final Uint8List der;
+
+  @override
+  Uint8List get sha1 => Uint8List.fromList(List.filled(20, 7));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

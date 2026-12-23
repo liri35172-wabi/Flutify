@@ -1,23 +1,33 @@
 package com.flutify.music.flutify_app
 
 import android.content.Context
-import android.os.SystemClock
-import android.util.Log
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.media.MediaDrm
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DecoderReuseEvaluation
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.drm.DefaultDrmSessionManager
 import androidx.media3.exoplayer.drm.ExoMediaDrm
 import androidx.media3.exoplayer.drm.FrameworkMediaDrm
 import androidx.media3.exoplayer.drm.MediaDrmCallback
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.util.EventLogger
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.BinaryMessenger
@@ -30,14 +40,18 @@ import java.net.URL
 import java.net.URLEncoder
 import java.util.UUID
 
-/// Android 原生 DRM 播放插件：ExoPlayer（Media3）+ 设备 Widevine，纯音频、无界面。
+/// Native Android DRM playback plugin: ExoPlayer (Media3) + the device's
+/// Widevine, audio only, no UI.
 ///
-/// 为什么需要它：部分 Android WebView 的 EME 在 createMediaKeys 阶段永不 settle
-/// （真机实测：HyperOS + WebView Chrome/143），WebView 链路无法播放 DRM 曲目；
-/// 原生 ExoPlayer 用系统 MediaDrm，不受此影响。HLS 清单、加密 m4a、license/证书反代
-/// 全部复用 Dart 侧 EmePlayer 的本地回环 HTTP 服务，本插件只接收两个 URL：
-/// 本地化后的 m3u8 与 license 反代地址（EXT-X-KEY 的 KEYFORMAT 已由 Dart 改写为
-/// Widevine UUID 形式，这里对清单内容不做任何魔改）。
+/// Why it exists: on some Android WebViews, EME never settles at the
+/// createMediaKeys stage (confirmed on real hardware: HyperOS + WebView
+/// Chrome/143), so the WebView path cannot play DRM tracks; native ExoPlayer
+/// uses the system MediaDrm and is not affected. The HLS manifest, encrypted
+/// m4a and license/certificate reverse proxy all reuse the local loopback
+/// HTTP server of the Dart-side EmePlayer; this plugin only receives two URLs:
+/// the localized m3u8 and the license proxy address (Dart has already
+/// rewritten EXT-X-KEY's KEYFORMAT to the Widevine UUID form, so the manifest
+/// is not tampered with here at all).
 class NativeDrmPlugin(
     context: Context,
     messenger: BinaryMessenger,
@@ -48,9 +62,6 @@ class NativeDrmPlugin(
     private var player: ExoPlayer? = null
     private var requestedVolume = 1f
     private var eventSink: EventChannel.EventSink? = null
-    private var diagnosticsEnabled = false
-    private var lastDiagnosticState: String? = null
-    private var lastDiagnosticPositionAtMs = 0L
 
     private val methodChannel = MethodChannel(messenger, METHOD_CHANNEL).also {
         it.setMethodCallHandler(this)
@@ -63,10 +74,16 @@ class NativeDrmPlugin(
         private const val METHOD_CHANNEL = "flutify/native_drm"
         private const val EVENT_CHANNEL = "flutify/native_drm/events"
         private const val POSITION_INTERVAL_MS = 500L
-        private const val DIAGNOSTIC_TAG = "FlutifyPlaybackDiag"
+
+        /// Error code of a play call refused because the device has no
+        /// Widevine CDM; the Dart side maps it to "device can't decrypt".
+        private const val WIDEVINE_MISSING = "ndrm_widevine_missing"
+        private val registeredEngines = java.util.WeakHashMap<FlutterEngine, NativeDrmPlugin>()
 
         fun register(flutterEngine: FlutterEngine, context: Context): NativeDrmPlugin =
-            NativeDrmPlugin(context, flutterEngine.dartExecutor.binaryMessenger)
+            registeredEngines.getOrPut(flutterEngine) {
+                NativeDrmPlugin(context, flutterEngine.dartExecutor.binaryMessenger)
+            }
     }
 
     // ---- MethodChannel ----
@@ -81,15 +98,18 @@ class NativeDrmPlugin(
                         result.error("ndrm_args", "play 需要 hlsUrl / licenseUrl / provisionUrl", null)
                         return
                     }
+                    // Without a Widevine CDM, ExoPlayer drops the encrypted
+                    // audio track and its clock runs on in silence: the
+                    // progress bar moves while nothing is heard (issue #133,
+                    // an Android 11 car head unit). Refuse up front so Dart
+                    // shows that the device can't decrypt.
+                    if (!widevineSupported) {
+                        result.error(WIDEVINE_MISSING, "Widevine is not available on this device", null)
+                        return
+                    }
                     val autoplay = call.argument<Boolean>("autoplay") ?: true
                     val positionMs = call.argument<Number>("positionMs")?.toLong() ?: 0L
                     play(hlsUrl, licenseUrl, provisionUrl, autoplay, positionMs)
-                    result.success(null)
-                }
-                "setDiagnosticsEnabled" -> {
-                    // Dart only calls this when the explicit diagnostic build flag is enabled.
-                    diagnosticsEnabled = call.argument<Boolean>("enabled") == true
-                    logDiagnosticState(force = true)
                     result.success(null)
                 }
                 "pause" -> { player?.pause(); result.success(null) }
@@ -97,6 +117,9 @@ class NativeDrmPlugin(
                 "seek" -> {
                     val positionMs = call.argument<Number>("positionMs")?.toLong() ?: 0L
                     player?.seekTo(positionMs)
+                    // The ticker only runs while playing: report the new
+                    // position of a paused player right away.
+                    sendPosition()
                     result.success(null)
                 }
                 "setVolume" -> {
@@ -114,12 +137,17 @@ class NativeDrmPlugin(
         }
     }
 
-    /// 播一首：回环 HLS（EXT-X-BYTERANGE 指向本地加密 m4a）+ Widevine。
-    /// DRM 链手动装配（不走 drmConfiguration 的默认 HttpMediaDrmCallback）：
-    /// license 与 provisioning 全部 POST 到 Dart 回环反代——设备 CDM 需 provisioning，
-    /// 而其自带的 Google provisioning 地址在用户网络被掐（静默重试、永不返回）。
-    /// 清单里 KEYFORMAT 已是 Widevine UUID，drm scheme 由 HLS EXT-X-KEY 识别。
-    /// 切歌复用同一实例（stop + clearMediaItems 后重新 setMediaItem）。
+    /// Plays one track: loopback HLS (EXT-X-BYTERANGE pointing at the local
+    /// encrypted m4a) + Widevine.
+    /// The DRM chain is assembled by hand (not via drmConfiguration's default
+    /// HttpMediaDrmCallback): license and provisioning requests are all POSTed
+    /// to the Dart loopback proxy. The device CDM needs provisioning, and its
+    /// built-in Google provisioning address is blocked on the user's network
+    /// (silent retries, never returns).
+    /// KEYFORMAT in the manifest is already the Widevine UUID; the DRM scheme
+    /// is detected from HLS EXT-X-KEY.
+    /// Track changes reuse the same instance (stop + clearMediaItems, then
+    /// setMediaItem again).
     private fun play(hlsUrl: String, licenseUrl: String, provisionUrl: String,
                      autoplay: Boolean, positionMs: Long) {
         val p = ensurePlayer()
@@ -127,6 +155,8 @@ class NativeDrmPlugin(
         drmCallback.provisionUrl = provisionUrl
         p.stop()
         p.clearMediaItems()
+        diagnostics.onNewTrack()
+        sendLog(describeAudioOutput())
         val item = MediaItem.Builder()
             .setUri(hlsUrl)
             .setMimeType(MimeTypes.APPLICATION_M3U8)
@@ -137,7 +167,19 @@ class NativeDrmPlugin(
         p.prepare()
     }
 
-    /// DRM 请求全部走 Dart 回环反代；URL 每首歌一样，play() 时更新即可（无并发：赋值在 prepare 前）
+    /// Whether the system has a Widevine CDM at all (some car head units and
+    /// stripped-down ROMs ship without one). Checked once per process.
+    private val widevineSupported: Boolean by lazy {
+        try {
+            MediaDrm.isCryptoSchemeSupported(C.WIDEVINE_UUID)
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /// All DRM requests go through the Dart loopback proxy; the URL is the
+    /// same for every track, so updating it in play() is enough (no
+    /// concurrency: it is assigned before prepare)
     private val drmCallback = RelayDrmCallback()
     private val drmManager by lazy {
         DefaultDrmSessionManager.Builder()
@@ -147,28 +189,45 @@ class NativeDrmPlugin(
 
     private fun ensurePlayer(): ExoPlayer {
         player?.let { return it }
-        val p = ExoPlayer.Builder(appContext)
+        // The audio sink is wrapped so the lyrics background can follow the
+        // beat of the decoded audio (RhythmTap); it only reads the PCM, and
+        // only while a lyrics background with rhythm turned on is open.
+        val renderers = object : DefaultRenderersFactory(appContext) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioOutputPlaybackParams: Boolean,
+            ): AudioSink? = super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
+                ?.let { RhythmTapAudioSink(it) }
+        }
+        val p = ExoPlayer.Builder(appContext, renderers)
             .setMediaSourceFactory(
                 HlsMediaSource.Factory(DefaultHttpDataSource.Factory())
                     .setDrmSessionManagerProvider { drmManager }
             )
-            // USAGE_MEDIA，交给系统管理音频焦点；纯音频播放，不持亮屏唤醒锁
+            // USAGE_MEDIA lets the system manage audio focus; audio-only
+            // playback, so no screen wake lock
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
-        // 诊断：打出 loader/DRM 全事件（drmSessionAcquired/drmKeysLoaded/
-        // drmSessionManagerError/loadError 等），logcat tag 带 ndrm 前缀
+        // Diagnostics: log every loader/DRM event (drmSessionAcquired/
+        // drmKeysLoaded/drmSessionManagerError/loadError etc.), with an ndrm
+        // prefix on the logcat tag
         p.addAnalyticsListener(EventLogger(null, "ndrm"))
+        // The same DRM / decoder / audio output events, forwarded to the app's
+        // diagnostic log (logcat is out of reach for most users).
+        p.addAnalyticsListener(diagnostics)
+        sendLog(describeWidevine())
         p.volume = requestedVolume
         p.addListener(playerListener)
-        handler.post(positionTicker)
         player = p
-        logDiagnosticState(force = true)
         return p
     }
 
-    /// DRM 回调：license / provisioning 请求 POST 到 Dart 回环反代（HttpURLConnection 同步阻塞，
-    /// MediaDrm 在工作线程调用本类方法，无需切线程；Dart 侧遵守 App 代理策略外发）。
+    /// DRM callback: license / provisioning requests are POSTed to the Dart
+    /// loopback proxy (HttpURLConnection, synchronous and blocking; MediaDrm
+    /// calls these methods on a worker thread, so no thread hop is needed; the
+    /// Dart side follows the app's proxy policy for outbound requests).
     private class RelayDrmCallback : MediaDrmCallback {
         var licenseUrl: String = ""
         var provisionUrl: String = ""
@@ -178,20 +237,24 @@ class NativeDrmPlugin(
         }
 
         override fun executeProvisionRequest(uuid: UUID, request: ExoMediaDrm.ProvisionRequest): MediaDrmCallback.Response {
-            // Widevine 约定（与 ExoPlayer 自带 HttpMediaDrmCallback 一致）：provision 数据是
-            // ASCII 字符串，作为 query 参数 signedRequest 拼进目标地址，POST body 为空
+            // Widevine convention (same as ExoPlayer's built-in
+            // HttpMediaDrmCallback): the provision data is an ASCII string
+            // appended to the target URL as the signedRequest query parameter,
+            // with an empty POST body
             val dataString = String(request.data, Charsets.UTF_8)
             val target = if (!request.defaultUrl.isNullOrEmpty()) {
                 val joiner = if (request.defaultUrl.contains("?")) "&signedRequest=" else "?signedRequest="
                 request.defaultUrl + joiner + dataString
             } else {
-                // 旧式 CDM 无 defaultUrl：回退 license 地址 + signedRequest
+                // Legacy CDMs have no defaultUrl: fall back to the license
+                // address + signedRequest
                 "$licenseUrl?signedRequest=$dataString"
             }
             return MediaDrmCallback.Response(post(provisionUrl + "?target=" + URLEncoder.encode(target, "UTF-8"), ByteArray(0)))
         }
 
-        /// body 原样 POST，响应全量返回；非 2xx 抛带状态码与错误正文（前 200B）的异常
+        /// POSTs the body as is and returns the full response; non-2xx throws
+        /// an exception carrying the status code and error body (first 200B)
         private fun post(url: String, body: ByteArray): ByteArray {
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15000
@@ -224,6 +287,7 @@ class NativeDrmPlugin(
 
     private fun release() {
         handler.removeCallbacks(positionTicker)
+        tickerRunning = false
         player?.release()
         player = null
     }
@@ -241,68 +305,219 @@ class NativeDrmPlugin(
         eventSink?.success(payload)
     }
 
-    /** Local opt-in snapshot; deliberately excludes MediaItem/URI/device data. */
-    private fun logDiagnosticState(force: Boolean = false) {
-        if (!diagnosticsEnabled) return
-        val p = player ?: return
-        val signature = "${p.playWhenReady}|${p.isPlaying}|${p.playbackState}|${p.playbackSuppressionReason}"
-        if (!force && signature == lastDiagnosticState) return
-        lastDiagnosticState = signature
-        Log.d(
-            DIAGNOSTIC_TAG,
-            "wall_ms=${System.currentTimeMillis()} elapsed_ms=${SystemClock.elapsedRealtime()} " +
-                "event=native_player_state engine=drm_exoplayer " +
-                "play_when_ready=${p.playWhenReady} is_playing=${p.isPlaying} " +
-                "playback_state=${p.playbackState} suppression_reason=${p.playbackSuppressionReason} " +
-                "position_ms=${p.currentPosition.coerceAtLeast(0L)}",
-        )
+    /// One diagnostic line for the Dart file log. Callers only pass
+    /// device / codec / DRM state and loopback addresses, never license
+    /// bodies, keys or tokens.
+    private fun sendLog(message: String) {
+        handler.post { send(mapOf("type" to "log", "message" to message)) }
     }
 
-    /** Periodic scalar position sample; no player metadata or identifiers. */
-    private fun logDiagnosticPosition() {
-        if (!diagnosticsEnabled) return
-        val now = SystemClock.elapsedRealtime()
-        if (now - lastDiagnosticPositionAtMs < 5_000L) return
-        lastDiagnosticPositionAtMs = now
-        val p = player ?: return
-        Log.d(
-            DIAGNOSTIC_TAG,
-            "wall_ms=${System.currentTimeMillis()} elapsed_ms=$now " +
-                "event=native_player_position_sample engine=drm_exoplayer " +
-                "play_when_ready=${p.playWhenReady} is_playing=${p.isPlaying} " +
-                "playback_state=${p.playbackState} suppression_reason=${p.playbackSuppressionReason} " +
-                "position_ms=${p.currentPosition.coerceAtLeast(0L)}",
+    /// Widevine security level, version and vendor of this device: tells a
+    /// shared log whether the CDM is L1 or L3 and how old it is.
+    private fun describeWidevine(): String = try {
+        val drm = MediaDrm(C.WIDEVINE_UUID)
+        try {
+            "Widevine: level=${drm.getPropertyString("securityLevel")} " +
+                "version=${drm.getPropertyString(MediaDrm.PROPERTY_VERSION)} " +
+                "vendor=${drm.getPropertyString(MediaDrm.PROPERTY_VENDOR)} " +
+                "sdk=${Build.VERSION.SDK_INT} device=${Build.MANUFACTURER} ${Build.MODEL}"
+        } finally {
+            if (Build.VERSION.SDK_INT >= 28) drm.close() else @Suppress("DEPRECATION") drm.release()
+        }
+    } catch (e: Exception) {
+        "Widevine: unavailable (${e.javaClass.simpleName}: ${e.message})"
+    }
+
+    /// Media stream volume and the current output devices, logged per track:
+    /// separates "the player is silent" from "the system routes it nowhere".
+    private fun describeAudioOutput(): String = try {
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val volume = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val muted = if (Build.VERSION.SDK_INT >= 23) am.isStreamMute(AudioManager.STREAM_MUSIC) else false
+        val outputs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            .joinToString(",") { audioDeviceName(it.type) }
+        "audio output: musicVolume=$volume/$max muted=$muted appVolume=$requestedVolume outputs=[$outputs]"
+    } catch (e: Exception) {
+        "audio output: unavailable (${e.javaClass.simpleName}: ${e.message})"
+    }
+
+    private fun audioDeviceName(type: Int): String = when (type) {
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "speaker"
+        AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "earpiece"
+        AudioDeviceInfo.TYPE_WIRED_HEADSET -> "wiredHeadset"
+        AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> "wiredHeadphones"
+        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "bluetoothA2dp"
+        AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "bluetoothSco"
+        AudioDeviceInfo.TYPE_USB_DEVICE -> "usbDevice"
+        AudioDeviceInfo.TYPE_USB_HEADSET -> "usbHeadset"
+        AudioDeviceInfo.TYPE_HDMI -> "hdmi"
+        AudioDeviceInfo.TYPE_BUS -> "bus"
+        AudioDeviceInfo.TYPE_TELEPHONY -> "telephony"
+        else -> "type$type"
+    }
+
+    /// Forwards DRM, decoder and audio-sink events (including the non-fatal
+    /// ones that never reach onPlayerError) to the Dart diagnostic log.
+    private val diagnostics = object : AnalyticsListener {
+        private var underruns = 0
+        private var advancingLogged = false
+
+        fun onNewTrack() {
+            underruns = 0
+            advancingLogged = false
+        }
+
+        override fun onDrmSessionAcquired(eventTime: AnalyticsListener.EventTime, state: Int) =
+            sendLog("drm session acquired (state=$state)")
+
+        override fun onDrmKeysLoaded(eventTime: AnalyticsListener.EventTime) =
+            sendLog("drm keys loaded")
+
+        override fun onDrmSessionManagerError(eventTime: AnalyticsListener.EventTime, error: Exception) =
+            sendLog("drm error: ${describe(error)}")
+
+        override fun onAudioInputFormatChanged(
+            eventTime: AnalyticsListener.EventTime,
+            format: Format,
+            decoderReuseEvaluation: DecoderReuseEvaluation?,
+        ) = sendLog(
+            "audio format: ${format.sampleMimeType} codecs=${format.codecs} " +
+                "${format.sampleRate}Hz ch=${format.channelCount} encrypted=${format.drmInitData != null}"
         )
+
+        override fun onAudioDecoderInitialized(
+            eventTime: AnalyticsListener.EventTime,
+            decoderName: String,
+            initializedTimestampMs: Long,
+            initializationDurationMs: Long,
+        ) = sendLog("audio decoder: $decoderName (${initializationDurationMs}ms)")
+
+        override fun onAudioCodecError(eventTime: AnalyticsListener.EventTime, audioCodecError: Exception) =
+            sendLog("audio codec error: ${describe(audioCodecError)}")
+
+        override fun onAudioSinkError(eventTime: AnalyticsListener.EventTime, audioSinkError: Exception) =
+            sendLog("audio sink error: ${describe(audioSinkError)}")
+
+        override fun onAudioTrackInitialized(
+            eventTime: AnalyticsListener.EventTime,
+            audioTrackConfig: AudioSink.AudioTrackConfig,
+        ) = sendLog(
+            "audio track: encoding=${audioTrackConfig.encoding} ${audioTrackConfig.sampleRate}Hz " +
+                "channelConfig=${audioTrackConfig.channelConfig} offload=${audioTrackConfig.offload} " +
+                "tunneling=${audioTrackConfig.tunneling} buffer=${audioTrackConfig.bufferSize}"
+        )
+
+        override fun onAudioPositionAdvancing(eventTime: AnalyticsListener.EventTime, playoutStartSystemTimeMs: Long) {
+            if (advancingLogged) return
+            advancingLogged = true
+            sendLog("audio output advancing")
+        }
+
+        override fun onAudioUnderrun(
+            eventTime: AnalyticsListener.EventTime,
+            bufferSize: Int,
+            bufferSizeMs: Long,
+            elapsedSinceLastFeedMs: Long,
+        ) {
+            underruns += 1
+            if (underruns <= 3) {
+                sendLog("audio underrun #$underruns (buffer ${bufferSizeMs}ms, ${elapsedSinceLastFeedMs}ms since last feed)")
+            }
+        }
+
+        override fun onAudioSessionIdChanged(eventTime: AnalyticsListener.EventTime, audioSessionId: Int) =
+            sendLog("audio session $audioSessionId")
+
+        override fun onVolumeChanged(eventTime: AnalyticsListener.EventTime, volume: Float) =
+            sendLog("player volume $volume")
+
+        override fun onPlaybackSuppressionReasonChanged(eventTime: AnalyticsListener.EventTime, playbackSuppressionReason: Int) =
+            sendLog("playback suppression reason $playbackSuppressionReason")
+
+        override fun onPlayWhenReadyChanged(eventTime: AnalyticsListener.EventTime, playWhenReady: Boolean, reason: Int) =
+            sendLog("playWhenReady=$playWhenReady (reason=$reason)")
+
+        override fun onLoadError(
+            eventTime: AnalyticsListener.EventTime,
+            loadEventInfo: LoadEventInfo,
+            mediaLoadData: MediaLoadData,
+            error: IOException,
+            wasCanceled: Boolean,
+        ) = sendLog("load error ${loadEventInfo.uri.path}: ${describe(error)}")
+
+        private fun describe(e: Throwable): String {
+            val parts = mutableListOf<String>()
+            var cur: Throwable? = e
+            var depth = 0
+            while (cur != null && depth < 3) {
+                parts += "${cur.javaClass.simpleName}: ${cur.message ?: ""}".trim()
+                cur = cur.cause
+                depth += 1
+            }
+            return parts.joinToString(" <- ").take(400)
+        }
     }
 
     private val playerListener = object : Player.Listener {
-        override fun onPlaybackStateChanged(playbackState: Int) {
-            logDiagnosticState()
-            sendState()
-        }
+        override fun onPlaybackStateChanged(playbackState: Int) = sendState()
 
-        override fun onIsPlayingChanged(isPlaying: Boolean) {
-            logDiagnosticState()
-            sendState()
-        }
+        override fun onIsPlayingChanged(isPlaying: Boolean) = sendState()
 
-        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            logDiagnosticState()
-        }
+        // A pause while playback is suppressed (for example during a call)
+        // does not change isPlaying, so the intent is reported on its own.
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = sendState()
 
-        override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
-            logDiagnosticState()
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) = sendPosition()
+
+        // Safety net for the same silent failure when the CDM exists but can't
+        // handle this stream (or the decoder can't): no audio track gets
+        // selected, and ExoPlayer would just let the clock run without sound.
+        override fun onTracksChanged(tracks: Tracks) {
+            val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+            if (audio.isEmpty() || audio.any { it.isSelected }) return
+            // A track the renderer could play but that isn't selected yet is
+            // not this failure.
+            if (audio.any { group -> (0 until group.length).any { group.isTrackSupported(it, true) } }) return
+            val drmUnsupported = audio.any { group ->
+                (0 until group.length).any { group.getTrackSupport(it) == C.FORMAT_UNSUPPORTED_DRM }
+            }
+            val reason = if (drmUnsupported) "DRM scheme not supported" else "no playable audio track"
+            sendLog("audio track not selected: $reason")
+            send(
+                mapOf(
+                    "type" to "error",
+                    "code" to if (drmUnsupported) {
+                        PlaybackException.ERROR_CODE_DRM_SCHEME_UNSUPPORTED
+                    } else {
+                        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+                    },
+                    "message" to reason,
+                    "widevineMissing" to drmUnsupported,
+                )
+            )
+            player?.let {
+                it.stop()
+                it.clearMediaItems()
+            }
         }
 
         override fun onPlayerError(error: PlaybackException) {
             val cause = error.cause
-            // DrmSession 层异常常有两层 cause（DrmSessionException → HttpDrmCallback 的底层 IO 异常）
+            // DrmSession-level exceptions often have two levels of cause
+            // (DrmSessionException -> the underlying IO exception from
+            // HttpDrmCallback)
             val deep = cause?.cause?.message?.let { " <- $it" } ?: ""
             send(
                 mapOf(
                     "type" to "error",
                     "code" to error.errorCode,
-                    // cause 里通常带真正原因（DrmSessionException / HTTP 500 等）
+                    // The cause usually carries the real reason
+                    // (DrmSessionException / HTTP 500 etc.)
                     "message" to (error.errorCodeName + ": " + (cause?.message ?: error.message ?: "unknown") + deep),
                 )
             )
@@ -316,22 +531,54 @@ class NativeDrmPlugin(
                 Player.STATE_ENDED -> "ended"
                 else -> "idle"
             }
-            send(mapOf("type" to "state", "state" to name, "playing" to p.isPlaying))
+            send(
+                mapOf(
+                    "type" to "state",
+                    "state" to name,
+                    "playing" to p.isPlaying,
+                    // Still meant to play, but held back by the system: a
+                    // transient audio focus loss (call, voice message). The
+                    // Dart side keeps the session playing so the Android
+                    // media service stays in the foreground.
+                    "suppressed" to (p.playWhenReady &&
+                        p.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE),
+                )
+            )
+            sendPosition()
+            syncTicker()
+        }
+    }
+
+    private fun sendPosition() {
+        val p = player ?: return
+        send(
+            mapOf(
+                "type" to "position",
+                "position" to p.currentPosition,
+                "duration" to if (p.duration == C.TIME_UNSET) 0L else p.duration,
+            )
+        )
+    }
+
+    /// Position updates are only needed while the position moves; a paused
+    /// player would otherwise wake the main thread twice a second.
+    private var tickerRunning = false
+
+    private fun syncTicker() {
+        val want = player?.isPlaying == true
+        if (want && !tickerRunning) {
+            tickerRunning = true
+            handler.postDelayed(positionTicker, POSITION_INTERVAL_MS)
+        } else if (!want && tickerRunning) {
+            tickerRunning = false
+            handler.removeCallbacks(positionTicker)
         }
     }
 
     private val positionTicker = object : Runnable {
         override fun run() {
-            player?.let {
-                logDiagnosticPosition()
-                send(
-                    mapOf(
-                        "type" to "position",
-                        "position" to it.currentPosition,
-                        "duration" to if (it.duration == C.TIME_UNSET) 0L else it.duration,
-                    )
-                )
-            }
+            if (!tickerRunning) return
+            sendPosition()
             handler.postDelayed(this, POSITION_INTERVAL_MS)
         }
     }

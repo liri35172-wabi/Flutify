@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -6,12 +8,15 @@ import '../../../models/home_feed.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/spotify_provider.dart';
 import '../../../services/spotify_api_service.dart';
+import '../../../theme/flutify_tokens.dart';
 import '../../navigation/app_routes.dart';
+import '../../shell/desktop/desktop_window.dart';
 import '../../shell/shell_breakpoints.dart';
 import '../../widgets/content_bottom_spacer.dart';
 import '../../widgets/empty_state.dart';
-import '../../widgets/user_avatar.dart';
+import '../../widgets/hyper_surface.dart';
 import '../../widgets/toast/app_toast.dart';
+import '../../widgets/user_avatar.dart';
 import '../auth/login_screen.dart';
 import 'widgets/home_chip_bar.dart';
 import 'widgets/home_feed_grid.dart';
@@ -20,16 +25,18 @@ import 'widgets/home_shortcuts_grid.dart';
 import 'widgets/home_skeleton.dart';
 import 'widgets/home_top_gradient.dart';
 
-import 'package:flutify_app/ui/widgets/control_tooltip.dart';
-
-/// 主页：与官方 Spotify 客户端同源的 home 查询，按分区原样还原。
+/// Home: the same home query as the official Spotify client, restoring the
+/// sections as they are.
 ///
-/// 自上而下：
-/// 1. 筛选标签（吸顶；手机端左侧带头像，点按打开设置）；
-/// 2. 快捷入口网格（最多 8 个）；
-/// 3. 各分区：普通卡架 / 最近播放 / 推荐流网格（顺序与服务端一致）。
+/// Top to bottom:
+/// 1. Filter chips (pinned; on phones with an avatar on the left that opens
+///    Settings when tapped);
+/// 2. Shortcut grid (up to 8);
+/// 3. Sections: regular shelves / recently played / recommendation feed grid
+///    (in the server's order).
 ///
-/// 只订阅主页数据与加载状态；播放状态一律通过 read 调用，播放过程中主页不会重建。
+/// Only subscribes to home data and loading state; playback state is always
+/// accessed via read, so home does not rebuild during playback.
 class HomeScreen extends StatefulWidget {
   final VoidCallback onOpenSettings;
 
@@ -40,12 +47,18 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  /// 悬停快捷入口时的封面主色：只驱动顶部渐变（ValueListenable 避免整页重建）。
+  /// Dominant cover color while hovering a shortcut: only drives the top
+  /// gradient (a ValueListenable avoids rebuilding the whole page).
   final ValueNotifier<Color?> _hoverTint = ValueNotifier(null);
+
+  /// Vertical scroll offset of the list: smoothly drives the mobile status
+  /// bar takeover
+  final ValueNotifier<double> _scrollOffset = ValueNotifier(0);
 
   @override
   void dispose() {
     _hoverTint.dispose();
+    _scrollOffset.dispose();
     super.dispose();
   }
 
@@ -79,11 +92,17 @@ class _HomeScreenState extends State<HomeScreen> {
       (s) => s.isLoadingFeed,
     );
     final provider = context.read<SpotifyProvider>();
+    final statusBar = MediaQuery.paddingOf(context).top;
+    // Soft glass: the list runs on behind the status bar and fades out there;
+    // other materials end it below the status bar
+    final underStatusBar = !desktop && context.tokens.hyperMaterial;
 
     return Scaffold(
       body: Stack(
         children: [
-          // 顶部渐变（官方桌面端效果）：随快捷入口悬停的封面取色，固定在顶部不随滚动
+          // Top gradient (official desktop effect): takes its color from the
+          // hovered shortcut's cover and stays fixed at the top without
+          // scrolling
           Positioned(
             top: 0,
             left: 0,
@@ -92,21 +111,30 @@ class _HomeScreenState extends State<HomeScreen> {
             child: HomeTopGradient(tint: _hoverTint),
           ),
           SafeArea(
+            top: !underStatusBar,
             bottom: false,
-            child: RefreshIndicator(
-              onRefresh: _refresh,
-              child: CustomScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  HomeChipBar(
-                    chips: home.chips,
-                    selected: facet,
-                    onSelected: provider.selectHomeFacet,
-                    trailing: ControlTooltip(
-                      message: context.l10n.homeRefresh,
-                      placement: ControlTooltipPlacement.above,
-                      hitboxSize: 32,
-                      child: IconButton(
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                if (notification.metrics.axis == Axis.vertical) {
+                  _scrollOffset.value = notification.metrics.pixels;
+                }
+                return false;
+              },
+              child: RefreshIndicator(
+                onRefresh: _refresh,
+                edgeOffset: underStatusBar ? statusBar : 0,
+                child: CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    if (underStatusBar)
+                      SliverToBoxAdapter(child: SizedBox(height: statusBar)),
+                    HomeChipBar(
+                      chips: home.chips,
+                      selected: facet,
+                      onSelected: provider.selectHomeFacet,
+                      pinned: false,
+                      trailing: IconButton(
+                        tooltip: context.l10n.homeRefresh,
                         onPressed:
                             loading ||
                                 !context.read<SpotifyApiService>().isConfigured
@@ -116,34 +144,63 @@ class _HomeScreenState extends State<HomeScreen> {
                         iconSize: 20,
                         visualDensity: VisualDensity.compact,
                       ),
-                    ),
-                    background: HomeTopGradient(
-                      tint: _hoverTint,
-                      topOffset: MediaQuery.paddingOf(context).top,
-                      background: theme.scaffoldBackgroundColor,
-                    ),
-                    leading: desktop
-                        ? null
-                        : MouseRegion(
-                            cursor: SystemMouseCursors.click,
-                            child: GestureDetector(
-                              onTap: widget.onOpenSettings,
-                              child: const UserAvatar(size: 32),
+                      leading: desktop
+                          ? null
+                          : Semantics(
+                              button: true,
+                              label: context.l10n.commonSettings,
+                              child: MouseRegion(
+                                cursor: SystemMouseCursors.click,
+                                child: GestureDetector(
+                                  onTap: widget.onOpenSettings,
+                                  child: const UserAvatar(size: 36),
+                                ),
+                              ),
                             ),
-                          ),
-                  ),
-                  ..._content(
-                    context,
-                    home: home,
-                    facet: facet,
-                    loading: loading,
-                    desktop: desktop,
-                  ),
-                  const ContentBottomSpacer(),
-                ],
+                    ),
+                    ..._content(
+                      context,
+                      home: home,
+                      facet: facet,
+                      loading: loading,
+                      desktop: desktop,
+                    ),
+                    const ContentBottomSpacer(),
+                  ],
+                ),
               ),
             ),
           ),
+          // Mobile status bar takes over naturally (fully clear with no cut
+          // when unscrolled at the top, smoothly fading in when scrolling
+          // up)
+          if (!desktop)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: underStatusBar ? statusBar : statusBar + 20,
+              child: ValueListenableBuilder<double>(
+                valueListenable: _scrollOffset,
+                builder: (context, offset, _) {
+                  final t = (offset / 36.0).clamp(0.0, 1.0);
+                  if (t <= 0.001) return const SizedBox.shrink();
+                  return IgnorePointer(
+                    child: underStatusBar
+                        ? HyperAppBarBackground(
+                            tintColor: theme.scaffoldBackgroundColor,
+                            opacity: t,
+                          )
+                        : Opacity(
+                            opacity: t,
+                            child: _StatusBarBlur(
+                              color: theme.scaffoldBackgroundColor,
+                            ),
+                          ),
+                  );
+                },
+              ),
+            ),
         ],
       ),
     );
@@ -170,9 +227,11 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ];
     }
-    if (home.isEmpty && loading)
+    if (home.isEmpty && loading) {
       return [SliverToBoxAdapter(child: HomeSkeleton(desktop: desktop))];
-    // 续期凭据被吊销时任何请求都会失败，提示重新登录而不是「检查网络」
+    }
+    // When the refresh credential is revoked every request fails, so prompt
+    // to sign in again instead of "check the network"
     if (home.isEmpty &&
         context.select<AuthProvider, bool>((a) => a.sessionExpired)) {
       return [
@@ -193,7 +252,7 @@ class _HomeScreenState extends State<HomeScreen> {
         SliverToBoxAdapter(
           child: EmptyState(
             icon: failed
-                ? Icons.error_outline_rounded
+                ? Icons.wifi_off_rounded
                 : Icons.library_music_outlined,
             title: failed ? l10n.homeLoadFailedTitle : l10n.homeEmptyTitle,
             message: failed
@@ -206,7 +265,8 @@ class _HomeScreenState extends State<HomeScreen> {
       ];
     }
 
-    // 切换筛选标签期间旧内容半透明，表示正在刷新
+    // While switching filter chips, the old content is translucent to show
+    // it is refreshing
     return [
       for (final sliver in _sections(
         context,
@@ -222,8 +282,9 @@ class _HomeScreenState extends State<HomeScreen> {
     ];
   }
 
-  /// 分区 → sliver：连续的卡架合并进一个懒加载列表（30 余个分区只构建可见的几个），
-  /// 推荐流单独成网格。
+  /// Section -> sliver: consecutive shelves merge into one lazy list (of 30+
+  /// sections only the visible few are built); the recommendation feed gets
+  /// its own grid.
   List<Widget> _sections(
     BuildContext context,
     HomeFeed home, {
@@ -267,5 +328,65 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     flushShelves();
     return slivers;
+  }
+}
+
+/// Status bar background of the materials other than soft glass: bands whose
+/// blur shrinks downwards, under a tint fading the same way.
+class _StatusBarBlur extends StatelessWidget {
+  final Color color;
+
+  const _StatusBarBlur({required this.color});
+
+  static const List<double> _bandRadii = [60, 52, 44, 36, 28, 20, 12, 4];
+  static const List<double> _tintAlpha = [0.90, 0.78, 0.55, 0.25, 0.0];
+  static const List<double> _tintStops = [0, 0.48, 0.70, 0.88, 1.0];
+
+  @override
+  Widget build(BuildContext context) {
+    final solid = ColoredBox(color: color);
+    if (HyperBlendSurface.solidOnly(context)) return solid;
+    return ValueListenableBuilder<bool>(
+      valueListenable: DesktopWindow.fullscreenTransition,
+      builder: (context, transitioning, _) {
+        if (transitioning) return solid;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            BackdropGroup(
+              child: Column(
+                children: [
+                  for (final radius in _bandRadii)
+                    Expanded(
+                      child: ClipRect(
+                        child: BackdropFilter.grouped(
+                          filter: ImageFilter.blur(
+                            sigmaX: HyperBlendSurface.blurSigma(radius),
+                            sigmaY: HyperBlendSurface.blurSigma(radius),
+                            tileMode: TileMode.mirror,
+                          ),
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    for (final a in _tintAlpha) color.withValues(alpha: a),
+                  ],
+                  stops: _tintStops,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 }

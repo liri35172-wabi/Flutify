@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/theme/flutify_tokens.dart';
 import '../../../l10n/l10n.dart';
 import '../../../models/artist.dart';
 import '../../../models/track.dart';
 import '../../../services/spotify_api_service.dart';
+import '../../../theme/flutify_tokens.dart';
 import '../../navigation/app_routes.dart';
+import '../../widgets/app_modal.dart';
 import '../../widgets/cover_image.dart';
 
 /// The lyrics card's text opens destinations; the cover returns to artwork.
@@ -17,7 +18,7 @@ class PlayerDestinationsSheet extends StatefulWidget {
 
   static Future<void> show(BuildContext context, SpotifyTrack track) async {
     TransitionRoute<dynamic>? route;
-    await showModalBottomSheet<void>(
+    await showAppBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,

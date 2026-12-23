@@ -1,29 +1,34 @@
 import 'package:flutter/material.dart';
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:provider/provider.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../../models/app_preferences.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/library_provider.dart';
 import '../../../providers/playback_provider.dart';
+import '../../../providers/preferences_provider.dart';
 import '../../navigation/app_routes.dart';
 import '../../screens/auth/login_screen.dart';
+import '../../widgets/app_button.dart';
 import '../../widgets/create_playlist_dialog.dart';
 import '../../widgets/filter_pill.dart';
+import '../../widgets/menu/desktop_menu.dart';
 import '../panel_surface.dart';
 import 'library_sidebar_entry.dart';
 import 'library_sidebar_item.dart';
 
-import 'package:flutify_app/ui/widgets/control_tooltip.dart';
-
-/// 桌面端左栏「音乐库」。
+/// Desktop left sidebar "Your Library".
 ///
-/// 展开时：标题（点击收起）+ 新建歌单 → 类型筛选胶囊 → 库内搜索 / 排序 → 条目列表；
-/// 收起时（[compact]，72px）：图标按钮（点击展开）+ 新建 → 纯封面列表。
-/// 未登录时显示登录引导卡片，不展示任何本地示例内容。
+/// Expanded: title (tap to collapse) + new playlist → type filter pills →
+/// in-library search / sort → entry list. Collapsed ([compact], 72px): icon
+/// button (tap to expand) + new → list of covers only. When signed out it shows
+/// a sign-in prompt card and no local sample content.
 class LibrarySidebar extends StatefulWidget {
   final bool compact;
 
-  /// 收起 / 展开；窗口过窄被强制收起时为 null（按钮不可用）。
+  /// Collapse / expand; null when the window is too narrow and collapse is
+  /// forced (button disabled).
   final VoidCallback? onToggleCompact;
 
   const LibrarySidebar({
@@ -38,7 +43,10 @@ class LibrarySidebar extends StatefulWidget {
 
 class _LibrarySidebarState extends State<LibrarySidebar> {
   LibraryKind? _filter;
-  LibrarySort _sort = LibrarySort.recent;
+
+  /// Without a PreferencesProvider (some tests) the sort is kept in memory
+  /// only.
+  LibrarySort _unsavedSort = LibrarySort.recent;
   bool _searching = false;
   final TextEditingController _query = TextEditingController();
 
@@ -60,22 +68,35 @@ class _LibrarySidebarState extends State<LibrarySidebar> {
     AppRoutes.openPlaylist(context, library.createPlaylist(name));
   }
 
+  void _setSort(LibrarySort sort) {
+    final prefs = context.read<PreferencesProvider?>();
+    if (prefs == null) return setState(() => _unsavedSort = sort);
+    prefs.update(prefs.prefs.copyWith(librarySort: sort));
+  }
+
   @override
   Widget build(BuildContext context) {
     final signedIn = context.select<AuthProvider, bool>((a) => a.isSignedIn);
-    // 整个媒体库对象参与构建，任何收藏变化都会刷新；列表是写时复制的，开销可控
+    // The whole library object takes part in the build, so any saved-item
+    // change refreshes it; the lists are copy-on-write, so the cost stays
+    // manageable.
     final library = context.watch<LibraryProvider>();
     final playingUri = context.select<PlaybackProvider, String>(
       (p) => p.playbackContext.uri,
     );
     final l10n = context.l10n;
+    final sort =
+        context.select<PreferencesProvider?, LibrarySort?>(
+          (p) => p?.prefs.librarySort,
+        ) ??
+        _unsavedSort;
 
     final entries = signedIn
         ? LibrarySidebarEntry.build(
             library: library,
             l10n: l10n,
             filter: widget.compact ? null : _filter,
-            sort: _sort,
+            sort: sort,
             query: widget.compact ? '' : _query.text,
           )
         : const <LibrarySidebarEntry>[];
@@ -97,13 +118,13 @@ class _LibrarySidebarState extends State<LibrarySidebar> {
             _SearchSortRow(
               searching: _searching,
               controller: _query,
-              sort: _sort,
+              sort: sort,
               onSearchToggle: () => setState(() {
                 _searching = !_searching;
                 if (!_searching) _query.clear();
               }),
               onQueryChanged: (_) => setState(() {}),
-              onSortChanged: (s) => setState(() => _sort = s),
+              onSortChanged: _setSort,
             ),
           ],
           Expanded(
@@ -116,8 +137,10 @@ class _LibrarySidebarState extends State<LibrarySidebar> {
                       widget.compact ? 6 : 8,
                       0,
                       widget.compact ? 6 : 8,
-                      // 末尾留白随底部播放栏占位（MediaQuery 底部 padding）：
-                      // 悬浮胶囊盖在内容之上，不加的话最底部一条会被它遮住
+                      // The trailing padding follows the bottom player bar's
+                      // reserved space (MediaQuery bottom padding): the
+                      // floating capsule sits over the content, and without it
+                      // the last entry would be hidden underneath.
                       12 + MediaQuery.paddingOf(context).bottom,
                     ),
                     itemCount: entries.length,
@@ -140,7 +163,8 @@ class _LibrarySidebarState extends State<LibrarySidebar> {
   }
 }
 
-/// 标题行：展开时「▥ 音乐库 …… ＋」，收起时两个图标竖排。
+/// Header row: expanded shows "▥ Your Library ... +"; collapsed stacks the two
+/// icons vertically.
 class _Header extends StatelessWidget {
   final bool compact;
   final VoidCallback? onToggle;
@@ -158,21 +182,16 @@ class _Header extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final l10n = context.l10n;
 
-    final createButton = ControlTooltip(
-      message: l10n.libraryCreatePlaylist,
-      placement: ControlTooltipPlacement.below,
-      hitboxSize: 40,
-      child: IconButton(
-        icon: const Icon(Icons.add_rounded, size: 22),
-
-        onPressed: onCreate,
-        style: IconButton.styleFrom(
-          backgroundColor: colorScheme.surfaceContainerHigh,
-          foregroundColor: colorScheme.onSurface,
-          fixedSize: const Size(36, 36),
-          minimumSize: const Size(36, 36),
-          padding: EdgeInsets.zero,
-        ),
+    final createButton = IconButton(
+      icon: const Icon(Icons.add_rounded, size: 22),
+      tooltip: l10n.libraryCreatePlaylist,
+      onPressed: onCreate,
+      style: IconButton.styleFrom(
+        backgroundColor: colorScheme.surfaceContainerHigh,
+        foregroundColor: colorScheme.onSurface,
+        fixedSize: const Size(36, 36),
+        minimumSize: const Size(36, 36),
+        padding: EdgeInsets.zero,
       ),
     );
 
@@ -181,16 +200,11 @@ class _Header extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(0, 16, 0, 8),
         child: Column(
           children: [
-            ControlTooltip(
-              message: l10n.shellExpandLibrary,
-              placement: ControlTooltipPlacement.below,
-              hitboxSize: 40,
-              child: IconButton(
-                icon: const Icon(Icons.library_music_rounded),
-
-                color: colorScheme.onSurfaceVariant,
-                onPressed: onToggle,
-              ),
+            IconButton(
+              icon: const Icon(Icons.library_music_rounded),
+              tooltip: l10n.shellExpandLibrary,
+              color: colorScheme.onSurfaceVariant,
+              onPressed: onToggle,
             ),
             const SizedBox(height: 8),
             createButton,
@@ -203,33 +217,31 @@ class _Header extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(8, 12, 12, 8),
       child: Row(
         children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(8),
-            mouseCursor: onToggle == null
-                ? MouseCursor.defer
-                : SystemMouseCursors.click,
-            onTap: onToggle,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              child: Row(
-                children: [
-                  ControlTooltip(
-                    message: l10n.shellCollapseLibrary,
-                    placement: ControlTooltipPlacement.below,
-                    hitboxSize: 40,
-                    child: Icon(
+          Tooltip(
+            message: l10n.shellCollapseLibrary,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              mouseCursor: onToggle == null
+                  ? MouseCursor.defer
+                  : SystemMouseCursors.click,
+              onTap: onToggle,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Row(
+                  children: [
+                    Icon(
                       Icons.library_music_rounded,
                       color: colorScheme.onSurfaceVariant,
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    l10n.navLibrary,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+                    const SizedBox(width: 12),
+                    Text(
+                      l10n.navLibrary,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -241,7 +253,8 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// 类型筛选：歌单 / 专辑 / 艺人；再次点击已选中的项取消筛选。
+/// Type filter: playlists / albums / artists; tapping the selected one again
+/// clears the filter.
 class _FilterRow extends StatelessWidget {
   final LibraryKind? selected;
   final ValueChanged<LibraryKind?> onSelected;
@@ -257,28 +270,23 @@ class _FilterRow extends StatelessWidget {
       LibraryKind.artist: l10n.filterArtists,
     };
     return SizedBox(
-      height: 44,
+      height: 48,
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
         children: [
           if (selected != null) ...[
-            ControlTooltip(
-              message: l10n.libraryClearFilter,
-              placement: ControlTooltipPlacement.below,
-              hitboxSize: 40,
-              child: IconButton(
-                icon: const Icon(Icons.close_rounded, size: 18),
-
-                onPressed: () => onSelected(null),
-                style: IconButton.styleFrom(
-                  fixedSize: const Size(32, 32),
-                  minimumSize: const Size(32, 32),
-                  padding: EdgeInsets.zero,
-                  backgroundColor: Theme.of(
-                    context,
-                  ).colorScheme.surfaceContainerHigh,
-                ),
+            IconButton(
+              icon: const Icon(Icons.close_rounded, size: 18),
+              tooltip: l10n.libraryClearFilter,
+              onPressed: () => onSelected(null),
+              style: IconButton.styleFrom(
+                fixedSize: const Size(40, 40),
+                minimumSize: const Size(40, 40),
+                padding: EdgeInsets.zero,
+                backgroundColor: Theme.of(
+                  context,
+                ).colorScheme.surfaceContainerHigh,
               ),
             ),
             const SizedBox(width: 8),
@@ -300,7 +308,7 @@ class _FilterRow extends StatelessWidget {
   }
 }
 
-/// 库内搜索（点击放大镜展开输入框）与排序菜单。
+/// In-library search (tap the magnifier to expand the field) and sort menu.
 class _SearchSortRow extends StatelessWidget {
   final bool searching;
   final TextEditingController controller;
@@ -343,15 +351,10 @@ class _SearchSortRow extends StatelessWidget {
                   decoration: InputDecoration(
                     hintText: l10n.librarySearchHint,
                     prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                    suffixIcon: ControlTooltip(
-                      message: l10n.libraryCloseSearch,
-                      placement: ControlTooltipPlacement.below,
-                      hitboxSize: 40,
-                      child: IconButton(
-                        icon: const Icon(Icons.close_rounded, size: 16),
-
-                        onPressed: onSearchToggle,
-                      ),
+                    suffixIcon: IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 16),
+                      tooltip: l10n.libraryCloseSearch,
+                      onPressed: onSearchToggle,
                     ),
                     contentPadding: EdgeInsets.zero,
                     border: OutlineInputBorder(
@@ -371,20 +374,15 @@ class _SearchSortRow extends StatelessWidget {
               ),
             )
           else ...[
-            ControlTooltip(
-              message: l10n.librarySearchHint,
-              placement: ControlTooltipPlacement.below,
-              hitboxSize: 40,
-              child: IconButton(
-                icon: const Icon(Icons.search_rounded, size: 20),
-
-                color: colorScheme.onSurfaceVariant,
-                onPressed: onSearchToggle,
-              ),
+            IconButton(
+              icon: const Icon(Icons.search_rounded, size: 20),
+              tooltip: l10n.librarySearchHint,
+              color: colorScheme.onSurfaceVariant,
+              onPressed: onSearchToggle,
             ),
             const Spacer(),
           ],
-          PopupMenuButton<LibrarySort>(
+          FlutifyPopupMenuButton<LibrarySort>(
             tooltip: '',
             initialValue: sort,
             onSelected: onSortChanged,
@@ -427,7 +425,7 @@ class _SearchSortRow extends StatelessWidget {
   }
 }
 
-/// 未登录时的引导卡片。
+/// Sign-in prompt card shown when signed out.
 class _SignInCard extends StatelessWidget {
   const _SignInCard();
 
@@ -452,7 +450,7 @@ class _SignInCard extends StatelessWidget {
             Text(
               l10n.shellSignInTitle,
               style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(height: 6),
@@ -463,11 +461,11 @@ class _SignInCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
-            FilledButton(
+            AppButton.filled(
               onPressed: () => LoginScreen.open(context),
-              style: FilledButton.styleFrom(
-                backgroundColor: colorScheme.onSurface,
-                foregroundColor: colorScheme.surface,
+              decoration: M3EButtonDecoration(
+                backgroundColor: WidgetStatePropertyAll(colorScheme.onSurface),
+                foregroundColor: WidgetStatePropertyAll(colorScheme.surface),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 20,
                   vertical: 10,

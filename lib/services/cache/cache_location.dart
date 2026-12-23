@@ -2,13 +2,15 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart'
     show CacheObject;
 import 'package:path/path.dart' as p;
 
-import '../storage_service.dart';
+import '../../core/file_digest.dart';
+import '../lyrics/smart_lyrics_cache.dart'
+    show SmartLyricsCache, SmartLyricsIndexEntry;
+import '../storage/cache_prefs_store.dart';
 import 'cache_directory_access.dart';
 
 enum CacheCategory { audio, artwork, lyrics }
@@ -40,14 +42,14 @@ class CacheLock {
   Future<void> _tail = Future.value();
   Future<T> run<T>(Future<T> Function() action) {
     final result = _tail.then((_) => action());
-    _tail = result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    _tail = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     return result;
   }
 }
 
 /// Owns only disposable category directories, never their selected parent.
 class CacheLocation extends ChangeNotifier {
-  final StorageService storage;
+  final CachePrefsStore storage;
   String _defaultRoot;
   String get defaultRoot => _defaultRoot;
   final String applicationRoot;
@@ -61,6 +63,11 @@ class CacheLocation extends ChangeNotifier {
   Future<CacheResult> Function(Future<CacheResult> Function())?
   artworkMaintenance;
   Future<void> Function()? prepareLegacyArtwork;
+
+  /// Flushes the pending smart-cache index before moving the lyrics cache
+  /// directory (call while already holding [lock], to avoid a re-entrant
+  /// deadlock).
+  Future<void> Function()? prepareLyricsMigration;
   bool _legacyArtworkPrepared = false;
   Timer? _pendingTimer;
   bool _disposed = false;
@@ -69,9 +76,8 @@ class CacheLocation extends ChangeNotifier {
     this.storage,
     String defaultRoot, {
     String? applicationRoot,
-    String? legacyArtworkDirectory,
+    this._legacyArtworkDirectory,
   }) : _defaultRoot = defaultRoot,
-       _legacyArtworkDirectory = legacyArtworkDirectory,
        applicationRoot =
            applicationRoot ?? File(Platform.resolvedExecutable).parent.path;
 
@@ -120,8 +126,9 @@ class CacheLocation extends ChangeNotifier {
         if (data == null) continue;
         final preset = CachePreset.values.byName(data['preset'] as String);
         final choice = CacheSelection(preset, data['path'] as String? ?? '');
-        if (preset == CachePreset.custom && !_valid(choice.customPath))
+        if (preset == CachePreset.custom && !_valid(choice.customPath)) {
           continue;
+        }
         _selections[category] = choice;
         _old[category] = (data['old'] as List<dynamic>? ?? [])
             .whereType<String>()
@@ -256,42 +263,47 @@ class CacheLocation extends ChangeNotifier {
     }
   }
 
-  Future<CacheResult> change(CacheCategory category, CacheSelection choice) =>
-      lock.run(() async {
-        if (choice.preset == CachePreset.custom &&
-            !_valid(choice.customPath.trim())) {
-          throw const FormatException(
-            'An absolute local directory is required',
-          );
-        }
-        final target = p.join(_root(choice), folder(category));
-        final old = directory(category);
-        if (p.isWithin(old, target) || p.isWithin(target, old)) {
-          throw const FormatException(
-            'Cache directories cannot contain one another',
-          );
-        }
-        await prepare(target);
-        if (choice.preset == CachePreset.custom) {
-          await CacheDirectoryAccess.remember(choice.customPath.trim());
-        }
-        if (p.equals(old, target)) return _migrate(category);
-        final previous = selection(category);
-        final previousOld = {...?_old[category]};
-        (_old[category] ??= {}).add(old);
-        _old[category]!.removeWhere((path) => p.equals(path, target));
-        _selections[category] = choice;
-        try {
-          await _save();
-        } catch (_) {
-          _selections[category] = previous;
-          _old[category] = previousOld;
-          rethrow;
-        }
-        final result = await _migrate(category);
-        notifyListeners();
-        return result;
-      });
+  Future<CacheResult> change(
+    CacheCategory category,
+    CacheSelection choice,
+  ) => lock.run(() async {
+    if (choice.preset == CachePreset.custom &&
+        !_valid(choice.customPath.trim())) {
+      throw const FormatException('An absolute local directory is required');
+    }
+    final target = p.join(_root(choice), folder(category));
+    final old = directory(category);
+    if (p.isWithin(old, target) || p.isWithin(target, old)) {
+      throw const FormatException(
+        'Cache directories cannot contain one another',
+      );
+    }
+    await prepare(target);
+    if (choice.preset == CachePreset.custom) {
+      await CacheDirectoryAccess.remember(choice.customPath.trim());
+    }
+    if (p.equals(old, target)) return _migrate(category);
+    if (category == CacheCategory.lyrics && prepareLyricsMigration != null) {
+      try {
+        await prepareLyricsMigration!();
+      } catch (_) {}
+    }
+    final previous = selection(category);
+    final previousOld = {...?_old[category]};
+    (_old[category] ??= {}).add(old);
+    _old[category]!.removeWhere((path) => p.equals(path, target));
+    _selections[category] = choice;
+    try {
+      await _save();
+    } catch (_) {
+      _selections[category] = previous;
+      _old[category] = previousOld;
+      rethrow;
+    }
+    final result = await _migrate(category);
+    notifyListeners();
+    return result;
+  });
 
   Future<CacheResult> resumeMigrations() => lock.run(() async {
     final result = CacheResult();
@@ -330,23 +342,30 @@ class CacheLocation extends ChangeNotifier {
           continue;
         }
       }
-      result.add(
-        category == CacheCategory.artwork
-            ? await transferArtwork(source, directory(category))
-            : await transferDirectory(
-                source,
-                directory(category),
-                protected: category == CacheCategory.audio ? audioInUse : null,
-              ),
-      );
+      result.add(switch (category) {
+        CacheCategory.artwork => await transferArtwork(
+          source,
+          directory(category),
+        ),
+        CacheCategory.lyrics => await transferLyrics(
+          source,
+          directory(category),
+        ),
+        CacheCategory.audio => await transferDirectory(
+          source,
+          directory(category),
+          protected: audioInUse,
+        ),
+      });
       if (!await Directory(source).exists()) sources.remove(source);
     }
     await _save();
     if (result.deferred > 0) {
       _pendingTimer?.cancel();
       _pendingTimer = Timer(const Duration(seconds: 15), () {
-        if (!_disposed)
+        if (!_disposed) {
           unawaited(resumeMigrations().catchError((Object _) => CacheResult()));
+        }
       });
     }
     return result;
@@ -401,14 +420,14 @@ class CacheLocation extends ChangeNotifier {
         Directory? temp;
         try {
           final size = await entry.length();
-          final digest = await sha256.bind(entry.openRead()).first;
+          final digest = await sha256OfFile(entry);
           if (await FileSystemEntity.type(dest.path, followLinks: false) ==
               FileSystemEntityType.link) {
             throw FileSystemException('Destination is a link', dest.path);
           }
           if (await dest.exists()) {
             if (await dest.length() != size ||
-                await sha256.bind(dest.openRead()).first != digest) {
+                await sha256OfFile(dest) != digest) {
               throw FileSystemException(
                 'Destination differs; original retained',
                 dest.path,
@@ -418,7 +437,7 @@ class CacheLocation extends ChangeNotifier {
             temp = await Directory(target).createTemp('.migrate-');
             final copy = await entry.copy(p.join(temp.path, 'data'));
             if (await copy.length() != size ||
-                await sha256.bind(copy.openRead()).first != digest) {
+                await sha256OfFile(copy) != digest) {
               throw FileSystemException(
                 'Cache copy verification failed',
                 entry.path,
@@ -458,8 +477,9 @@ class CacheLocation extends ChangeNotifier {
     String target,
   ) async {
     final result = CacheResult();
-    if (p.equals(source, target) || !await Directory(source).exists())
+    if (p.equals(source, target) || !await Directory(source).exists()) {
       return result;
+    }
     final sourceIndex = File(p.join(source, 'index.json'));
     final targetIndex = File(p.join(target, 'index.json'));
     try {
@@ -486,8 +506,9 @@ class CacheLocation extends ChangeNotifier {
           merged.putIfAbsent(item.key, () => item);
         }
       }
-      if (original.isNotEmpty)
+      if (original.isNotEmpty) {
         await writeArtworkIndex(targetIndex, merged.values);
+      }
       if (await sourceIndex.exists()) {
         if (retained.isEmpty) {
           final bytes = await sourceIndex.length();
@@ -499,8 +520,9 @@ class CacheLocation extends ChangeNotifier {
         }
       }
       final dir = Directory(source);
-      if (await dir.exists() && await dir.list(followLinks: false).isEmpty)
+      if (await dir.exists() && await dir.list(followLinks: false).isEmpty) {
         await dir.delete();
+      }
     } catch (_) {
       result.failed++;
     }
@@ -529,6 +551,242 @@ class CacheLocation extends ChangeNotifier {
       await (await File(
         p.join(staging.path, 'index'),
       ).writeAsString(jsonEncode(data), flush: true)).rename(file.path);
+    } finally {
+      final temp = File(p.join(staging.path, 'index'));
+      if (await temp.exists()) await temp.delete();
+      await staging.delete();
+    }
+  }
+
+  /// Moves the lyrics cache directory: merges `smart_lyrics_index.json` from
+  /// both sides (keeping the newer payload and taking
+  /// `max(lastPlayedAtMs)`), and resolves same-name `resolved_*.json` and
+  /// `.lrc` conflicts by atomically replacing with the newer version or
+  /// keeping the target, so that moving back into an existing directory has
+  /// zero failures and leaves no old directory behind.
+  static Future<CacheResult> transferLyrics(
+    String source,
+    String target,
+  ) async {
+    final result = CacheResult();
+    if (p.equals(source, target) || !await Directory(source).exists()) {
+      return result;
+    }
+    const indexName = SmartLyricsCache.indexFileName;
+    final sourceIndex = File(p.join(source, indexName));
+    final targetIndex = File(p.join(target, indexName));
+    try {
+      await _checkAncestors(source);
+      await prepare(target);
+      await _checkAncestors(sourceIndex.path);
+      await _checkAncestors(targetIndex.path);
+      if (await FileSystemEntity.type(sourceIndex.path, followLinks: false) ==
+              FileSystemEntityType.link ||
+          await FileSystemEntity.type(targetIndex.path, followLinks: false) ==
+              FileSystemEntityType.link) {
+        throw FileSystemException(
+          'Lyrics index cannot be a symbolic link',
+          sourceIndex.path,
+        );
+      }
+
+      final sourceEntries = await readLyricsIndex(sourceIndex);
+      final targetEntries = await readLyricsIndex(targetIndex);
+      final sourceByFile = {
+        for (final entry in sourceEntries.values) entry.fileName: entry,
+      };
+      final targetByFile = {
+        for (final entry in targetEntries.values) entry.fileName: entry,
+      };
+      final dir = Directory(source);
+
+      await for (final entry in dir.list(followLinks: false)) {
+        final name = p.basename(entry.path);
+        if (name == indexName) continue;
+        if (entry is! File) {
+          result.failed++;
+          continue;
+        }
+        final dest = File(p.join(target, name));
+        Directory? temp;
+        try {
+          final size = await entry.length();
+          final digest = await sha256OfFile(entry);
+          if (await FileSystemEntity.type(dest.path, followLinks: false) ==
+              FileSystemEntityType.link) {
+            throw FileSystemException('Destination is a link', dest.path);
+          }
+          var shouldCopy = !await dest.exists();
+          if (!shouldCopy) {
+            final same =
+                await dest.length() == size &&
+                await sha256OfFile(dest) == digest;
+            if (!same) {
+              shouldCopy = await _isNewerLyricsCacheFile(
+                sourceFile: entry,
+                targetFile: dest,
+                fileName: name,
+                sourceEntry: sourceByFile[name],
+                targetEntry: targetByFile[name],
+              );
+            }
+          }
+          if (shouldCopy) {
+            temp = await Directory(target).createTemp('.migrate-');
+            final copy = await entry.copy(p.join(temp.path, 'data'));
+            if (await copy.length() != size ||
+                await sha256OfFile(copy) != digest) {
+              throw FileSystemException(
+                'Cache copy verification failed',
+                entry.path,
+              );
+            }
+            await copy.rename(dest.path);
+          }
+          entry.deleteSync();
+          result.bytes += size;
+          result.files++;
+        } on FileSystemException {
+          result.failed++;
+        } finally {
+          if (temp != null) {
+            final data = File(p.join(temp.path, 'data'));
+            if (await data.exists()) await data.delete();
+            await temp.delete();
+          }
+        }
+      }
+
+      final merged = Map<String, SmartLyricsIndexEntry>.from(targetEntries);
+      final retained = <String, SmartLyricsIndexEntry>{};
+      for (final item in sourceEntries.values) {
+        final name = item.fileName;
+        if (p.basename(name) != name || name == '.' || name == '..') {
+          retained[item.trackId] = item;
+          result.failed++;
+          continue;
+        }
+        if (await File(p.join(source, name)).exists()) {
+          retained[item.trackId] = item;
+        } else if (await File(p.join(target, name)).exists()) {
+          final existing = merged[item.trackId];
+          if (existing == null) {
+            merged[item.trackId] = item;
+          } else {
+            final sourceNewer =
+                item.createdAtMs > existing.createdAtMs ||
+                (item.createdAtMs == existing.createdAtMs &&
+                    item.lastPlayedAtMs > existing.lastPlayedAtMs);
+            final winner = sourceNewer ? item : existing;
+            final maxLastPlayed = item.lastPlayedAtMs > existing.lastPlayedAtMs
+                ? item.lastPlayedAtMs
+                : existing.lastPlayedAtMs;
+            final mergedKeys = List<String>.unmodifiable({
+              ...existing.sourceKeys,
+              ...item.sourceKeys,
+            });
+            merged[item.trackId] = winner.copyWith(
+              lastPlayedAtMs: maxLastPlayed,
+              sourceKeys: mergedKeys,
+            );
+          }
+        }
+      }
+
+      if (sourceEntries.isNotEmpty) {
+        await writeLyricsIndex(targetIndex, merged);
+      }
+      if (await sourceIndex.exists()) {
+        if (retained.isEmpty) {
+          final bytes = await sourceIndex.length();
+          await sourceIndex.delete();
+          result.bytes += bytes;
+          result.files++;
+        } else {
+          await writeLyricsIndex(sourceIndex, retained);
+        }
+      }
+      if (await dir.exists() && await dir.list(followLinks: false).isEmpty) {
+        await dir.delete();
+      }
+    } catch (_) {
+      result.failed++;
+    }
+    return result;
+  }
+
+  static Future<bool> _isNewerLyricsCacheFile({
+    required File sourceFile,
+    required File targetFile,
+    required String fileName,
+    SmartLyricsIndexEntry? sourceEntry,
+    SmartLyricsIndexEntry? targetEntry,
+  }) async {
+    if (fileName.startsWith('resolved_') && fileName.endsWith('.json')) {
+      final srcMeta = sourceEntry != null
+          ? (sourceEntry.createdAtMs, sourceEntry.lastPlayedAtMs)
+          : await _readResolvedTimestamps(sourceFile);
+      final dstMeta = targetEntry != null
+          ? (targetEntry.createdAtMs, targetEntry.lastPlayedAtMs)
+          : await _readResolvedTimestamps(targetFile);
+      if (srcMeta != null && dstMeta != null) {
+        if (srcMeta.$1 != dstMeta.$1) return srcMeta.$1 > dstMeta.$1;
+        return srcMeta.$2 > dstMeta.$2;
+      }
+    }
+    return sourceFile.lastModifiedSync().isAfter(targetFile.lastModifiedSync());
+  }
+
+  static Future<(int, int)?> _readResolvedTimestamps(File file) async {
+    try {
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! Map) return null;
+      final created = decoded['createdAtMs'];
+      final played = decoded['lastPlayedAtMs'];
+      if (created is int && played is int) return (created, played);
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<Map<String, SmartLyricsIndexEntry>> readLyricsIndex(
+    File file,
+  ) async {
+    if (!await file.exists()) return {};
+    try {
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! Map ||
+          decoded['schemaVersion'] != SmartLyricsCache.schemaVersion) {
+        return {};
+      }
+      final rawEntries = decoded['entries'];
+      if (rawEntries is! Map) return {};
+      final result = <String, SmartLyricsIndexEntry>{};
+      for (final raw in rawEntries.values) {
+        final entry = SmartLyricsIndexEntry.fromJson(raw);
+        if (entry != null) result[entry.trackId] = entry;
+      }
+      return result;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  static Future<void> writeLyricsIndex(
+    File file,
+    Map<String, SmartLyricsIndexEntry> entries,
+  ) async {
+    await prepare(file.parent.path);
+    final payload = jsonEncode({
+      'schemaVersion': SmartLyricsCache.schemaVersion,
+      'entries': {for (final e in entries.entries) e.key: e.value.toJson()},
+    });
+    final staging = await file.parent.createTemp('.lyrics-index-');
+    try {
+      await (await File(
+        p.join(staging.path, 'index'),
+      ).writeAsString(payload, flush: true)).rename(file.path);
     } finally {
       final temp = File(p.join(staging.path, 'index'));
       if (await temp.exists()) await temp.delete();

@@ -6,16 +6,27 @@ import 'package:flutter/gestures.dart';
 
 /// Shared Apple-style timing for the Android player's coordinated transitions.
 abstract final class PlayerLyricsMotion {
-  // Responsive takeoff with a long, gentle landing on entry.
+  // Responsive takeoff with a long, gentle landing; no bounce.
+  // The scene's geometry receives this already-eased value.
   static const curve = Cubic(0.22, 0.8, 0.22, 1);
-  // A restrained overshoot gives the return flight a spring-like settle rather
-  // than making the controls disappear sooner on an otherwise linear path.
-  static const artworkReturnCurve = Cubic(0.34, 1.38, 0.64, 1);
+
+  /// Glass frame and translation chip. UIKit ease-in-out, so the material
+  /// forms and dissolves across the whole flight. The geometry curve above
+  /// is front-loaded; using it for opacity makes the frame pop in and vanish
+  /// while the metadata is still moving.
+  static const frameCurve = Cubic(0.42, 0.0, 0.58, 1);
   static const duration = Duration(milliseconds: 640);
-  static const artworkReturnDuration = Duration(milliseconds: 560);
   static const chromeDuration = Duration(milliseconds: 300);
   static const foldCurve = Cubic(0.32, 0.72, 0, 1);
   static const foldDuration = Duration(milliseconds: 420);
+
+  /// Translation chip while the card folds. [chrome] is already on [foldCurve],
+  /// which drops most of the way in the first 100ms. This ease-out keeps the
+  /// chip readable as it rides the card, then settles it away.
+  static const chipFoldCurve = Cubic(0.0, 0.6, 0.2, 1.0);
+
+  static double chipFold(double chrome) =>
+      chipFoldCurve.transform(chrome.clamp(0.0, 1.0));
   static const idleDelay = Duration(milliseconds: 3500);
 }
 
@@ -31,14 +42,26 @@ class PlayerLyricsController extends ChangeNotifier {
   PlayerLyricsController({required TickerProvider vsync})
     : transition = AnimationController(vsync: vsync),
       queueTransition = AnimationController(vsync: vsync),
+      frame = AnimationController(vsync: vsync),
+      translationReveal = AnimationController(vsync: vsync),
       chrome = AnimationController(vsync: vsync, value: 1) {
     transition.addListener(notifyListeners);
     queueTransition.addListener(notifyListeners);
+    frame.addListener(notifyListeners);
+    translationReveal.addListener(notifyListeners);
     chrome.addListener(notifyListeners);
   }
 
   final AnimationController transition;
   final AnimationController queueTransition;
+
+  /// 0–1 presence of the glass frame. Same flight length as [transition],
+  /// eased with [PlayerLyricsMotion.frameCurve].
+  final AnimationController frame;
+
+  /// 0–1 presence of the lyrics translation chip. Tracks lyrics only, so it
+  /// pops back when leaving lyrics for the queue while the frame stays.
+  final AnimationController translationReveal;
   final AnimationController chrome;
   final Map<int, Offset> _pointers = {};
   Timer? _timer;
@@ -53,52 +76,18 @@ class PlayerLyricsController extends ChangeNotifier {
   bool _interactionSuspended = false;
   bool _pinned = false;
   bool _disposed = false;
-  double? _artworkReturnStartValue;
-  double? _artworkReturnStartProgress;
-  double? _layoutRetargetStartValue;
-  double? _layoutRetargetStartProgress;
-  double? _layoutRetargetTarget;
 
   bool get controlsVisible => !_idle;
+
+  /// Whether a view switch, the frame / translation reveal or the idle fold is running.
+  bool get isAnimating =>
+      transition.isAnimating ||
+      queueTransition.isAnimating ||
+      frame.isAnimating ||
+      translationReveal.isAnimating ||
+      chrome.isAnimating;
   double get lyricsProgress =>
       (transition.value - queueTransition.value).clamp(0.0, 1.0);
-
-  double get _rawArtworkReturnProgress {
-    final startValue = _artworkReturnStartValue;
-    final startProgress = _artworkReturnStartProgress;
-    if (startValue == null || startProgress == null || startValue <= 0) {
-      return transition.value;
-    }
-    final t = ((startValue - transition.value) / startValue).clamp(0.0, 1.0);
-    return startProgress *
-        (1 - PlayerLyricsMotion.artworkReturnCurve.transform(t));
-  }
-
-  /// Geometry stays bounded while pane weights remain on the shared controller.
-  /// A retarget maps the controller's remaining travel onto the visible layout
-  /// so interrupting the spring does not introduce a handoff jump.
-  double get layoutProgress {
-    final startValue = _layoutRetargetStartValue;
-    final startProgress = _layoutRetargetStartProgress;
-    final target = _layoutRetargetTarget;
-    if (startValue != null && startProgress != null && target != null) {
-      final span = target - startValue;
-      if (span.abs() < 0.000001) return target.clamp(0.0, 1.0);
-      final t = ((transition.value - startValue) / span).clamp(0.0, 1.0);
-      return (startProgress + (target - startProgress) * t).clamp(0.0, 1.0);
-    }
-    return _rawArtworkReturnProgress.clamp(0.0, 1.0);
-  }
-
-  /// Normalized amount of the return spring's overshoot, for a subtle visual
-  /// settle that cannot create negative sizes or opacity values.
-  double get artworkReturnBounce {
-    if (_artworkReturnStartValue == null) return 0;
-    return (-_rawArtworkReturnProgress / 0.05).clamp(0.0, 1.0);
-  }
-
-  double get layoutLyricsProgress =>
-      (layoutProgress - queueTransition.value).clamp(0.0, 1.0);
 
   void configure({
     required bool reduceMotion,
@@ -112,13 +101,10 @@ class PlayerLyricsController extends ChangeNotifier {
     _accessibleNavigation = accessibleNavigation;
     _gestureStartedFolded = false;
     if (reduceMotion) {
-      _artworkReturnStartValue = null;
-      _artworkReturnStartProgress = null;
-      _layoutRetargetStartValue = null;
-      _layoutRetargetStartProgress = null;
-      _layoutRetargetTarget = null;
       transition.value = _lyrics || _queue ? 1 : 0;
       queueTransition.value = _queue ? 1 : 0;
+      frame.value = _lyrics || _queue ? 1 : 0;
+      translationReveal.value = _lyrics ? 1 : 0;
       chrome.value = _idle ? 0 : 1;
     }
     if (accessibleNavigation) {
@@ -134,33 +120,6 @@ class PlayerLyricsController extends ChangeNotifier {
     assert(!lyrics || !queue);
     if (_lyrics == lyrics && _queue == queue) return;
     final queueFlight = queue || _queue;
-    final returningToArtwork = _lyrics && !lyrics && !queue;
-    final targetLayoutProgress = lyrics || queue ? 1.0 : 0.0;
-    final visibleProgress = layoutProgress;
-    if (returningToArtwork) {
-      _layoutRetargetStartValue = null;
-      _layoutRetargetStartProgress = null;
-      _layoutRetargetTarget = null;
-      _artworkReturnStartValue = transition.value;
-      _artworkReturnStartProgress = visibleProgress;
-    } else if (_artworkReturnStartValue != null ||
-        _layoutRetargetStartValue != null) {
-      // Keep the actual pane-weight controller untouched. Retarget just the
-      // geometry from its current visible point toward the new destination.
-      _artworkReturnStartValue = null;
-      _artworkReturnStartProgress = null;
-      _layoutRetargetStartValue = transition.value;
-      _layoutRetargetStartProgress = visibleProgress;
-      _layoutRetargetTarget = targetLayoutProgress;
-    } else {
-      _artworkReturnStartValue = null;
-      _artworkReturnStartProgress = null;
-      _layoutRetargetStartValue = null;
-      _layoutRetargetStartProgress = null;
-      _layoutRetargetTarget = null;
-    }
-    // Keep the pane-weight controller bounded and linear on return; only the
-    // shared layout receives a restrained overshoot before settling at artwork.
     // A footer onTap changes views after pointer-down. Retain
     // that gesture's origin even with reduced motion, where chrome snaps to 1.
     // Another held finger cannot reopen the queue card either.
@@ -190,13 +149,9 @@ class PlayerLyricsController extends ChangeNotifier {
         ? Duration.zero
         : queueFlight
         ? PlayerQueueMotion.duration
-        : returningToArtwork
-        ? PlayerLyricsMotion.artworkReturnDuration
         : PlayerLyricsMotion.duration;
     final curve = queueFlight
         ? PlayerQueueMotion.curve
-        : returningToArtwork
-        ? Curves.linear
         : PlayerLyricsMotion.curve;
     // Easing the controller itself starts every reversal at its current value.
     // Switching between forward/reverse CurvedAnimations can otherwise jump.
@@ -209,6 +164,26 @@ class PlayerLyricsController extends ChangeNotifier {
     // Equal timing keeps queue <= shared progress; the remainder is lyrics.
     queueTransition
         .animateTo(queue ? 1 : 0, duration: duration, curve: curve)
+        .whenCompleteOrCancel(() {
+          if (!_disposed) _scheduleIdle();
+        });
+    // Material uses its own curve but the same duration, so a reversal
+    // continues from the current value and still lands with the geometry.
+    frame
+        .animateTo(
+          lyrics || queue ? 1 : 0,
+          duration: duration,
+          curve: PlayerLyricsMotion.frameCurve,
+        )
+        .whenCompleteOrCancel(() {
+          if (!_disposed) _scheduleIdle();
+        });
+    translationReveal
+        .animateTo(
+          lyrics ? 1 : 0,
+          duration: duration,
+          curve: PlayerLyricsMotion.frameCurve,
+        )
         .whenCompleteOrCancel(() {
           if (!_disposed) _scheduleIdle();
         });
@@ -285,7 +260,8 @@ class PlayerLyricsController extends ChangeNotifier {
     }
   }
 
-  /// 固定控制区：不再因静止或上滑而收起成底部小条。
+  /// Pins the controls: they no longer collapse into the small bottom bar when
+  /// idle or on swipe-up.
   void setPinned(bool pinned) {
     if (_pinned == pinned) return;
     _pinned = pinned;
@@ -330,6 +306,8 @@ class PlayerLyricsController extends ChangeNotifier {
         _pointers.isNotEmpty ||
         transition.isAnimating ||
         queueTransition.isAnimating ||
+        frame.isAnimating ||
+        translationReveal.isAnimating ||
         transition.value != 1 ||
         queueTransition.value != (_queue ? 1 : 0)) {
       return;
@@ -360,6 +338,8 @@ class PlayerLyricsController extends ChangeNotifier {
     _timer?.cancel();
     transition.dispose();
     queueTransition.dispose();
+    frame.dispose();
+    translationReveal.dispose();
     chrome.dispose();
     super.dispose();
   }

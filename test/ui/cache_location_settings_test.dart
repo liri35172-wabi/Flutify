@@ -1,11 +1,11 @@
 import 'dart:io';
 
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
-import 'package:flutify_app/core/theme/md3e_theme.dart';
 import 'package:flutify_app/l10n/app_localizations.dart';
 import 'package:flutify_app/services/cache/cache_location.dart';
 import 'package:flutify_app/services/protocol/audio_cache_store.dart';
 import 'package:flutify_app/services/storage_service.dart';
+import 'package:flutify_app/theme/md3e_theme.dart';
 import 'package:flutify_app/ui/screens/settings/sections/storage_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -46,7 +46,7 @@ void main() {
     storage = await StorageService.init();
     temp = await Directory.systemTemp.createTemp('flutify-cache-ui-');
     location = CacheLocation(
-      storage,
+      storage.cache,
       p.join(temp.path, 'default'),
       applicationRoot: temp.path,
     );
@@ -73,6 +73,8 @@ void main() {
       MultiProvider(
         providers: [
           Provider<StorageService>.value(value: storage),
+          Provider<PreferencesStore>.value(value: storage.preferences),
+          Provider<CachePrefsStore>.value(value: storage.cache),
           ListenableProvider<CacheLocation?>.value(value: location),
           Provider<AudioCacheStore?>.value(value: null),
         ],

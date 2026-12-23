@@ -7,7 +7,7 @@
 > 安装包由 GitHub Actions 自动构建（`.github/workflows/build.yml`），支持标签发布与手动指定版本发布。
 >
 > Android 使用 Media3 / 系统 Widevine 原生播放，Windows 播放使用 WebView2；
-> 全曲播放可能遇到 Spotify 的许可证限流（HTTP 429），稍候再试即可。
+> 全曲播放可能遇到 Spotify 的许可证限流（HTTP 429），播放器会自己等一会儿再试，不用重启。
 
 Flutify 是一个采用 **Google Material 3 Expressive (MD3E)** 设计语言打造的高保真 Spotify 风格在线音乐播放器。专为**逆向 Spotify 移动端/桌面端协议与 API** 而设计，提供完整解耦的 API 数据层、真实曲目播放、账号媒体库、歌词同步与播放队列管理。
 
@@ -39,7 +39,7 @@ Flutify 是一个采用 **Google Material 3 Expressive (MD3E)** 设计语言打�
 * **音乐库 (Your Library)**：
   - 置顶 "Liked Songs" 收藏歌单。
   - 标签式分类过滤（歌单 / 艺人 / 专辑 / 已下载）。
-  - 排序及列表/网格视图切换。
+  - 排序及列表/网格视图切换；排序方式会记住（与桌面左栏共用同一偏好）。
   - 新建歌单快捷弹窗。
 * **播放器系统 (Player Experience)**：
   - **Mini Player (悬浮胶囊)**：悬浮在毛玻璃底部导航之上，底色取封面主色，圆形封面 + 歌名 / 艺人 + 收藏与播放键，胶囊底边一条细进度线。
@@ -48,7 +48,7 @@ Flutify 是一个采用 **Google Material 3 Expressive (MD3E)** 设计语言打�
     每次收起时，小窗标题独立重置到开头，完成收起后重新停留 4 秒再滚动，不恢复展开前的滚动位置或计时；按钮、系统返回和下拉收起共用此行为。
     中间区域可在「封面 / 歌词 / 播放队列」间切换（底部按钮，再点一次回到封面）；**左右滑动封面切歌**，小幅拖动松手回弹；内嵌歌词右上角可进入全屏歌词。
   - **播放失败提示**：未登录（带「登录」按钮）、曲目不可播放（说明已自动跳过）、网络错误（带「重试」按钮）均以统一的 MD3E 悬浮提示（`AppToast`，见下）告知，连续失败只保留最新一条。
-    连续 3 首无法播放时自动暂停、不再跳过（设置 →「播放」可关闭），提示带「下一首」按钮。
+    连续 3 首无法播放时自动暂停、不再跳过（设置 → 播放与歌词 →「播放」可关闭），提示带「下一首」按钮。
   - **Spotify Connect 遥控**：观察端通过 dealer / connect-state 跟踪其他设备；本机播放端另通过 track-playback 注册到同账号设备列表（`services/connect/receiver/`）。可用操作取决于账号与服务端策略。
     - 设备面板（`device_picker_sheet.dart`）：桌面端贴在播放栏右下方，移动端为底部面板；
       顶部「当前收听设备」卡片（跳动音柱、远程音量滑块），下方其他设备，点按转移播放；
@@ -76,7 +76,7 @@ Flutify 是一个采用 **Google Material 3 Expressive (MD3E)** 设计语言打�
     **歌手对不上的同名歌直接排除**（LRCLIB 上同名歌很多，配错歌比没有歌词更糟；多位艺人拆开逐一比对，中文先统一简繁，本地化译名与原名文字不同时不判断），
     选词按**原唱语言**投票（同一首歌占多数的语言即原词，曲名 / 歌手只算小票，避免英文歌配上日文译词），翻译版 / 罗马音 / 双语对照降为备选，
     中文歌按曲名与歌手的字形对齐简繁（对照表 `zh_script_table.dart` 由 `tool/gen_zh_script_table.ps1` 调 Windows `LCMapStringEx` 生成）。
-    结果按曲目 ID 存进应用数据目录 `lyrics_lrc/`；补全请求因网络失败时不缓存，下次再试。设置 → 歌词 →「补全歌词」可关闭。
+    结果按曲目 ID 存进应用数据目录 `lyrics_lrc/`；补全请求因网络失败时不缓存，下次再试。设置 → 播放与歌词 →「补全歌词」可关闭。
   - **歌词译文**：保留完整官方 / 内嵌译词；需要外部中文译词时优先 QQ 音乐，其次网易云，启用补全时最后查 LRCLIB。部分译词只由不丢失已译行的更完整结果替换；预加载、手动与自动翻译共用规则，详见 [QQ_LYRICS.md](QQ_LYRICS.md)。没有调用机器翻译服务。
     目标语言跟随界面，简体和繁体分别匹配；默认跳过与界面同语言的原词，可配置额外排除语言（`zh` 排除两种中文，`zh-Hans` / `zh-Hant` 分别排除），也可关闭自动显示、手动显示或取消。
     Spotify 译词按原始行索引对齐并保留空行；LRCLIB 记录须通过曲名、艺人、时长与时间轴校验，双语记录还校验原文锚点。没有可靠匹配时显示无该语言译文，原词保留；LRCLIB 译文标明来源。
@@ -88,7 +88,7 @@ Flutify 是一个采用 **Google Material 3 Expressive (MD3E)** 设计语言打�
     悬停显示上一首 / 播放暂停 / 下一首，点击打开 Flutify，右键菜单「打开 Flutify / 重新获取歌词 / 关闭任务栏歌词」。
     它作为第二个系统媒体控制端挂在 `MediaControlsSync` 上（`MultiMediaControls`），因此和 SMTC 一样自动跟随本机 / Connect 远程播放，按键路由也相同。
     窗口跑在独立线程（跨进程子窗口会与 explorer 共享输入队列，不能占用 Flutter 主线程），UIA 定位小组件按钮，explorer 重启后自动重新嵌入。
-    设置 → 任务栏歌词：开关（默认关闭）、文字颜色（自动按任务栏背景取黑 / 白、白、黑、跟随 Flutify 强调色、自定义）、不透明度，顶部带实时预览。
+    设置 → 播放与歌词 → 任务栏歌词：开关（默认关闭）、文字颜色（自动按任务栏背景取黑 / 白、白、黑、跟随 Flutify 强调色、自定义）、不透明度，顶部带实时预览。
   - **播放队列管理器 (Queue)**：与 Spotify 一致的双层队列——"Next in queue"（用户手动添加，优先播放）+ "Next from: 上下文"，两段均支持拖拽排序、滑动删除、点击跳播、一键清空。
   - **播放上下文 (Playback Context)**：记录"正在从哪个歌单 / 专辑 / 艺人 / 搜索播放"，全屏播放器顶部显示「正在播放歌单」等，详情页播放键可在"播放整个上下文 / 暂停 / 继续"间切换。
   - **真随机与循环**：随机模式基于打乱的播放顺序表，切换时以当前曲目为起点重建；列表循环在末尾回绕，单曲循环重播。
@@ -98,7 +98,8 @@ Flutify 是一个采用 **Google Material 3 Expressive (MD3E)** 设计语言打�
     切歌、排队、暂停、拖动时保存，播放中每 15 秒保存一次进度，桌面端关窗（含 Alt+F4）与手机切到后台时再保存一次。
 * **详情页**：歌单（本地歌单可删除 / 滑动移除曲目）、专辑（发行信息、"More by"）、艺人（关注、热门曲目、唱片目录）。
   - 歌单曲目表格（桌面，`widgets/track_table/`）：吸顶列表头「# · 标题 · 专辑 · 添加日期 · 🕒」，列随宽度从右向左收起；
-    点列名排序（再点反向、第三次回到自定义顺序），操作行右侧 🔍 歌单内搜索（歌名 / 艺人 / 专辑）与「排序方式 / 查看方式」菜单；
+    点列名排序（再点反向、第三次回到自定义顺序；排序选择按歌单记住，下次打开同一歌单沿用，主页封面上的播放键也按记住的排序播放；
+    Connect 点歌时排过序的列表会带上整张曲目列表，随机播放时仍交给服务端展开歌单），操作行右侧 🔍 歌单内搜索（歌名 / 艺人 / 专辑）与「排序方式 / 查看方式」菜单；
     紧凑视图去掉封面、艺人单独成列（偏好会记住）。播放按排序后的顺序；添加日期来自歌单条目 `attributes.timestamp`
     与收藏的 `added_at`，自动生成的歌单（daylist 等）没有该列。
   - 大头图（`CollectionHero`）：封面主色铺满头部并一直渐隐到操作行，没有硬边；宽屏为 232px 封面 + 自适应字号大标题（放不下时逐档缩小），手机为居中封面。
@@ -114,8 +115,9 @@ Flutify 是一个采用 **Google Material 3 Expressive (MD3E)** 设计语言打�
   附可选中的 iframe 代码。Windows 构建需要 nuget，`windows/CMakeLists.txt` 在找不到时自动下载到 `build/`。复制反馈就地完成（按钮变为对勾 +「已复制」，徽章由圆形形变为圆角方形），不再弹底部提示。
   本地歌单、已点赞的歌曲没有公开链接，不显示分享入口（`models/share_target.dart`）。
 * **深浅色**：默认跟随系统；浅色模式下药丸、播放键、详情页头部与状态栏图标都单独调过对比度。
-* **自定义外观（设置页，修改即时生效并自动保存）**：手机为 iOS 分组样式；桌面端嵌在主框架内容区（保留顶栏、侧栏与播放栏），
-  大标题 + 横向设置行（标题在左、控件在右），内容区 ≥ 1040px 时分左右两栏。滑杆拖动时只做局部预览、松手才应用到全局，主题切换不做插值动画（单帧完成）。
+* **自定义外观（设置页，修改即时生效并自动保存）**：设置按 `settings_category.dart` 里的 7 个分类组织，手机和桌面共用同一份：
+  手机先列分类，点进去是该分类的 iOS 分组样式页面；桌面端嵌在主框架内容区（保留顶栏、侧栏与播放栏），左侧选分类、右侧是横向设置行（标题在左、控件在右），
+  内容区 < 660px 时分类改排在上方。滑杆拖动时只做局部预览、松手才应用到全局，主题切换不做插值动画（单帧完成）。
   - 主题模式（跟随系统 / 浅色 / 深色）、纯黑背景（OLED）；
   - 强调色：7 个预设 + HSV 自定义（十六进制输入），或「跟随封面取色」——强调色随正在播放的封面变化，并自动保证与背景的对比度（WCAG ≥ 3:1）；
   - 液态玻璃模糊强度 / 不透明度（带实时预览）、字号（85% – 130%）、圆角风格（圆润 / 标准 / 方正）、减弱动效（同时尊重系统设置）。
@@ -155,7 +157,7 @@ Flutify 是一个采用 **Google Material 3 Expressive (MD3E)** 设计语言打�
   runner 编译带 `/utf-8`，避免中文注释在 GBK 代码页下报 C4819。
 * **≥ 800px 桌面三栏**（`ui/shell/desktop/`）：顶栏与标题栏合一（高 56，空白处拖动 / 双击最大化，右侧为窗口按钮留位）+ 后退前进、主页、居中搜索、头像（统一 40px 高）；
   macOS 原生交通灯由 `TrafficLightAligner.swift` 与 40px 控件中线对齐，同时扩展标题栏容器以保留完整点击区域；窗口缩放 / 退出全屏后在 AppKit 布局完成后重新对齐，全屏期间保留系统布局，宽窄布局切换不跳动。原生点击与缩放回归由 `tool/test_macos_titlebar.swift` 在 macOS CI 验证；
-  左栏音乐库（筛选、库内搜索、排序，可拖宽，窄于 280px 或手动收起时变为 72px 图标栏；未登录显示登录引导）；
+  左栏音乐库（筛选、库内搜索、排序——排序方式会记住并与手机音乐库页共用，可拖宽，窄于 280px 或手动收起时变为 72px 图标栏；未登录显示登录引导）；
   右栏没有标签切换，分为两个面板：播放栏「播放状态」键打开「正在播放」（大封面、歌名、内嵌歌词卡、关于艺人、接下来播放；
   歌词卡右上角「放大」后撑满整个面板，偏好会记住，旁边是沉浸式歌词入口），队列键打开独立的「播放队列」面板；
   底部播放栏（窗口变窄时依次隐藏音量条、音量键，不溢出）。
@@ -172,17 +174,8 @@ Flutify 是一个采用 **Google Material 3 Expressive (MD3E)** 设计语言打�
 * **播放进度独立通知**：`PlaybackProvider.positionNotifier`（`ValueNotifier<Duration>`）单独承载高频进度，只有进度条 / 歌词监听它；`notifyListeners` 仅在曲目、播放状态、队列等离散变化时触发。
 * **精确订阅**：组件通过 `context.select` 订阅所需字段；`LibraryProvider` 采用写时复制列表，保证 `select` 比较稳定。
 * **长列表**：曲目行未悬停时不构建 IconButton（每个自带 Tooltip / Focus / Ink 二十多个组件），只放同尺寸占位，悬停后才换成真按钮；歌单曲目用 `SliverPrototypeExtentList` 定高，滚动不逐行测量、总长度不靠估算；详情页头部按宽度缓存组件，滚动偏移变化不重建。
-* **边下边播**（`services/protocol/progressive_download.dart` + `services/downloading_audio_source.dart`）：
-  未缓存的曲目在 CDN 返回文件头（约 170 字节）后就开始播放，不再等整首下载完；数据边下载边解密到内存，
-  播放器经 just_audio 本地代理按 Range 读取，拖到还没下载的位置时短暂缓冲。下载中途断线时按已收到的字节数用 HTTP Range 续传
-  （AES-CTR 从任意偏移解密，`AesCtr.atOffset`），并轮换 CDN 地址，最多 4 次；仍失败时已缓冲部分播完并提示网络错误。
-  下载完成后才写入缓存（先写 `.part` 再改名）；预取的下一首若还没下完就被点播，直接接着这份下载边下边播。
-  边下边播时等当前曲目下完再预取下一首，不抢起播带宽。AES 逐块加密改为原地运算，解密整首不再产生几十万个临时数组。
-* **后台解密**（`services/protocol/decrypt/`）：解密在启动时预热的常驻后台 Isolate 里进行（`IsolateDecryptBackend`），
-  数据块用 `TransferableTypedData` 零拷贝往返，界面线程不再参与解密。解密方法与执行位置分离：`DecryptSpec` 描述怎么解
-  （当前 `AesCtrDecryptSpec`），新增解密方法只需实现一个 `DecryptSpec` + `AudioDecryptor`，下载 / 续传 / 后台线程无需改动。
-* **音频缓存**：下载完成时把 Spotify 私有头里的响度数据另存为同名 `.norm` 旁路文件（私有头会被剥掉，标准解码器不认识）；
-  缓存命中时刷新文件修改时间，淘汰按修改时间从旧到新。功能上线前下载的旧缓存没有 `.norm`，按原音量播放。
+* **音频缓存**：DRM 曲目的加密 m4a 与 HLS 清单缓存在 `eme_audio/`，同一 file_id 复用；缓存命中时刷新文件修改时间，
+  超过上限时按修改时间从旧到新淘汰（`EmeTrackAudioSource.trimCache`），正在播放或下载中的文件不删。
 * **图片解码降采样**：`CoverImage` 按显示尺寸 × DPR 设置 `memCacheWidth`，避免大图全尺寸解码。
 * **歌词**：二分查找当前行，仅在行切换时重建；用户手动滚动后暂停自动滚动 3 秒。
 * **搜索**：300ms 防抖 + 请求代次号，丢弃过期结果；歌词与封面取色均带缓存与并发合并。
@@ -200,33 +193,39 @@ Flutify 是一个采用 **Google Material 3 Expressive (MD3E)** 设计语言打�
 | **API 路由注册表** | `lib/core/constants/spotify_endpoints.dart` | 包含所有 Spotify Web API 及 SpClient 内部端点（`/me`, `/me/player`, `/browse/*`, `/color-lyrics/*`） |
 | **数据模型层** | `lib/models/` | `SpotifyTrack`, `SpotifyAlbum`, `SpotifyArtist`, `SpotifyPlaylist`, `SpotifyLyrics`, `SpotifyDevice` 均严格遵循 Spotify JSON 字段结构 |
 | **API 服务层** | `lib/services/spotify_api_service.dart` | 支持带 `Bearer Token` 的网络请求，支持配置自定义代理或逆向服务。**不含任何示例 / Mock 数据**：未登录时搜索、媒体库等返回空结果，实体详情（歌单 / 专辑 / 艺人）失败时抛 `SpotifyDataException`，由界面展示错误与重试 |
-| **完整曲目播放** | `lib/services/protocol/` + `audio_player_service.dart` | 纯逆向协议链路：extended-metadata（TRACK_V4）→ storage-resolve → AP 音频密钥（DH + Shannon 握手，`0xab` 令牌登录、`0x0c` 取密钥）→ CDN 下载 + AES-128-CTR 解密（边下边播，见「性能架构」）→ 去掉 Spotify 头部后交给 just_audio，下载完成后写入本地缓存。仅支持 OGG Vorbis / MP3；FLAC / AAC 属 Widevine DRM，会抛 `TrackPlaybackException`。`PlaybackProvider.playbackError` / `playbackErrors` 暴露错误，「不可播放」类自动跳下一首（有上限）；AP 连接会记住上次可用的接入点并重试多个候选 |
+| **完整曲目播放** | `lib/services/protocol/eme_track_audio_source.dart` + `lib/services/eme/` | track-playback 取 MP4 → storage-resolve 下载加密 m4a 并缓存 → 交给 DRM 引擎播放：Windows / macOS 走 WebView 页面（hls.js + Widevine EME，macOS 为 FairPlay），Linux 走后台系统 Chrome，Android 走 Media3 原生 Widevine。Widevine 每首歌只按清单里的 key 请求一次 license。播客单集有不加密直链时按 HTTP Range 边下边播（`http_range_audio.dart`）。`PlaybackProvider.playbackError` / `playbackErrors` 暴露错误，「不可播放」类自动跳下一首（有上限） |
 | **媒体库** | `lib/services/library/` | `LibrarySource` 抽象：桌面会话走 spclient `collection/v2/paging`（protobuf，已点赞歌曲 / 专辑 / 艺人）+ `playlist/v2/user/{u}/rootlist`（歌单）+ Pathfinder 补全曲目与实体；无桌面会话时走 Web API。点赞 / 收藏 / 关注乐观更新并尽力同步到账号（失败记入 `syncError`）；自建歌单仅保存在本机。未登录时媒体库为空 |
 | **歌词** | `lib/services/lyrics_service.dart` | spclient `GET /color-lyrics/v2/track/{id}`，请求头沿用会话身份（桌面会话即桌面端头）；404 = 无歌词（可缓存），其他错误不缓存 |
 | **歌词补全** | `lib/services/lyrics/` | `LyricsResolver` 合并官方与 LRCLIB：官方有逐行同步歌词直接用，否则查 LRCLIB；官方出错且 LRCLIB 也没有时抛原错误 |
 | **协议登录** | `lib/services/auth/` | 桌面版 OAuth 使用浏览器登录、回环回调与 PKCE，刷新令牌并以桌面身份请求数据；Web DRM / track-playback 另用 Web 会话身份。Android 的桌面 OAuth 平台声明仍使用 Windows 回退值；不能把两套链路描述为统一的官方客户端身份。 |
 | **桌面端数据层** | `lib/services/pathfinder/` | 桌面版 OAuth 会话下，公开 Web API（api.spotify.com）会因共享 client_id 频繁 429，因此改走官方桌面端自己的内部接口：Pathfinder GraphQL（`api-partner.spotify.com/pathfinder/v2/query`，持久化查询 hash 取自本机 `xpui.spa` 1.3.1.234）负责主页、分类、搜索、专辑、艺人、唱片目录与曲目补全；spclient `playlist/v2` 负责歌单（封面依次取 `pictureSize`、上传封面 `picture`、前几首曲目专辑封面拼的 `mosaic.scdn.co` 四宫格，见 `services/library/playlist_cover.dart`）、`user-profile-view/v3/profile/{用户名}` 负责昵称头像。桌面版令牌不含用户名，登录后用令牌登录一次 AP 取 canonical username（歌单根列表、收藏分页都按用户名寻址；注意 `profile/me` 是用户名为 "me" 的另一个账号，不能用）；旧版本缺用户名的会话启动时自动补齐并重新加载媒体库 |
-| **探测脚本** | `tool/` | 纯 Dart 命令行探针（不属于 App）：`protocol_probe.dart`（播放链路端到端）、`live_probe.dart`（用本机已保存会话实测播放 / 媒体库 / 歌词）、`pathfinder_probe.dart`（Pathfinder 入参探测）、`ap_ports_probe.dart`（AP 网络可达性）。输出只写入 `tool/probe_out/`（已 gitignore，含账号数据，不得进入测试或文档） |
+| **探测脚本** | `tool/` | 纯 Dart 命令行探针（不属于 App）：`live_probe.dart`（用本机已保存会话实测媒体库 / 歌词 / 元数据）、`pathfinder_probe.dart`（Pathfinder 入参探测）、`ap_ports_probe.dart`（AP 网络可达性）。输出只写入 `tool/probe_out/`（已 gitignore，含账号数据，不得进入测试或文档） |
 
 ---
 
 ## 📂 代码目录结构
 
+分层规则、依赖方向和注释 / 格式规范见 [CODE_STANDARDS.md](CODE_STANDARDS.md)。
+
 ```
 d:/Flutify/app/
 ├── lib/
+│   ├── app/                              # 组合根：FlutifyApp 创建全部 Provider
+│   │   ├── flutify_app.dart
+│   │   └── wiring/                       # 跨功能接线（Connect 远程播放、歌词偏好、代理同步、播放记录、更新后续播）
+│   ├── bootstrap/                        # 启动：构建真实 / 自测服务后启动应用
+│   ├── self_test/                        # 自测版的模拟服务与 E2E 运行器
 │   ├── core/
 │   │   ├── constants/
 │   │   │   └── spotify_endpoints.dart    # Spotify 官方/SpClient 端点表
-│   │   ├── theme/
-│   │   │   ├── md3e_colors.dart          # MD3E 表面色阶与 Spotify 调色盘（深 / 浅两套）
-│   │   │   ├── md3e_shapes.dart          # MD3E 胶囊与多级圆角规范
-│   │   │   ├── md3e_typography.dart      # MiSans 字体规范（字重、中文行高与字距）
-│   │   │   ├── md3e_theme.dart           # ThemeData（深 / 浅，缓存为 MD3ETheme.dark / light）
-│   │   │   └── system_bars.dart          # 状态栏 / 导航栏透明 + 图标深浅随背景
 │   │   └── utils/
-│   │       ├── formatters.dart           # 时长、万/亿紧凑数字、发行日期、问候语（经 l10n 本地化）
 │   │       └── artwork_palette.dart      # 封面主色提取（带缓存）
+│   ├── theme/
+│   │   ├── md3e_colors.dart              # MD3E 表面色阶与 Spotify 调色盘（深 / 浅两套）
+│   │   ├── md3e_shapes.dart              # MD3E 胶囊与多级圆角规范
+│   │   ├── md3e_typography.dart          # MiSans 字体规范（字重、中文行高与字距）
+│   │   ├── md3e_theme.dart               # ThemeData（深 / 浅，缓存为 MD3ETheme.dark / light）
+│   │   └── system_bars.dart              # 状态栏 / 导航栏透明 + 图标深浅随背景
 │   ├── l10n/                             # 界面文案（gen-l10n，配置见 l10n.yaml）
 │   │   ├── app_zh.arb                    # 简体中文模板（新增文案先写这里）
 │   │   ├── app_en.arb                    # 英文备用翻译，与模板保持同步
@@ -234,7 +233,8 @@ d:/Flutify/app/
 │   │   ├── app_localizations*.dart       # 自动生成，勿手改
 │   │   ├── l10n.dart                     # context.l10n 扩展
 │   │   ├── app_locale.dart               # 简体 / 繁体 / 英文 / 日语 / 系统语言解析
-│   │   └── model_labels.dart             # 专辑类型、播放来源等模型字段 → 界面文案
+│   │   ├── model_labels.dart             # 专辑类型、播放来源等模型字段 → 界面文案
+│   │   └── formatters.dart               # 时长、万/亿紧凑数字、发行日期、问候语（经 l10n 本地化）
 │   ├── models/                           # Spotify 对应的数据模型
 │   │   ├── track.dart, album.dart, artist.dart
 │   │   ├── playlist.dart, lyrics.dart, device.dart
@@ -259,9 +259,8 @@ d:/Flutify/app/
 │   │   │   ├── pathfinder_client.dart    # GraphQL v2 请求与错误处理
 │   │   │   ├── pathfinder_parsers.dart   # 响应 → App 数据模型（宽松解析、解包 Wrapper）
 │   │   │   └── desktop_data_source.dart  # 页面级数据：主页/分类/搜索/专辑/艺人/歌单，5 分钟查询缓存
-│   │   ├── protocol/                     # 完整曲目播放链路（AP 握手、音频密钥、CDN 解密、TrackAudioSource）
-│   │   │   ├── progressive_download.dart # 边下边播：流式解密到内存、Range 续传、按区间读取
-│   │   │   └── decrypt/                  # 可插拔解密：DecryptSpec（解法）+ DecryptBackend（内联 / 常驻后台 Isolate）
+│   │   ├── protocol/                     # 完整曲目播放链路（track-playback、storage-resolve、EME 音源、TrackAudioSource）
+│   │   │   └── progressive_download.dart # 边下边播：Rust 下载解密推送明文到内存缓冲区，按区间读取
 │   │   ├── network/                      # 网络代理：系统代理读取、全局选路（HttpOverrides）、CONNECT 隧道、测试连接
 │   │   ├── media_controls/               # 系统媒体控制：Windows SMTC（原生通道）/ audio_service（Android、iOS）+ 播放状态同步
 │   │   │                                 #   multi_media_controls.dart：多个控制端合一（SMTC + 任务栏歌词）
@@ -303,7 +302,7 @@ d:/Flutify/app/
 │   │   │   │   └── widgets/swipeable_artwork.dart # 左右滑动切歌的封面
 │   │   │   ├── auth/                     # 登录页 login_screen.dart（介绍 ↔ 等待授权两态）+ widgets/（主视觉 login_hero、
 │   │   │   │                             #   介绍页、授权等待页、错误条、品牌标）
-│   │   │   └── settings/                 # 设置页：账号卡片 + sections/（外观、强调色、液态玻璃、文字与形状、动效、
+│   │   │   └── settings/                 # 设置页：分类 settings_category.dart + 账号卡片 + sections/（外观、强调色、液态玻璃、文字与形状、动效、
 │   │   │                                 #   语言、歌词、播放、启动、Connect、网络、存储、隐私、关于）
 │   │   │                                 #   + widgets/（分组、分段控件、滑杆行、色板、自定义取色、玻璃预览）
 │   │   └── widgets/                      # MiniPlayer、TrackTile、CoverImage、PlaybackScrubber、
@@ -412,9 +411,11 @@ Web 播放和桌面数据认证仍是两套身份参数，平台回退、版本�
 
 ### 4. 代码分析与自动化测试
 ```powershell
-& "D:\flutter-sdk\3.44.0\flutter\bin\flutter.bat" analyze
+& "D:\flutter-sdk\3.44.0\flutter\bin\dart.bat" format --output=none --set-exit-if-changed lib test
+& "D:\flutter-sdk\3.44.0\flutter\bin\flutter.bat" analyze lib test
 & "D:\flutter-sdk\3.44.0\flutter\bin\flutter.bat" test
 ```
+格式和分析都必须零问题，CI 会检查，规则见 [CODE_STANDARDS.md](CODE_STANDARDS.md)。
 
 离屏渲染审查（不打开任何窗口，在测试环境里按 390×844 手机竖屏深浅色各渲染一遍主要页面，外加桌面右栏歌词与沉浸式歌词；
 图片写入 `build/audit/`，用于人工检查布局）：
