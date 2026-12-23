@@ -29,12 +29,26 @@ class SwipeableArtwork extends StatefulWidget {
   final double dragScale;
   final Widget? child;
 
+  /// Page mode (Android fork): a qualifying left swipe calls this instead of
+  /// skipping to the next track.
+  final VoidCallback? onSwipeLeft;
+
+  /// Page mode: a qualifying right swipe calls this instead of skipping to
+  /// the previous track.
+  final VoidCallback? onSwipeRight;
+
+  /// Overrides the default track-change semantics hint.
+  final String? semanticHint;
+
   const SwipeableArtwork({
     super.key,
     required this.url,
     required this.size,
     this.dragScale = 1.0,
     this.child,
+    this.onSwipeLeft,
+    this.onSwipeRight,
+    this.semanticHint,
   });
 
   @override
@@ -57,7 +71,15 @@ class _SwipeableArtworkState extends State<SwipeableArtwork> {
     final next = _dx < -threshold || velocity < -500;
     final previous = _dx > threshold || velocity > 500;
 
-    if (ConnectActions.isRemoteNow(context)) {
+    if (widget.onSwipeLeft != null || widget.onSwipeRight != null) {
+      // Page mode replaces cover-swipe track changing entirely; the prev /
+      // next buttons (and mini-player swipe) remain the way to skip.
+      if (next) {
+        widget.onSwipeLeft?.call();
+      } else if (previous) {
+        widget.onSwipeRight?.call();
+      }
+    } else if (ConnectActions.isRemoteNow(context)) {
       // Remote mode: track changes go to the remote device in use
       final connect = context.read<ConnectProvider>();
       if (next) {
@@ -84,7 +106,7 @@ class _SwipeableArtworkState extends State<SwipeableArtwork> {
     final size = widget.size;
     if (!size.isFinite || size <= 0) return const SizedBox.shrink();
     return Semantics(
-      hint: context.l10n.playerSwipeHint,
+      hint: widget.semanticHint ?? context.l10n.playerSwipeHint,
       child: GestureDetector(
         onHorizontalDragStart: (_) => setState(() => _dragging = true),
         onHorizontalDragUpdate: _onUpdate,

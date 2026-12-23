@@ -598,6 +598,40 @@ class AppLocalizationsJa extends AppLocalizations {
   String get playerSwipeHint => 'アートワークをスワイプして曲を切り替え';
 
   @override
+  String get playerInfoTitle => '曲情報';
+
+  @override
+  String get playerSwipePagesHint => '左右にスワイプして歌詞と曲情報を切り替え';
+
+  @override
+  String get playerInfoArtists => '参加アーティスト';
+
+  @override
+  String get playerInfoReleaseDate => 'リリース日';
+
+  @override
+  String playerInfoAlbumTracks(Object count) {
+    return '$count 曲';
+  }
+
+  @override
+  String get playerInfoExplicit => '区分';
+
+  @override
+  String get playerInfoExplicitValue => '不適切な内容を含む';
+
+  @override
+  String get playerInfoSource => '再生元';
+
+  @override
+  String get playerInfoDetails => '詳細';
+
+  @override
+  String playerInfoFollowers(String count) {
+    return '$count 人のフォロワー';
+  }
+
+  @override
   String get playbackErrorSignIn => '音楽を再生するにはログインしてください';
 
   @override

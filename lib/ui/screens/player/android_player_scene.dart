@@ -24,6 +24,7 @@ class AndroidPlayerScene extends StatefulWidget {
     super.key,
     required this.lyricsMode,
     required this.queueMode,
+    this.infoMode = false,
     required this.background,
     required this.lyricsBackground,
     required this.topBar,
@@ -39,6 +40,7 @@ class AndroidPlayerScene extends StatefulWidget {
     required this.lyrics,
     required this.translation,
     required this.queue,
+    this.info,
     this.onArtworkTap,
     this.artworkPreview,
     this.interactionSuspended = false,
@@ -58,6 +60,9 @@ class AndroidPlayerScene extends StatefulWidget {
 
   final bool lyricsMode;
   final bool queueMode;
+
+  /// Android fork: the song-info page, shown beside lyrics / queue.
+  final bool infoMode;
   final Widget background;
   final Widget lyricsBackground;
   final Widget topBar;
@@ -80,6 +85,9 @@ class AndroidPlayerScene extends StatefulWidget {
   final Widget lyrics;
   final Widget translation;
   final Widget queue;
+
+  /// Song-info page content; omitted on platforms without the info page.
+  final Widget? info;
   final VoidCallback? onArtworkTap;
 
   /// Few lyric lines under the large artwork, shown only in the artwork view.
@@ -142,7 +150,8 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
 
   bool _expanded = false;
   bool _initialExpandDone = false;
-  bool get _cardMode => widget.lyricsMode || widget.queueMode;
+  bool get _cardMode =>
+      widget.lyricsMode || widget.queueMode || widget.infoMode;
 
   @override
   void initState() {
@@ -210,7 +219,11 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
       reduceMotion: context.reduceMotion,
       accessibleNavigation: MediaQuery.accessibleNavigationOf(context),
     );
-    _motion.setView(lyrics: widget.lyricsMode, queue: widget.queueMode);
+    _motion.setView(
+      lyrics: widget.lyricsMode,
+      queue: widget.queueMode,
+      info: widget.infoMode,
+    );
     _motion.setInteractionSuspended(widget.interactionSuspended);
     _tickerEnabled = TickerMode.valuesOf(context).enabled;
     _motion.setActive(_appActive && _tickerEnabled);
@@ -221,7 +234,11 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
     super.didUpdateWidget(oldWidget);
     _queueMounted = _queueMounted || widget.queueMode;
     _lyricsMounted = _lyricsMounted || widget.lyricsMode;
-    _motion.setView(lyrics: widget.lyricsMode, queue: widget.queueMode);
+    _motion.setView(
+      lyrics: widget.lyricsMode,
+      queue: widget.queueMode,
+      info: widget.infoMode,
+    );
     _motion.setInteractionSuspended(widget.interactionSuspended);
     _motion.setPinned(widget.pinned);
     if (!_cardMode && _expanded) {
@@ -345,11 +362,15 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
           final progress = _motion.transition.value;
           final lyricsProgress = _motion.lyricsProgress;
           final queueProgress = _motion.queueTransition.value;
+          final infoProgress = _motion.infoTransition.value;
           final hasLyrics = widget.lyricsMode || lyricsProgress > 0;
+          final hasInfo =
+              widget.info != null && (widget.infoMode || infoProgress > 0);
           // Neither pane owns gestures/accessibility during the crossfade:
           // a tap on an outgoing row must not play or seek the incoming pane.
           final lyricsInteractive = widget.lyricsMode && lyricsProgress == 1;
           final queueInteractive = widget.queueMode && queueProgress == 1;
+          final infoInteractive = widget.infoMode && infoProgress == 1;
           Widget slot(PlayerSceneSlot id, Widget child) =>
               LayoutId(id: id, child: child);
           final background = Stack(
@@ -412,6 +433,7 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
                             geometry: _geometry,
                             lyricsProgress: lyricsProgress,
                             queueProgress: queueProgress,
+                            infoProgress: infoProgress,
                             controlsOnLeft: widget.controlsOnLeft,
                             expand: _expand.value * _motion.chrome.value,
                             controlsHeightReduction:
@@ -447,6 +469,26 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
                                             ),
                                           ),
                                         ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            if (hasInfo)
+                              slot(
+                                PlayerSceneSlot.info,
+                                ExcludeFocus(
+                                  excluding: !infoInteractive,
+                                  child: ExcludeSemantics(
+                                    excluding: !infoInteractive,
+                                    child: IgnorePointer(
+                                      ignoring: !infoInteractive,
+                                      child: Opacity(
+                                        key: const ValueKey(
+                                          'player-info-opacity',
+                                        ),
+                                        opacity: infoProgress,
+                                        child: widget.info!,
                                       ),
                                     ),
                                   ),
@@ -611,7 +653,8 @@ class _AndroidPlayerSceneState extends State<AndroidPlayerScene>
                                     child: IgnorePointer(
                                       ignoring:
                                           (widget.lyricsMode ||
-                                              widget.queueMode) &&
+                                              widget.queueMode ||
+                                              widget.infoMode) &&
                                           !(widget.controlsOnLeft && landscape),
                                       child: ExcludeSemantics(
                                         excluding: _cardMode,

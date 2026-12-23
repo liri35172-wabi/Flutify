@@ -400,7 +400,7 @@ void main() {
 
   for (final width in [320.0, 360.0, 390.0, 480.0]) {
     testWidgets(
-      'the pin sits in the card footer left of the queue button ($width wide)',
+      'the pin sits in the card footer left of the info and queue buttons ($width wide)',
       (tester) async {
         await _open(tester, width: width);
         // The cover view needs no pinning, so the pin does not appear
@@ -414,10 +414,16 @@ void main() {
         final queueRect = tester.getRect(
           find.byIcon(Icons.queue_music_rounded),
         );
-        // In the bottom bar, right next to the left of the queue button
-        expect(pinRect.center.dy, closeTo(queueRect.center.dy, 1));
-        expect(pinRect.right, lessThan(queueRect.left));
-        expect(queueRect.left - pinRect.right, lessThan(30));
+        final info = find.byIcon(Icons.info_outline_rounded);
+        expect(info, findsOneWidget);
+        final infoRect = tester.getRect(info);
+        // Fork page mode: the info toggle sits between pin and queue in the
+        // bottom bar, so the pin is no longer adjacent to the queue button.
+        expect(pinRect.center.dy, closeTo(infoRect.center.dy, 1));
+        expect(infoRect.center.dy, closeTo(queueRect.center.dy, 1));
+        expect(pinRect.right, lessThan(infoRect.left));
+        expect(infoRect.right, lessThan(queueRect.left));
+        expect(queueRect.left - pinRect.right, lessThan(90));
         expect(tester.getRect(card).contains(pinRect.center), isTrue);
         // The device capsule on the left still has room for its text
         final device = tester.getRect(find.byIcon(Icons.devices_rounded));

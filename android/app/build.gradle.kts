@@ -75,7 +75,7 @@ android {
             // The old ordinary package may use an unrecoverable certificate. A new ID
             // lets a fixed-key fork build coexist without replacing or clearing it.
             applicationIdSuffix = ".fork"
-            manifestPlaceholders["appLabel"] = "Flutify \u00b7 Fork test"
+            manifestPlaceholders["appLabel"] = "Flutify 青澜"
             signingConfig = signingConfigs.getByName("release")
         }
     }

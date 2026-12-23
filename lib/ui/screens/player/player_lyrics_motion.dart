@@ -42,11 +42,13 @@ class PlayerLyricsController extends ChangeNotifier {
   PlayerLyricsController({required TickerProvider vsync})
     : transition = AnimationController(vsync: vsync),
       queueTransition = AnimationController(vsync: vsync),
+      infoTransition = AnimationController(vsync: vsync),
       frame = AnimationController(vsync: vsync),
       translationReveal = AnimationController(vsync: vsync),
       chrome = AnimationController(vsync: vsync, value: 1) {
     transition.addListener(notifyListeners);
     queueTransition.addListener(notifyListeners);
+    infoTransition.addListener(notifyListeners);
     frame.addListener(notifyListeners);
     translationReveal.addListener(notifyListeners);
     chrome.addListener(notifyListeners);
@@ -54,6 +56,11 @@ class PlayerLyricsController extends ChangeNotifier {
 
   final AnimationController transition;
   final AnimationController queueTransition;
+
+  /// 0–1 presence of the Android song-info page. It shares the card flight
+  /// ([transition]) with lyrics / queue, and is subtracted from it the same
+  /// way the queue is, so [lyricsProgress] stays 0 while info is shown.
+  final AnimationController infoTransition;
 
   /// 0–1 presence of the glass frame. Same flight length as [transition],
   /// eased with [PlayerLyricsMotion.frameCurve].
@@ -67,6 +74,7 @@ class PlayerLyricsController extends ChangeNotifier {
   Timer? _timer;
   bool _lyrics = false;
   bool _queue = false;
+  bool _info = false;
   bool _foldQueueAfterEntry = false;
   bool _gestureStartedFolded = false;
   bool _idle = false;
@@ -83,11 +91,15 @@ class PlayerLyricsController extends ChangeNotifier {
   bool get isAnimating =>
       transition.isAnimating ||
       queueTransition.isAnimating ||
+      infoTransition.isAnimating ||
       frame.isAnimating ||
       translationReveal.isAnimating ||
       chrome.isAnimating;
   double get lyricsProgress =>
-      (transition.value - queueTransition.value).clamp(0.0, 1.0);
+      (transition.value - queueTransition.value - infoTransition.value).clamp(
+        0.0,
+        1.0,
+      );
 
   void configure({
     required bool reduceMotion,
@@ -101,9 +113,10 @@ class PlayerLyricsController extends ChangeNotifier {
     _accessibleNavigation = accessibleNavigation;
     _gestureStartedFolded = false;
     if (reduceMotion) {
-      transition.value = _lyrics || _queue ? 1 : 0;
+      transition.value = _lyrics || _queue || _info ? 1 : 0;
       queueTransition.value = _queue ? 1 : 0;
-      frame.value = _lyrics || _queue ? 1 : 0;
+      infoTransition.value = _info ? 1 : 0;
+      frame.value = _lyrics || _queue || _info ? 1 : 0;
       translationReveal.value = _lyrics ? 1 : 0;
       chrome.value = _idle ? 0 : 1;
     }
@@ -115,9 +128,9 @@ class PlayerLyricsController extends ChangeNotifier {
 
   void setLyrics(bool value) => setView(lyrics: value, queue: false);
 
-  void setView({required bool lyrics, required bool queue}) {
-    assert(!lyrics || !queue);
-    if (_lyrics == lyrics && _queue == queue) return;
+  void setView({required bool lyrics, required bool queue, bool info = false}) {
+    assert((lyrics ? 1 : 0) + (queue ? 1 : 0) + (info ? 1 : 0) <= 1);
+    if (_lyrics == lyrics && _queue == queue && _info == info) return;
     final queueFlight = queue || _queue;
     // A footer onTap changes views after pointer-down. Retain
     // that gesture's origin even with reduced motion, where chrome snaps to 1.
@@ -127,6 +140,7 @@ class PlayerLyricsController extends ChangeNotifier {
     _gestureStartedFolded = false;
     _lyrics = lyrics;
     _queue = queue;
+    _info = info;
     // An already-folded lyrics card stays folded when entering the queue.
     // Otherwise finish the shared-element flight before retracting the card.
     _foldQueueAfterEntry =
@@ -148,7 +162,11 @@ class PlayerLyricsController extends ChangeNotifier {
     // Easing the controller itself starts every reversal at its current value.
     // Switching between forward/reverse CurvedAnimations can otherwise jump.
     transition
-        .animateTo(lyrics || queue ? 1 : 0, duration: duration, curve: curve)
+        .animateTo(
+          lyrics || queue || info ? 1 : 0,
+          duration: duration,
+          curve: curve,
+        )
         .whenCompleteOrCancel(() {
           if (!_disposed) _scheduleIdle();
         });
@@ -159,11 +177,16 @@ class PlayerLyricsController extends ChangeNotifier {
         .whenCompleteOrCancel(() {
           if (!_disposed) _scheduleIdle();
         });
+    infoTransition
+        .animateTo(info ? 1 : 0, duration: duration, curve: curve)
+        .whenCompleteOrCancel(() {
+          if (!_disposed) _scheduleIdle();
+        });
     // Material uses its own curve but the same duration, so a reversal
     // continues from the current value and still lands with the geometry.
     frame
         .animateTo(
-          lyrics || queue ? 1 : 0,
+          lyrics || queue || info ? 1 : 0,
           duration: duration,
           curve: PlayerLyricsMotion.frameCurve,
         )
@@ -291,16 +314,18 @@ class PlayerLyricsController extends ChangeNotifier {
     _timer?.cancel();
     if (!_active ||
         _pinned ||
-        (!_lyrics && !_queue) ||
+        (!_lyrics && !_queue && !_info) ||
         _idle ||
         _interactionSuspended ||
         _pointers.isNotEmpty ||
         transition.isAnimating ||
         queueTransition.isAnimating ||
+        infoTransition.isAnimating ||
         frame.isAnimating ||
         translationReveal.isAnimating ||
         transition.value != 1 ||
-        queueTransition.value != (_queue ? 1 : 0)) {
+        queueTransition.value != (_queue ? 1 : 0) ||
+        infoTransition.value != (_info ? 1 : 0)) {
       return;
     }
     if (_foldQueueAfterEntry) {
@@ -329,6 +354,7 @@ class PlayerLyricsController extends ChangeNotifier {
     _timer?.cancel();
     transition.dispose();
     queueTransition.dispose();
+    infoTransition.dispose();
     frame.dispose();
     translationReveal.dispose();
     chrome.dispose();

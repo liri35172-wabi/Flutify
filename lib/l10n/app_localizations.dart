@@ -1187,6 +1187,66 @@ abstract class AppLocalizations {
   /// **'左右滑动封面切换歌曲'**
   String get playerSwipeHint;
 
+  /// No description provided for @playerInfoTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'歌曲信息'**
+  String get playerInfoTitle;
+
+  /// No description provided for @playerSwipePagesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'左右滑动切换歌词和歌曲信息'**
+  String get playerSwipePagesHint;
+
+  /// No description provided for @playerInfoArtists.
+  ///
+  /// In zh, this message translates to:
+  /// **'参与创作的艺术家'**
+  String get playerInfoArtists;
+
+  /// No description provided for @playerInfoReleaseDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'发行日期'**
+  String get playerInfoReleaseDate;
+
+  /// No description provided for @playerInfoAlbumTracks.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 首'**
+  String playerInfoAlbumTracks(Object count);
+
+  /// No description provided for @playerInfoExplicit.
+  ///
+  /// In zh, this message translates to:
+  /// **'分级'**
+  String get playerInfoExplicit;
+
+  /// No description provided for @playerInfoExplicitValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'含敏感歌词'**
+  String get playerInfoExplicitValue;
+
+  /// No description provided for @playerInfoSource.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放来源'**
+  String get playerInfoSource;
+
+  /// No description provided for @playerInfoDetails.
+  ///
+  /// In zh, this message translates to:
+  /// **'详情'**
+  String get playerInfoDetails;
+
+  /// No description provided for @playerInfoFollowers.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 位粉丝'**
+  String playerInfoFollowers(String count);
+
   /// No description provided for @playbackErrorSignIn.
   ///
   /// In zh, this message translates to:

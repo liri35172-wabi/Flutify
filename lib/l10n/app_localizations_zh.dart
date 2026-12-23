@@ -607,6 +607,40 @@ class AppLocalizationsZh extends AppLocalizations {
   String get playerSwipeHint => '左右滑动封面切换歌曲';
 
   @override
+  String get playerInfoTitle => '歌曲信息';
+
+  @override
+  String get playerSwipePagesHint => '左右滑动切换歌词和歌曲信息';
+
+  @override
+  String get playerInfoArtists => '参与创作的艺术家';
+
+  @override
+  String get playerInfoReleaseDate => '发行日期';
+
+  @override
+  String playerInfoAlbumTracks(Object count) {
+    return '$count 首';
+  }
+
+  @override
+  String get playerInfoExplicit => '分级';
+
+  @override
+  String get playerInfoExplicitValue => '含敏感歌词';
+
+  @override
+  String get playerInfoSource => '播放来源';
+
+  @override
+  String get playerInfoDetails => '详情';
+
+  @override
+  String playerInfoFollowers(String count) {
+    return '$count 位粉丝';
+  }
+
+  @override
   String get playbackErrorSignIn => '登录后才能播放';
 
   @override
@@ -3679,6 +3713,40 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get playerSwipeHint => '左右滑動封面切換歌曲';
+
+  @override
+  String get playerInfoTitle => '歌曲資訊';
+
+  @override
+  String get playerSwipePagesHint => '左右滑動切換歌詞與歌曲資訊';
+
+  @override
+  String get playerInfoArtists => '參與創作的藝人';
+
+  @override
+  String get playerInfoReleaseDate => '發行日期';
+
+  @override
+  String playerInfoAlbumTracks(Object count) {
+    return '$count 首';
+  }
+
+  @override
+  String get playerInfoExplicit => '分級';
+
+  @override
+  String get playerInfoExplicitValue => '含敏感歌詞';
+
+  @override
+  String get playerInfoSource => '播放來源';
+
+  @override
+  String get playerInfoDetails => '詳情';
+
+  @override
+  String playerInfoFollowers(String count) {
+    return '$count 位粉絲';
+  }
 
   @override
   String get playbackErrorSignIn => '登入後才能播放';

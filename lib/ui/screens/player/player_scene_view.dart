@@ -22,6 +22,7 @@ import 'lyrics/lyrics_view.dart';
 import 'player_destinations_sheet.dart';
 import 'player_expansion.dart';
 import 'player_scene_chrome.dart';
+import 'player_song_info.dart';
 import 'queue_list.dart';
 import 'widgets/canvas_artwork.dart';
 import 'widgets/swipeable_artwork.dart';
@@ -176,7 +177,7 @@ class PlayerSceneView extends StatefulWidget {
 }
 
 class _PlayerSceneViewState extends State<PlayerSceneView> {
-  late PlayerView _view = widget.initialView;
+  late PlayerView _view;
   bool _destinationsOpen = false;
   bool _canvasPlaying = false;
   bool _hoveringArtwork = false;
@@ -196,6 +197,19 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
     ?widget.activity,
     _wake,
   ]);
+
+  @override
+  void initState() {
+    super.initState();
+    // The info page only exists in the Android fork's page mode; hosts on
+    // other platforms asking for it start on the artwork instead.
+    _view =
+        widget.initialView == PlayerView.info &&
+            !(defaultTargetPlatform == TargetPlatform.android &&
+                !widget.controlsOnLeft)
+        ? PlayerView.artwork
+        : widget.initialView;
+  }
 
   @override
   void dispose() {
@@ -265,6 +279,7 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
         child: AndroidPlayerScene(
           lyricsMode: _view == PlayerView.lyrics,
           queueMode: _view == PlayerView.queue,
+          infoMode: _view == PlayerView.info,
           maxLandscapeWidth: widget.maxLandscapeWidth,
           controlsOnLeft: widget.controlsOnLeft,
           activity: _sceneActivity,
@@ -383,6 +398,7 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
               // into the bottom bar (lyrics view only) instead of floating
               // beside the lyrics
               showLyrics: !androidPortrait,
+              showInfo: androidPortrait,
               translation: translationInBar
                   ? const LyricsTranslationToggle()
                   : null,
@@ -423,6 +439,19 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
                           SwipeableArtwork(
                             url: track.coverUrl,
                             size: size,
+                            // Fork page mode: sideways swipes on the cover
+                            // move between lyrics / artwork / info pages
+                            // instead of changing tracks.
+                            onSwipeLeft: androidPortrait
+                                ? () => setState(() => _view = PlayerView.info)
+                                : null,
+                            onSwipeRight: androidPortrait
+                                ? () =>
+                                      setState(() => _view = PlayerView.lyrics)
+                                : null,
+                            semanticHint: androidPortrait
+                                ? context.l10n.playerSwipePagesHint
+                                : null,
                             child: canvasActive
                                 ? TickerMode(
                                     // Only used to pause / resume the Canvas
@@ -488,7 +517,23 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
               },
             ),
           ),
-          lyrics: _lyrics(),
+          lyrics: androidPortrait
+              ? _SwipeBackToArtwork(
+                  towardLeft: true,
+                  onSwipeBack: () => setState(() => _view = PlayerView.artwork),
+                  child: _lyrics(),
+                )
+              : _lyrics(),
+          info: androidPortrait
+              ? _SwipeBackToArtwork(
+                  towardLeft: false,
+                  onSwipeBack: () => setState(() => _view = PlayerView.artwork),
+                  child: PlayerSongInfo(
+                    track: track,
+                    playbackContext: widget.playbackContext,
+                  ),
+                )
+              : null,
           translation: translationInBar
               ? const SizedBox.shrink()
               // The scene aligns this box with the card; nudge it by the touch
@@ -524,4 +569,34 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
       ),
     );
   }
+}
+
+/// Horizontal fling back to the artwork page. The vertical scrollers inside
+/// the lyrics / info pages keep owning vertical drags; only a mostly
+/// horizontal fling past the threshold turns the page.
+class _SwipeBackToArtwork extends StatelessWidget {
+  final Widget child;
+  final VoidCallback onSwipeBack;
+
+  /// True when a leftward fling returns (lyrics page); false for a rightward
+  /// fling (info page).
+  final bool towardLeft;
+
+  const _SwipeBackToArtwork({
+    required this.child,
+    required this.onSwipeBack,
+    required this.towardLeft,
+  });
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.translucent,
+    onHorizontalDragEnd: (details) {
+      final velocity = details.primaryVelocity ?? 0;
+      if (towardLeft ? velocity < -450 : velocity > 450) {
+        onSwipeBack();
+      }
+    },
+    child: child,
+  );
 }

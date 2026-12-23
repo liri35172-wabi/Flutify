@@ -622,6 +622,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playerSwipeHint => 'Swipe the artwork to change songs';
 
   @override
+  String get playerInfoTitle => 'Song info';
+
+  @override
+  String get playerSwipePagesHint =>
+      'Swipe sideways to switch between lyrics and song info';
+
+  @override
+  String get playerInfoArtists => 'Featuring artists';
+
+  @override
+  String get playerInfoReleaseDate => 'Release date';
+
+  @override
+  String playerInfoAlbumTracks(Object count) {
+    return '$count tracks';
+  }
+
+  @override
+  String get playerInfoExplicit => 'Rating';
+
+  @override
+  String get playerInfoExplicitValue => 'Explicit lyrics';
+
+  @override
+  String get playerInfoSource => 'Playback source';
+
+  @override
+  String get playerInfoDetails => 'Details';
+
+  @override
+  String playerInfoFollowers(String count) {
+    return '$count followers';
+  }
+
+  @override
   String get playbackErrorSignIn => 'Log in to play music';
 
   @override

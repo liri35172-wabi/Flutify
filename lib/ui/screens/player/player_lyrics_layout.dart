@@ -13,6 +13,7 @@ enum PlayerSceneSlot {
   artwork,
   artworkPreview,
   lyrics,
+  info,
   toolbar,
   surface,
   queue,
@@ -59,6 +60,7 @@ class PlayerLyricsLayout extends MultiChildLayoutDelegate {
     this.footerHeightReduction = 0,
     this.lyricsProgress,
     this.queueProgress = 0,
+    this.infoProgress = 0,
     this.controlsOnLeft = false,
     this.expand = 0,
   });
@@ -79,6 +81,9 @@ class PlayerLyricsLayout extends MultiChildLayoutDelegate {
   final double footerHeightReduction;
   final double? lyricsProgress;
   final double queueProgress;
+
+  /// 0–1: the info page slides in from the right edge of the content area.
+  final double infoProgress;
 
   void _position(PlayerSceneSlot slot, Offset position) {
     geometry._positions[slot] = position;
@@ -337,6 +342,23 @@ class PlayerLyricsLayout extends MultiChildLayoutDelegate {
       ),
     );
 
+    if (hasChild(PlayerSceneSlot.lyrics) || hasChild(PlayerSceneSlot.info)) {
+      // Lyrics and info share the same portrait viewport: it ends above the
+      // control stack, so neither paints behind the flat controls.
+      final paneHeight = !landscape
+          ? math.max(0.0, surfaceY - toolbar.height - 16 - contentTop)
+          : math.max(0.0, size.height - contentTop);
+      if (hasChild(PlayerSceneSlot.info)) {
+        layoutChild(
+          PlayerSceneSlot.info,
+          BoxConstraints.tight(Size(contentWidth, paneHeight)),
+        );
+        _position(
+          PlayerSceneSlot.info,
+          Offset(contentLeft + contentWidth * (1 - infoProgress), contentTop),
+        );
+      }
+    }
     if (hasChild(PlayerSceneSlot.lyrics)) {
       // Portrait: the lyrics viewport ends above the control stack (small
       // cover row, scrubber, transport and footer) on every screen height,
@@ -391,6 +413,7 @@ class PlayerLyricsLayout extends MultiChildLayoutDelegate {
       chrome != oldDelegate.chrome ||
       lyricsProgress != oldDelegate.lyricsProgress ||
       queueProgress != oldDelegate.queueProgress ||
+      infoProgress != oldDelegate.infoProgress ||
       controlsOnLeft != oldDelegate.controlsOnLeft ||
       expand != oldDelegate.expand ||
       controlsHeightReduction != oldDelegate.controlsHeightReduction ||

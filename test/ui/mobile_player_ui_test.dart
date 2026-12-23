@@ -15,6 +15,7 @@ import 'package:flutify_app/services/eme/eme_player.dart';
 import 'package:flutify_app/services/spotify_api_service.dart';
 import 'package:flutify_app/services/storage_service.dart';
 import 'package:flutify_app/ui/screens/main_shell.dart';
+import 'package:flutify_app/ui/screens/player/android_player_scene.dart';
 import 'package:flutify_app/ui/screens/player/full_player_sheet.dart';
 import 'package:flutify_app/ui/screens/player/lyrics/current_lyrics_preview.dart';
 import 'package:flutify_app/ui/screens/player/lyrics/lyrics_view.dart';
@@ -379,20 +380,36 @@ void main() {
               )
               .first,
         );
+        // Fork page mode adds the info toggle to the right-hand cluster, so
+        // the midpoint towards the queue button can land on a footer button.
+        // Probe the blank gap left of the cluster's first button instead
+        // (48dp buttons centred on their icons).
+        var firstButtonLeft = tester
+            .getRect(
+              find.descendant(of: player, matching: find.byTooltip('队列')),
+            )
+            .left;
+        for (final icon in [
+          Icons.translate_rounded,
+          Icons.push_pin_outlined,
+          Icons.push_pin_rounded,
+          Icons.info_outline_rounded,
+        ]) {
+          final clusterButton = find.descendant(
+            of: player,
+            matching: find.byIcon(icon),
+          );
+          if (clusterButton.evaluate().isNotEmpty) {
+            final left = tester.getCenter(clusterButton).dx - 24;
+            if (left < firstButtonLeft) firstButtonLeft = left;
+          }
+        }
         final blank = Offset(
-          (deviceButton.right +
-                  tester
-                      .getRect(
-                        find.descendant(
-                          of: player,
-                          matching: find.byTooltip('队列'),
-                        ),
-                      )
-                      .left) /
-              2,
+          (deviceButton.right + firstButtonLeft - 2) / 2,
           folded.center.dy,
         );
         expect(blank.dx, greaterThan(deviceButton.right));
+        expect(blank.dx, lessThan(firstButtonLeft - 2));
         final tap = await tester.startGesture(blank);
         await tester.pump();
         expect(tester.getRect(card), folded);
@@ -911,7 +928,63 @@ void main() {
     },
   );
 
-  testWidgets('swiping the artwork changes tracks', (tester) async {
+  testWidgets('swiping the artwork opens the info page on Android', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final playback = await pumpPlaying(tester);
+
+    await tester.tap(find.byType(MiniPlayer));
+    await settle(tester);
+
+    // Regression: animations in the cover subtree must never be muted by
+    // TickerMode
+    // (muting would freeze the release spring-back and the cover cross-fade,
+    // leaving the cover stuck halfway out)
+    final artworkContext = tester.element(find.byType(SwipeableArtwork));
+    expect(TickerMode.valuesOf(artworkContext).enabled, isTrue);
+
+    bool inInfoPage() => tester
+        .widget<AndroidPlayerScene>(find.byType(AndroidPlayerScene))
+        .infoMode;
+    expect(inInfoPage(), isFalse);
+
+    // A small drag doesn't turn the page; it springs back on release
+    await tester.drag(find.byType(SwipeableArtwork), const Offset(-20, 0));
+    await settle(tester);
+    expect(inInfoPage(), isFalse);
+    expect(playback.currentTrack?.id, 'synthetic-1');
+    expect(
+      artworkDriftX(tester),
+      closeTo(0, 0.01),
+      reason: '松手后回弹动画必须播完，封面不能停在滑出的位置',
+    );
+
+    // Fork page mode: a qualifying left swipe on the cover opens the song
+    // info page instead of skipping to the next track
+    await tester.drag(find.byType(SwipeableArtwork), const Offset(-220, 0));
+    await settle(tester);
+    expect(inInfoPage(), isTrue);
+    expect(playback.currentTrack?.id, 'synthetic-1');
+    expect(artworkDriftX(tester), closeTo(0, 0.01));
+
+    // The info toggle in the bottom bar returns to the artwork page
+    await tester.tap(
+      find.descendant(
+        of: find.byType(FullPlayerSheet),
+        matching: find.byTooltip('歌曲信息'),
+      ),
+    );
+    await settle(tester);
+    expect(inInfoPage(), isFalse);
+    expect(playback.currentTrack?.id, 'synthetic-1');
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('swiping the artwork changes tracks off Android', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     final playback = await pumpPlaying(tester);
 
     await tester.tap(find.byType(MiniPlayer));
@@ -938,6 +1011,7 @@ void main() {
       closeTo(0, 0.01),
       reason: '松手后回弹动画必须播完，封面不能停在滑出的位置',
     );
+    debugDefaultTargetPlatformOverride = null;
   });
 
   testWidgets('swiping lyrics down removes the sheet and its modal barrier', (

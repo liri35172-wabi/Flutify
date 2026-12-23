@@ -26,7 +26,7 @@ import 'device_picker_sheet.dart';
 import 'player_lyrics_motion.dart';
 
 /// What the middle area shows.
-enum PlayerView { artwork, lyrics, queue }
+enum PlayerView { artwork, lyrics, queue, info }
 
 /// Title + progress bar + playback controls; in the lyrics view they are tucked
 /// into a liquid-glass panel so they stay readable while lyrics scroll past
@@ -448,6 +448,9 @@ class PlayerSceneBottomBar extends StatelessWidget {
   /// the cover preview opens lyrics and the small cover returns.
   final bool showLyrics;
 
+  /// Whether to show the song-info toggle (Android fork page mode).
+  final bool showInfo;
+
   const PlayerSceneBottomBar({
     super.key,
     required this.view,
@@ -457,6 +460,7 @@ class PlayerSceneBottomBar extends StatelessWidget {
     this.pin,
     this.devicesOpen,
     this.showLyrics = true,
+    this.showInfo = false,
   });
 
   @override
@@ -575,6 +579,12 @@ class PlayerSceneBottomBar extends StatelessWidget {
               PlayerView.lyrics,
               Icons.lyrics_outlined,
               context.l10n.lyricsTitle,
+            ),
+          if (showInfo)
+            toggle(
+              PlayerView.info,
+              Icons.info_outline_rounded,
+              context.l10n.playerInfoTitle,
             ),
           toggle(
             PlayerView.queue,

@@ -433,6 +433,23 @@
   "playerUnmute": "取消静音",
   "playerLyricsFullscreen": "全屏歌词",
   "playerSwipeHint": "左右滑动封面切换歌曲",
+  "playerInfoTitle": "歌曲信息",
+  "playerSwipePagesHint": "左右滑动切换歌词和歌曲信息",
+  "playerInfoArtists": "参与创作的艺术家",
+  "playerInfoReleaseDate": "发行日期",
+  "playerInfoAlbumTracks": "{count} 首",
+  "playerInfoExplicit": "分级",
+  "playerInfoExplicitValue": "含敏感歌词",
+  "playerInfoSource": "播放来源",
+  "playerInfoDetails": "详情",
+  "playerInfoFollowers": "{count} 位粉丝",
+  "@playerInfoFollowers": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "playbackErrorSignIn": "登录后才能播放",
   "playbackErrorWebSignIn": "全曲播放需要先完成 Web 登录",
   "webLoginAction": "Web 登录",
