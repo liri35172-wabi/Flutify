@@ -338,9 +338,17 @@ class PlayerLyricsLayout extends MultiChildLayoutDelegate {
     );
 
     if (hasChild(PlayerSceneSlot.lyrics)) {
-      // Tall screens can scroll behind the floating card. Compact screens keep
-      // the focused line above the controls. Folding never changes this size.
-      final lyricsHeight = size.height < 600 && !landscape
+      // Portrait: the lyrics viewport ends above the control stack (small
+      // cover row, scrubber, transport and footer) on every screen height,
+      // with the toolbar band and a gap in between. Inside that viewport
+      // LyricsView's own edge fade dissolves the far lines into the
+      // background before the controls, so nothing shows through behind
+      // them (the fork controls are flat and transparent). The focused
+      // line keeps its fraction-of-viewport anchor, so scroll positioning
+      // is unchanged. Landscape keeps the full height: the controls sit
+      // beside the lyrics there and never under them. Folding never
+      // changes this size.
+      final lyricsHeight = !landscape
           ? math.max(0.0, surfaceY - toolbar.height - 16 - contentTop)
           : math.max(0.0, size.height - contentTop);
       layoutChild(
