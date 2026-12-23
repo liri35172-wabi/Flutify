@@ -13,26 +13,19 @@ function job(source, name) {
   return next === -1 ? rest : rest.slice(0, next + 1);
 }
 
-const expectedAndroidArtifacts = [
-  ['armeabi-v7a', 'Flutify-${{ env.BUILD_LABEL }}-android-armeabi-v7a.apk'],
-  ['arm64-v8a', 'Flutify-${{ env.BUILD_LABEL }}-android-arm64-v8a.apk'],
-  ['x86_64', 'Flutify-${{ env.BUILD_LABEL }}-android-x86_64.apk'],
-  ['universal', 'Flutify-${{ env.BUILD_LABEL }}-android-universal.apk'],
-];
-
-test('Build exposes each of the four Android APKs as a separate artifact', () => {
+test('Build exposes the four Android APKs in one android artifact', () => {
   const build = read('.github/workflows/build.yml');
   const android = job(build, 'android');
-  for (const [abi, filename] of expectedAndroidArtifacts) {
-    assert.match(android, new RegExp(`name: android-${abi}`));
-    assert.ok(android.includes(filename), `Missing APK artifact path for ${abi}`);
-  }
-  assert.equal((android.match(/uses: actions\/upload-artifact@v4/g) || []).length, 4);
+  assert.match(android, /mv "\$f" "Flutify-\$\{BUILD_LABEL\}-android-\$abi\.apk"/);
+  assert.match(android, /mv app-release\.apk "Flutify-\$\{BUILD_LABEL\}-android-universal\.apk"/);
+  assert.match(android, /name: android\n/);
+  assert.match(android, /path: build\/app\/outputs\/flutter-apk\/Flutify-\*\.apk/);
+  assert.equal((android.match(/uses: actions\/upload-artifact@v4/g) || []).length, 1);
 });
 
-test('release assembly downloads the four separate Android artifacts', () => {
+test('release assembly downloads the android artifact with the other platform artifacts', () => {
   const build = read('.github/workflows/build.yml');
-  assert.match(build, /pattern: '\{android-\*,windows-\*,macos,linux\}'/);
+  assert.match(build, /pattern: '\{android,windows-\*,macos,linux\}'/);
   assert.match(build, /merge-multiple: true/);
 });
 

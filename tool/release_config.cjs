@@ -164,9 +164,15 @@ function releaseConfig(env, deps) {
   const isAutoRun = (env.GITHUB_EVENT_NAME === 'push' || env.GITHUB_EVENT_NAME === 'pull_request') && !trustedPush;
   const useReleaseSigning = !isAutoRun
     || (env.GITHUB_EVENT_NAME === 'push' && env.GITHUB_REF === 'refs/heads/main');
+  // Fork trial builds: manually dispatching this branch must produce
+  // fixed-signing (cover-installable) artifacts without creating a
+  // release or tag. Dispatches elsewhere keep the publish semantics above.
+  const forkBranchDispatch = env.GITHUB_EVENT_NAME === 'workflow_dispatch'
+    && env.GITHUB_REF === 'refs/heads/feat/lyrics-overlay'
+    && channel === 'self-test';
   return {
     build: 'true',
-    publish: String(!isAutoRun),
+    publish: String(!isAutoRun && !forkBranchDispatch),
     run_tests: String(!isAutoRun),
     use_release_signing: String(useReleaseSigning),
     channel,

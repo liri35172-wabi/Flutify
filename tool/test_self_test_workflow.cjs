@@ -15,8 +15,8 @@ function job(name) {
   return next === -1 ? rest : rest.slice(0, next + 1);
 }
 
-test('self-test.yml is merged into unified build.yml', () => {
-  assert.equal(existsSync(join(__dirname, '..', '.github/workflows/self-test.yml')), false);
+test('fork retains standalone self-test.yml for branch pushes alongside unified build.yml', () => {
+  assert.equal(existsSync(join(__dirname, '..', '.github/workflows/self-test.yml')), true);
 });
 
 test('unified build.yml runs on push, main PRs, schedule, and manual dispatch, never tag pushes or pull_request_target', () => {

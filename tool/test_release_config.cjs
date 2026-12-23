@@ -56,6 +56,18 @@ test('auto-runs (push/PR) only build (no publish, no tests); manual dispatch pub
   assert.equal(pr.use_release_signing, 'false');
 });
 
+test('fork lyrics branch manual dispatch uses fixed signing but never publishes', () => {
+  const config = releaseConfig({
+    ...base, GITHUB_EVENT_NAME: 'workflow_dispatch', CHANNEL: 'self-test',
+    GITHUB_REF: 'refs/heads/feat/lyrics-overlay', GITHUB_REF_NAME: 'feat/lyrics-overlay',
+  }, deps());
+  assert.equal(config.build, 'true');
+  assert.equal(config.publish, 'false');
+  assert.equal(config.use_release_signing, 'true');
+  assert.equal(config.run_tests, 'true');
+  assert.equal(config.channel, 'self-test');
+});
+
 test('only a pusher with repository write access publishes a self-test from main', () => {
   const trusted = { ...deps(), actorCanPublish: (a) => a === 'owner' };
   const ok = releaseConfig({ ...base, GITHUB_ACTOR: 'owner' }, trusted);
