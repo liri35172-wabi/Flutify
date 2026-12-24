@@ -116,7 +116,9 @@ jobs:
             --dart-define=FLUTIFY_BUILD_NUMBER="$ANDROID_BUILD_NUMBER" \
             --dart-define=FLUTIFY_BUILD_ID="Self-test #${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT} ${GITHUB_SHA:0:7}"
       - name: Verify signatures, version codes and media icons
-        run: python3 tool/verify_android_apks.py build/app/outputs/flutter-apk "$ANDROID_BUILD_NUMBER"
+        run: |
+          VERSION_NAME=$(sed -n 's/^version: *\([^+ ]*\).*/\1/p' pubspec.yaml | head -n 1)
+          python3 tool/verify_android_apks.py build/app/outputs/flutter-apk "$ANDROID_BUILD_NUMBER" "v$VERSION_NAME"
       - name: Remove temporary self-test key
         if: always()
         run: rm -f "$RUNNER_TEMP/flutify-self-test.p12"
