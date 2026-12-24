@@ -2068,7 +2068,7 @@ class _LyricsViewState extends State<LyricsView>
     );
     final topFadeEnd = (topStart + topFadeSpan).clamp(topStart, 1.0);
     final controlTop = (1.0 - widget.bottomInset / h).clamp(topFadeEnd, 1.0);
-    var fadeStart = math.max(topFadeEnd, controlTop - 0.16 * visibleFrac);
+    var fadeStart = math.max(topFadeEnd, controlTop - 0.08 * visibleFrac);
     // The focused line must stay fully readable: never let the bottom fade
     // start above it. Keep at least one line of margin below the focus
     // anchor; if the focus preference sits very low, the fade simply gets

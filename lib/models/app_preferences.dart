@@ -261,7 +261,7 @@ class AppPreferences {
     this.language = AppLanguage.zh,
     this.lyricsScale = 1.0,
     this.lyricsAlign = LyricsAlign.left,
-    this.lyricsFocusPosition = 0.16,
+    this.lyricsFocusPosition = 0.34,
     this.startPage = StartPage.home,
     this.defaultRepeatMode = SpotifyRepeatMode.off,
     this.rememberWindow = true,
@@ -586,6 +586,20 @@ class AppPreferences {
     final backupInterval = json['backupIntervalMinutes'];
     final lyricsCacheTtl = json['lyricsCacheTtlDays'];
     final trackSorts = json['playlistTrackSorts'];
+    // One-time migration: 0.16 was the old default, so a stored value of
+    // exactly 0.16 means the user never moved the focus slider. Adopt the
+    // new lower default (0.34) for those installs instead of leaving the
+    // current lyric pinned near the top forever. Any other stored value
+    // is an explicit choice and is kept as-is.
+    final storedFocus = json['lyricsFocusPosition'];
+    final focusPosition = storedFocus is num && storedFocus == 0.16
+        ? 0.34
+        : number(
+            storedFocus,
+            d.lyricsFocusPosition,
+            minLyricsFocusPosition,
+            maxLyricsFocusPosition,
+          );
     return AppPreferences(
       language: pick(AppLanguage.values, json['language'], d.language),
       lyricsScale: number(
@@ -595,12 +609,7 @@ class AppPreferences {
         maxLyricsScale,
       ),
       lyricsAlign: pick(LyricsAlign.values, json['lyricsAlign'], d.lyricsAlign),
-      lyricsFocusPosition: number(
-        json['lyricsFocusPosition'],
-        d.lyricsFocusPosition,
-        minLyricsFocusPosition,
-        maxLyricsFocusPosition,
-      ),
+      lyricsFocusPosition: focusPosition,
       startPage: pick(StartPage.values, json['startPage'], d.startPage),
       defaultRepeatMode: pick(
         SpotifyRepeatMode.values,

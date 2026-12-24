@@ -791,8 +791,8 @@ void main() {
         final settledY = tester
             .getTopLeft(find.byType(KaraokeLineView).at(1))
             .dy;
-        // Focus position is 16% of 800px = 128 - 2 = 126dp.
-        expect(settledY, closeTo(800 * 0.16 - 2, 2.0));
+        // Focus position is 34% of 800px = 272 - 2 = 270dp.
+        expect(settledY, closeTo(800 * 0.34 - 2, 2.0));
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
       },

@@ -70,17 +70,17 @@ void main() {
         return (prefs, playback);
       }
 
-      testWidgets('default setting anchors the focused line at 16%', (
+      testWidgets('default setting anchors the focused line at 34%', (
         tester,
       ) async {
         final (_, playback) = await lyricsHost(tester);
         playback.positionNotifier.value = const Duration(seconds: 8);
         await tester.pumpAndSettle();
         // 600-high viewport; the setting is the focus line's top as a fraction:
-        // default 16%, minus 2dp, plus Apple text's 2dp top padding.
+        // default 34%, minus 2dp, plus Apple text's 2dp top padding.
         expect(
           tester.getTopLeft(find.text('Line 2')).dy,
-          closeTo(600 * .16, 2),
+          closeTo(600 * .34, 2),
         );
         await tester.pumpWidget(const SizedBox.shrink());
       });

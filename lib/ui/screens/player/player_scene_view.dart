@@ -249,7 +249,7 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
         key: ValueKey((widget.track.id, widget.remote)),
         track: widget.track,
         remote: widget.remote,
-        bottomInset: 24,
+        bottomInset: 8,
         lineCursor: widget.lyricsLineCursor ?? SystemMouseCursors.click,
       ),
     );
@@ -626,7 +626,12 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
                     playbackContext: widget.playbackContext,
                   )
                 : null,
-            translation: translationInBar
+            // Android portrait never mounts the old floating chip — not
+            // even mid-transition. The toggle already lives in the bottom
+            // bar in the lyrics view; mounting the chip here the instant
+            // the view leaves lyrics is what left it lingering over the
+            // incoming page while the toolbar presence animated out.
+            translation: translationInBar || androidPortrait
                 ? const SizedBox.shrink()
                 // The scene aligns this box with the card; nudge it by the touch
                 // ring so the *visible* chip edge lines up instead.

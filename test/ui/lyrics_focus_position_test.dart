@@ -23,15 +23,30 @@ void main() {
   test(
     'old preferences keep the previous position; malformed values are safe',
     () {
-      expect(AppPreferences.fromJson({}).lyricsFocusPosition, 0.16);
+      expect(AppPreferences.fromJson({}).lyricsFocusPosition, 0.34);
       for (final value in [null, 'bad', double.nan, double.infinity]) {
         expect(
           AppPreferences.fromJson({
             'lyricsFocusPosition': value,
           }).lyricsFocusPosition,
-          0.16,
+          0.34,
         );
       }
+      // A stored 0.16 is the old default (the slider was never moved):
+      // migrate it to the new lower default once. Any other stored value
+      // is an explicit choice and survives untouched.
+      expect(
+        AppPreferences.fromJson({
+          'lyricsFocusPosition': 0.16,
+        }).lyricsFocusPosition,
+        0.34,
+      );
+      expect(
+        AppPreferences.fromJson({
+          'lyricsFocusPosition': 0.20,
+        }).lyricsFocusPosition,
+        0.20,
+      );
       expect(
         AppPreferences.fromJson({
           'lyricsFocusPosition': -1,
@@ -159,7 +174,7 @@ void main() {
         expect(y, closeTo(40 + (height.value - 120) * fraction, 1));
       }
 
-      expectLineAt(0, 0.16);
+      expectLineAt(0, 0.34);
       for (final fraction in [0.10, 0.40, 0.70]) {
         for (final line in [0, 10, 19]) {
           playback.positionNotifier.value = Duration(seconds: line);

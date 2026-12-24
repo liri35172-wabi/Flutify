@@ -195,6 +195,39 @@ void main() {
     });
   }
 
+  testWidgets(
+    'Android never mounts the old floating translation chip while leaving lyrics',
+    (tester) async {
+      await _open(tester, withTranslation: true);
+      final player = find.byType(FullPlayerSheet);
+      await tester.tap(
+        find.descendant(
+          of: player,
+          matching: find.byType(CurrentLyricsPreview),
+        ),
+      );
+      await _frames(tester);
+      expect(find.byType(LyricsTranslationToggle), findsOneWidget);
+      expect(find.byType(LyricsTranslationButton), findsNothing);
+      final cover = find.descendant(
+        of: player,
+        matching: find.byType(PlayerArtworkHero),
+      );
+      await tester.tapAt(tester.getCenter(cover));
+      // Mid-transition (well inside the 640ms toolbar flight): the old
+      // floating chip must not remount over the incoming artwork page.
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(LyricsTranslationButton), findsNothing);
+      await _frames(tester);
+      expect(find.byType(LyricsView), findsNothing);
+      expect(find.byType(LyricsTranslationButton), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _frames(tester);
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
+
   for (final width in [320.0, 390.0, 430.0]) {
     testWidgets('Android lyrics share the cover and keep the card low at $width', (
       tester,
