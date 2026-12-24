@@ -747,18 +747,6 @@
   "settingsIncreaseContrastSubtitle": "专辑和艺人页改用普通背景，不使用封面颜色",
   "settingsPowerSaving": "省电模式",
   "settingsPowerSavingSubtitle": "停止流动背景，关闭歌词模糊与强调特效；歌词滚动和动画速度不变",
-  "settingsFrameRate": "帧率上限",
-  "settingsFrameRateSubtitle": "降低上限可减少 GPU 占用，动画速度不变",
-  "settingsFrameRateFollow": "跟随屏幕",
-  "settingsFrameRateCustom": "自定义",
-  "settingsFrameRateValue": "{fps} fps",
-  "@settingsFrameRateValue": {
-    "placeholders": {
-      "fps": {
-        "type": "int"
-      }
-    }
-  },
   "settingsResetAppearance": "恢复默认外观",
   "settingsCustomColorTitle": "自定义强调色",
   "settingsHue": "色相",

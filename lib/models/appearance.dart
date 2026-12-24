@@ -86,16 +86,9 @@ class AppearanceSettings {
   /// Lyrics scrolling, blur and current-line effects are all kept.
   final bool powerSaving;
 
-  /// Window-wide frame rate cap (fps); 0 = follow the display refresh rate.
-  /// Animations still advance in real time, just with fewer frames.
-  final int frameRateLimit;
-
   /// Increase contrast: the album page uses the normal theme background
   /// instead of the cover color. Unrelated to "follow cover color".
   final bool increaseContrast;
-
-  static const int minFrameRateLimit = 30;
-  static const int maxFrameRateLimit = 240;
 
   static const double minFontScale = 0.85;
   static const double maxFontScale = 1.3;
@@ -112,7 +105,6 @@ class AppearanceSettings {
     this.cornerStyle = CornerStyle.standard,
     this.reduceMotion = false,
     this.powerSaving = false,
-    this.frameRateLimit = 0,
     this.increaseContrast = false,
   });
 
@@ -130,7 +122,6 @@ class AppearanceSettings {
     CornerStyle? cornerStyle,
     bool? reduceMotion,
     bool? powerSaving,
-    int? frameRateLimit,
     bool? increaseContrast,
   }) {
     return AppearanceSettings(
@@ -145,7 +136,6 @@ class AppearanceSettings {
       cornerStyle: cornerStyle ?? this.cornerStyle,
       reduceMotion: reduceMotion ?? this.reduceMotion,
       powerSaving: powerSaving ?? this.powerSaving,
-      frameRateLimit: frameRateLimit ?? this.frameRateLimit,
       increaseContrast: increaseContrast ?? this.increaseContrast,
     );
   }
@@ -162,12 +152,14 @@ class AppearanceSettings {
     'cornerStyle': cornerStyle.name,
     'reduceMotion': reduceMotion,
     'powerSaving': powerSaving,
-    'frameRateLimit': frameRateLimit,
     'increaseContrast': increaseContrast,
   };
 
   /// Lenient parsing: missing or invalid fields fall back to defaults, so
-  /// settings saved by older versions can still be read.
+  /// settings saved by older versions can still be read. Keys for settings
+  /// removed in later versions (such as the old frame rate cap) are simply
+  /// ignored, which migrates them to the follow-the-display default
+  /// without touching any other saved setting.
   factory AppearanceSettings.fromJson(Map<String, dynamic> json) {
     const d = defaults;
     T pick<T extends Enum>(List<T> values, Object? name, T fallback) =>
@@ -207,14 +199,6 @@ class AppearanceSettings {
       increaseContrast: json['increaseContrast'] is bool
           ? json['increaseContrast'] as bool
           : d.increaseContrast,
-      // 0 = follow the display; otherwise clamp into the valid range
-      frameRateLimit:
-          json['frameRateLimit'] is int && json['frameRateLimit'] != 0
-          ? (json['frameRateLimit'] as int).clamp(
-              minFrameRateLimit,
-              maxFrameRateLimit,
-            )
-          : d.frameRateLimit,
     );
   }
 
@@ -232,7 +216,6 @@ class AppearanceSettings {
       other.cornerStyle == cornerStyle &&
       other.reduceMotion == reduceMotion &&
       other.powerSaving == powerSaving &&
-      other.frameRateLimit == frameRateLimit &&
       other.increaseContrast == increaseContrast;
 
   @override
@@ -248,7 +231,6 @@ class AppearanceSettings {
     cornerStyle,
     reduceMotion,
     powerSaving,
-    frameRateLimit,
     increaseContrast,
   );
 }

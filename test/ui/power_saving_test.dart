@@ -6,31 +6,48 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('AppearanceSettings performance fields', () {
-    test('default to full effects and following the display', () {
+    test('default to full effects', () {
       const d = AppearanceSettings.defaults;
       expect(d.powerSaving, isFalse);
-      expect(d.frameRateLimit, 0);
     });
 
-    test('round-trip through JSON', () {
-      const s = AppearanceSettings(powerSaving: true, frameRateLimit: 97);
+    test('round-trip through JSON keeps every setting', () {
+      const s = AppearanceSettings(
+        powerSaving: true,
+        reduceMotion: true,
+        increaseContrast: true,
+        fontScale: 1.1,
+      );
       final back = AppearanceSettings.fromJson(s.toJson());
       expect(back, s);
+      expect(back.toJson(), isNot(contains('frameRateLimit')));
     });
 
-    test('clamp out-of-range frame rates and ignore bad types', () {
-      expect(
-        AppearanceSettings.fromJson({'frameRateLimit': 5}).frameRateLimit,
-        AppearanceSettings.minFrameRateLimit,
-      );
-      expect(
-        AppearanceSettings.fromJson({'frameRateLimit': 999}).frameRateLimit,
-        AppearanceSettings.maxFrameRateLimit,
-      );
-      expect(
-        AppearanceSettings.fromJson({'frameRateLimit': '60'}).frameRateLimit,
-        0,
-      );
+    test('an old saved frame rate cap migrates away, others stay', () {
+      // Saved by the removed frame-rate setting, in every shape it took:
+      // a preset, a slider value, an out-of-range number, even a bad type.
+      // Loading must not fail, the stale key must not come back, and the
+      // settings saved alongside it must survive untouched.
+      for (final stale in [0, 60, 97, 999, '60']) {
+        final back = AppearanceSettings.fromJson({
+          'frameRateLimit': stale,
+          'powerSaving': true,
+          'reduceMotion': true,
+          'increaseContrast': true,
+          'fontScale': 1.1,
+        });
+        expect(
+          back,
+          const AppearanceSettings(
+            powerSaving: true,
+            reduceMotion: true,
+            increaseContrast: true,
+            fontScale: 1.1,
+          ),
+          reason: 'stale frameRateLimit=$stale',
+        );
+        expect(back.toJson(), isNot(contains('frameRateLimit')));
+      }
       expect(
         AppearanceSettings.fromJson({'powerSaving': 1}).powerSaving,
         isFalse,

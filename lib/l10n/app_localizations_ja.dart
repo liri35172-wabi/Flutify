@@ -1169,24 +1169,6 @@ class AppLocalizationsJa extends AppLocalizations {
       '流れる背景を停止し、歌詞のぼかしと強調エフェクトをオフにします。歌詞のスクロールとアニメーション速度はそのまま';
 
   @override
-  String get settingsFrameRate => 'フレームレート上限';
-
-  @override
-  String get settingsFrameRateSubtitle =>
-      '上限を下げると GPU 使用率が減ります。アニメーションの速さは変わりません';
-
-  @override
-  String get settingsFrameRateFollow => '画面に合わせる';
-
-  @override
-  String get settingsFrameRateCustom => 'カスタム';
-
-  @override
-  String settingsFrameRateValue(int fps) {
-    return '$fps fps';
-  }
-
-  @override
   String get settingsResetAppearance => '外観をリセット';
 
   @override

@@ -1170,23 +1170,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsPowerSavingSubtitle => '停止流动背景，关闭歌词模糊与强调特效；歌词滚动和动画速度不变';
 
   @override
-  String get settingsFrameRate => '帧率上限';
-
-  @override
-  String get settingsFrameRateSubtitle => '降低上限可减少 GPU 占用，动画速度不变';
-
-  @override
-  String get settingsFrameRateFollow => '跟随屏幕';
-
-  @override
-  String get settingsFrameRateCustom => '自定义';
-
-  @override
-  String settingsFrameRateValue(int fps) {
-    return '$fps fps';
-  }
-
-  @override
   String get settingsResetAppearance => '恢复默认外观';
 
   @override
@@ -4276,23 +4259,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get settingsPowerSavingSubtitle => '停止流動背景，關閉歌詞模糊與強調特效；歌詞捲動和動畫速度不變';
-
-  @override
-  String get settingsFrameRate => '幀率上限';
-
-  @override
-  String get settingsFrameRateSubtitle => '降低上限可減少 GPU 佔用，動畫速度不變';
-
-  @override
-  String get settingsFrameRateFollow => '跟隨螢幕';
-
-  @override
-  String get settingsFrameRateCustom => '自訂';
-
-  @override
-  String settingsFrameRateValue(int fps) {
-    return '$fps fps';
-  }
 
   @override
   String get settingsResetAppearance => '恢復預設外觀';

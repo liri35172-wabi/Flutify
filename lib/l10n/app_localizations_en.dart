@@ -1223,24 +1223,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Stops the flowing background and turns off lyric blur and emphasis effects; lyric scrolling and animation speed stay the same';
 
   @override
-  String get settingsFrameRate => 'Frame rate limit';
-
-  @override
-  String get settingsFrameRateSubtitle =>
-      'A lower cap reduces GPU use; animation speed is unchanged';
-
-  @override
-  String get settingsFrameRateFollow => 'Display';
-
-  @override
-  String get settingsFrameRateCustom => 'Custom';
-
-  @override
-  String settingsFrameRateValue(int fps) {
-    return '$fps fps';
-  }
-
-  @override
   String get settingsResetAppearance => 'Reset appearance';
 
   @override

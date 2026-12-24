@@ -4,11 +4,11 @@ import 'package:provider/provider.dart';
 import '../../../../l10n/l10n.dart';
 import '../../../../models/appearance.dart';
 import '../../../../providers/appearance_provider.dart';
-import '../widgets/frame_rate_tile.dart';
 import '../widgets/settings_section.dart';
 
-/// Motion and performance: reduce motion, battery saver, frame rate cap +
-/// restore the default appearance.
+/// Motion and performance: reduce motion, contrast, battery saver +
+/// restore the default appearance. Rendering always follows the display
+/// refresh rate; there is no frame rate cap setting.
 class MotionSection extends StatelessWidget {
   const MotionSection({super.key});
 
@@ -43,11 +43,6 @@ class MotionSection extends StatelessWidget {
           subtitle: l10n.settingsPowerSavingSubtitle,
           value: settings.powerSaving,
           onChanged: (v) => provider.update(settings.copyWith(powerSaving: v)),
-        ),
-        FrameRateTile(
-          value: settings.frameRateLimit,
-          onChanged: (v) =>
-              provider.update(settings.copyWith(frameRateLimit: v)),
         ),
         // Greyed out and not tappable when the appearance is already the
         // default

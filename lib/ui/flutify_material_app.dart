@@ -8,7 +8,6 @@ import 'package:provider/provider.dart';
 
 import '../core/debug_toggles.dart';
 import '../core/perf_flags.dart';
-import '../core/render/frame_rate_binding.dart';
 import '../l10n/app_locale.dart';
 import '../models/app_preferences.dart';
 import '../models/appearance.dart';
@@ -86,7 +85,6 @@ class _FlutifyMaterialAppState extends State<FlutifyMaterialApp> {
   Widget build(BuildContext context) {
     final appearance = context.watch<AppearanceProvider>();
     final settings = appearance.settings;
-    FrameRateBinding.maybeInstance?.frameRateLimit = settings.frameRateLimit;
     if (settings.glassMaterial == GlassMaterial.hyper) warmUpHyperGlass();
     final language = context.select<PreferencesProvider, AppLanguage>(
       (p) => p.prefs.language,

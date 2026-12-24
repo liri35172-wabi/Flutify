@@ -2219,36 +2219,6 @@ abstract class AppLocalizations {
   /// **'停止流动背景，关闭歌词模糊与强调特效；歌词滚动和动画速度不变'**
   String get settingsPowerSavingSubtitle;
 
-  /// No description provided for @settingsFrameRate.
-  ///
-  /// In zh, this message translates to:
-  /// **'帧率上限'**
-  String get settingsFrameRate;
-
-  /// No description provided for @settingsFrameRateSubtitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'降低上限可减少 GPU 占用，动画速度不变'**
-  String get settingsFrameRateSubtitle;
-
-  /// No description provided for @settingsFrameRateFollow.
-  ///
-  /// In zh, this message translates to:
-  /// **'跟随屏幕'**
-  String get settingsFrameRateFollow;
-
-  /// No description provided for @settingsFrameRateCustom.
-  ///
-  /// In zh, this message translates to:
-  /// **'自定义'**
-  String get settingsFrameRateCustom;
-
-  /// No description provided for @settingsFrameRateValue.
-  ///
-  /// In zh, this message translates to:
-  /// **'{fps} fps'**
-  String settingsFrameRateValue(int fps);
-
   /// No description provided for @settingsResetAppearance.
   ///
   /// In zh, this message translates to:

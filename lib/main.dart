@@ -12,8 +12,9 @@ import 'ui/widgets/app_startup.dart';
 export 'app/flutify_app.dart';
 
 Future<void> main(List<String> args) async {
-  // Must be created before any other binding: the frame rate cap takes effect
-  // at the frame scheduling entry point
+  // Must be created before any other binding: it sits at the frame
+  // scheduling entry point. The cap is no longer set from settings, so
+  // its limit stays 0 and rendering follows the display refresh rate.
   FrameRateBinding.ensureInitialized();
   // The decoded image cache defaults to 1000 images / 100 MiB. Covers are all
   // decoded at display size (see CoverImage), so 400 images / 64 MiB is
