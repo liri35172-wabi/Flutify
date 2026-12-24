@@ -1065,6 +1065,24 @@ void main() {
           find.descendant(of: screen, matching: find.byType(QueueList)),
           findsNothing,
         );
+        // Fork: closing the queue returns to the page that opened it
+        // (lyrics here, the immersive start view), not straight to the
+        // artwork. Toggling lyrics off then lands on the artwork.
+        expect(
+          find.descendant(of: screen, matching: find.byType(LyricsView)),
+          findsOneWidget,
+        );
+        await tester.tap(
+          find.descendant(
+            of: find.descendant(
+              of: screen,
+              matching: find.byType(PlayerSceneBottomBar),
+            ),
+            matching: find.byIcon(Icons.lyrics_outlined),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 800));
         final card = tester.getRect(
           find.byKey(const ValueKey('lyrics-control-card')),
         );
