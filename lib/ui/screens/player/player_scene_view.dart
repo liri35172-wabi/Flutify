@@ -149,19 +149,14 @@ class PlayerSceneView extends StatefulWidget {
     open.value = !open.value;
   }
 
-  /// Finds the player scene in [context]'s subtree and reads its current view
-  /// (artwork, lyrics or queue).
-  ///
-  /// When the player screen changes presentation (wide-screen dialog to
-  /// full-screen page), this is used to keep showing the same view.
-  static PlayerView? currentViewIn(BuildContext context) {
-    PlayerView? found;
+  static _PlayerSceneViewState? _findStateIn(BuildContext context) {
+    _PlayerSceneViewState? found;
     void visit(Element element) {
       if (found != null) return;
       if (element is StatefulElement) {
         final state = element.state;
         if (state is _PlayerSceneViewState) {
-          found = state._view;
+          found = state;
           return;
         }
       }
@@ -172,12 +167,31 @@ class PlayerSceneView extends StatefulWidget {
     return found;
   }
 
+  /// Finds the player scene in [context]'s subtree and reads its current view
+  /// (artwork, lyrics or queue).
+  ///
+  /// When the player screen changes presentation (wide-screen dialog to
+  /// full-screen page), this is used to keep showing the same view.
+  static PlayerView? currentViewIn(BuildContext context) =>
+      _findStateIn(context)?._view;
+
+  /// Leaves the queue page for the page that opened it, if it is open.
+  /// Returns whether it did. Hosts use this to consume a back press on
+  /// the queue page instead of popping the player route.
+  static bool exitQueueIfOpen(BuildContext context) =>
+      _findStateIn(context)?._exitQueue() ?? false;
+
   @override
   State<PlayerSceneView> createState() => _PlayerSceneViewState();
 }
 
 class _PlayerSceneViewState extends State<PlayerSceneView> {
   late PlayerView _view;
+
+  /// The page showing when the queue page was entered (artwork by
+  /// default, e.g. when the scene starts on the queue). Leaving the
+  /// queue by any route returns here, never to a fixed page.
+  PlayerView _viewBeforeQueue = PlayerView.artwork;
   bool _destinationsOpen = false;
   bool _canvasPlaying = false;
   bool _hoveringArtwork = false;
@@ -245,9 +259,34 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
       PlayerSceneExpandScale(scale: _expandN, gain: gain, child: child);
 
   void _toggle(PlayerView view) {
-    final next = _view == view ? PlayerView.artwork : view;
+    final PlayerView next;
+    if (_view == view) {
+      // Toggling the queue off returns to the page that opened it,
+      // instead of always landing on the artwork page.
+      next = view == PlayerView.queue ? _viewBeforeQueue : PlayerView.artwork;
+    } else {
+      if (view == PlayerView.queue) _viewBeforeQueue = _view;
+      next = view;
+    }
     FrameStats.watch('播放页切到 ${next.name}');
     setState(() => _view = next);
+  }
+
+  /// Leaves the queue page for the page that opened it. Returns whether
+  /// the queue was open.
+  bool _exitQueue() {
+    if (_view != PlayerView.queue) return false;
+    final target = _viewBeforeQueue;
+    FrameStats.watch('播放页切到 ${target.name}');
+    setState(() => _view = target);
+    return true;
+  }
+
+  /// Top-bar close button: on the queue page it only leaves the queue;
+  /// anywhere else it pops the route as before (the full player route
+  /// collapses interruptibly to the mini bar).
+  void _handleClose() {
+    if (!_exitQueue()) Navigator.maybePop(context);
   }
 
   /// Android fork page order, left to right: info — artwork — lyrics. A
@@ -272,10 +311,10 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
       };
     }
     // The queue sits outside the page cycle: any sideways swipe on it
-    // returns to the artwork page (its footer toggle is hidden there).
+    // returns to the page that opened it (its footer toggle is hidden
+    // there).
     if (_view == PlayerView.queue) {
-      FrameStats.watch('播放页切到 artwork');
-      setState(() => _view = PlayerView.artwork);
+      _exitQueue();
       return;
     }
     final target = next;
@@ -394,6 +433,7 @@ class _PlayerSceneViewState extends State<PlayerSceneView> {
                   child: PlayerSceneTopBar(
                     track: track,
                     playbackContext: widget.playbackContext!,
+                    onClose: _handleClose,
                     onConnect: () =>
                         PlayerSceneView.toggleDevices(context, _devicesOpen),
                   ),

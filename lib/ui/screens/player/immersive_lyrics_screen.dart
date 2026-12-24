@@ -232,11 +232,21 @@ class _ImmersiveLyricsScreenState extends State<ImmersiveLyricsScreen> {
   /// [DesktopWindow.fullscreenTransition].
   Future<void> _close() async {
     if (_closing) return;
+    // On the queue page, close only leaves the queue, back to the page
+    // that opened it; the immersive route stays.
+    if (PlayerSceneView.exitQueueIfOpen(context)) return;
     _closing = true;
+    final route = ModalRoute.of(context);
     await DesktopWindow.dropGlassForExit();
     if (!mounted) return;
     final popped = await Navigator.of(context).maybePop();
-    if (!popped && mounted) _closing = false;
+    // A pop consumed without leaving this route must not latch
+    // _closing forever.
+    if (!popped && mounted) {
+      _closing = false;
+    } else if (mounted && (route?.isCurrent ?? false)) {
+      _closing = false;
+    }
   }
 
   @override

@@ -617,8 +617,14 @@ class _FullPlayerSheetState extends State<FullPlayerSheet> {
   Widget _closeOnEscape(BuildContext context, Widget child) =>
       CallbackShortcuts(
         bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): () =>
-              Navigator.maybePop(context),
+          // On the queue page Esc only leaves the queue, back to the
+          // page that opened it. (In the full-screen route system back
+          // reaches the same check through _DeferPop.)
+          const SingleActivator(LogicalKeyboardKey.escape): () {
+            if (!PlayerSceneView.exitQueueIfOpen(context)) {
+              Navigator.maybePop(context);
+            }
+          },
         },
         child: Focus(autofocus: true, skipTraversal: true, child: child),
       );
@@ -644,7 +650,12 @@ class _DeferPop extends StatelessWidget {
     return PopScope<void>(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) route.dismiss();
+        if (didPop) return;
+        // On the queue page, back only leaves the queue for the page
+        // that opened it; the player route must not collapse to the
+        // mini bar (home) then.
+        if (PlayerSceneView.exitQueueIfOpen(context)) return;
+        route.dismiss();
       },
       child: child,
     );

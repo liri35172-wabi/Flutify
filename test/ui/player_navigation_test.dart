@@ -13,6 +13,8 @@ import 'package:flutify_app/ui/screens/detail/artist_detail_screen.dart';
 import 'package:flutify_app/ui/screens/main_shell.dart';
 import 'package:flutify_app/ui/screens/player/full_player_sheet.dart';
 import 'package:flutify_app/ui/screens/player/immersive_lyrics_screen.dart';
+import 'package:flutify_app/ui/screens/player/lyrics/current_lyrics_preview.dart';
+import 'package:flutify_app/ui/screens/player/player_scene_view.dart';
 import 'package:flutify_app/ui/shell/desktop/desktop_window.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -293,6 +295,75 @@ void main() {
     await _settle(tester);
     expect(find.byType(FullPlayerSheet), findsNothing);
     expect(find.byType(MainShell), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _unmount(tester);
+  });
+
+  testWidgets('android queue back returns to the page that opened it', (
+    tester,
+  ) async {
+    await _pumpPlaying(tester, TargetPlatform.android);
+    await _openPlayer(tester, _Player.full);
+
+    final sheet = find.byType(FullPlayerSheet);
+    PlayerView? currentView() => PlayerSceneView.currentViewIn(
+      tester.element(find.byType(FullPlayerSheet)),
+    );
+    Future<void> tapQueue() async {
+      await tester.tap(
+        find.descendant(of: sheet, matching: find.byTooltip('队列')),
+      );
+      await _settle(tester);
+      expect(currentView(), PlayerView.queue);
+    }
+
+    Future<void> systemBack() async {
+      unawaited(
+        Navigator.maybePop(tester.element(find.byType(FullPlayerSheet))),
+      );
+      await _settle(tester);
+    }
+
+    expect(currentView(), PlayerView.artwork);
+
+    // From the artwork page: back leaves the queue, not the player.
+    await tapQueue();
+    await systemBack();
+    expect(sheet, findsOneWidget, reason: 'back must not leave the player');
+    expect(currentView(), PlayerView.artwork);
+
+    // From the lyrics page: back returns to lyrics, by system back and
+    // by the top-bar close button alike.
+    await tester.tap(find.byType(CurrentLyricsPreview));
+    await _settle(tester);
+    expect(currentView(), PlayerView.lyrics);
+
+    await tapQueue();
+    await systemBack();
+    expect(sheet, findsOneWidget);
+    expect(currentView(), PlayerView.lyrics);
+
+    await tapQueue();
+    await tester.tap(
+      find.descendant(
+        of: sheet,
+        matching: find.byIcon(Icons.keyboard_arrow_down_rounded),
+      ),
+    );
+    await _settle(tester);
+    expect(sheet, findsOneWidget);
+    expect(currentView(), PlayerView.lyrics);
+
+    // Back from a non-queue page still collapses the player as before.
+    await systemBack();
+    for (
+      var i = 0;
+      i < 50 && find.byType(FullPlayerSheet).evaluate().isNotEmpty;
+      i++
+    ) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(FullPlayerSheet), findsNothing);
     expect(tester.takeException(), isNull);
     await _unmount(tester);
   });

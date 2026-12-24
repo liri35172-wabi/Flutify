@@ -253,11 +253,17 @@ class PlayerSceneTopBar extends StatelessWidget {
   final PlaybackContext playbackContext;
   final VoidCallback onConnect;
 
+  /// Overrides the close button. Defaults to maybePop, which lets the
+  /// player route collapse interruptibly; the scene passes its own
+  /// handler so the button first leaves the queue page when it is open.
+  final VoidCallback? onClose;
+
   const PlayerSceneTopBar({
     super.key,
     required this.track,
     required this.playbackContext,
     required this.onConnect,
+    this.onClose,
   });
 
   @override
@@ -270,9 +276,11 @@ class PlayerSceneTopBar extends StatelessWidget {
             icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 30),
             color: Colors.white,
             tooltip: context.l10n.commonClose,
-            // maybePop: let the player screen route do an interruptible
-            // collapse (it pops only after landing back on the mini bar)
-            onPressed: () => Navigator.maybePop(context),
+            // Default maybePop: let the player screen route do an
+            // interruptible collapse (it pops only after landing back on
+            // the mini bar). The scene may override it to leave the
+            // queue page first.
+            onPressed: onClose ?? () => Navigator.maybePop(context),
           ),
           Expanded(
             child: PlayerContextHeader(
