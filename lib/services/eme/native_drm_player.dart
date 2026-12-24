@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../audio/audio_engine.dart';
-import '../media_controls/playback_diagnostics.dart';
 import 'eme_player.dart' show EmePlayerState;
 
 /// Android native DRM player: wraps the Kotlin-side ExoPlayer (Media3) +
@@ -45,19 +44,6 @@ class NativeDrmPlayer {
       _onEvent,
       onError: (Object e) => debugPrint('[ndrm] 事件流异常: $e'),
     );
-    if (PlaybackDiagnostics.instance.enabled) {
-      unawaited(_enableNativeDiagnostics());
-    }
-  }
-
-  Future<void> _enableNativeDiagnostics() async {
-    try {
-      await _method.invokeMethod<void>('setDiagnosticsEnabled', {
-        'enabled': true,
-      });
-    } catch (_) {
-      // Diagnostic opt-in must never affect player startup or behavior.
-    }
   }
 
   /// Plays a track: the local loopback HLS playlist + the license/provision
