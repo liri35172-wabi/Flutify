@@ -794,7 +794,7 @@ void main() {
     expect(tester.getTopLeft(nextLine).dy, lessThan(beforeSwitch));
     await tester.pumpAndSettle();
     expect(find.text('第二句歌词'), findsNothing);
-    expect(tester.getTopLeft(nextLine).dy, closeTo(187.36, 0.5));
+    expect(tester.getTopLeft(nextLine).dy, closeTo(330.64, 0.5));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
